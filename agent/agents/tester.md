@@ -24,7 +24,7 @@ WT=<đường dẫn worktree>
 PY=$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)/../.venv/bin/python
 T=$(mktemp -d)                       # mọi dữ liệu test nằm ở đây
 mkdir -p "$T/storage/videos"
-cp -R <repo gốc>/storage/videos/<thư mục mẫu> "$T/storage/videos/"   # chỉ copy, không bao giờ sửa bản thật
+cp -R ~/Documents/tiktok_video/<product|sport|travel>/<thư mục mẫu> "$T/storage/videos/"   # chỉ copy, không bao giờ sửa bản thật
 export TTS_PROVIDER=edge GEMINI_API_KEY= DRIVE_FOLDER_ID= SPREADSHEET_ID= APPROVAL_MODE=web
 ```
 

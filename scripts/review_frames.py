@@ -62,7 +62,8 @@ def grab(ff: str, video: Path, at: float, dest: Path) -> None:
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    folder = Path(sys.argv[1]).resolve()
+    import video_paths  # noqa: E402  (finds a folder by name after the move, issue #51)
+    folder = video_paths.resolve_arg(sys.argv[1])
     video = folder / "video.mp4"
     if not video.is_file():
         sys.exit(f"No video.mp4 in {folder}")

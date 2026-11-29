@@ -194,7 +194,7 @@ Giọng đọc được chọn tự động theo **Danh mục** (`category`) và
 | Điện tử, công nghệ, máy móc, dụng cụ, ô tô/xe, thể thao, tập luyện | Nam Hà Nội |
 | Sức khỏe, gia đình, mẹ và bé, người già, quà tặng, tình cảm, và mọi loại khác | Nữ Sài Gòn |
 
-Muốn đổi giọng cho một sản phẩm thì sửa ô **Danh mục** (ví dụ ghi `Điện tử` để dùng giọng nam). Video nằm trong thư mục `storage/videos/<ngày giờ>_<tên sản phẩm>/`.
+Muốn đổi giọng cho một sản phẩm thì sửa ô **Danh mục** (ví dụ ghi `Điện tử` để dùng giọng nam). Video nằm trong thư mục `~/Documents/tiktok_video/<product|sport|travel>/<ngày giờ>_<tên sản phẩm>/` (`storage/videos/` cũ vẫn được đọc).
 
 Máy tự ghi vào cột `status` trên Google Sheet:
 

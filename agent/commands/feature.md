@@ -60,9 +60,9 @@ Giao **dev**: worktree + đường dẫn DR (cấp S: kế hoạch 2 dòng) + s�
 
 Cấp S: chỉ **tester**. Cấp M: **reviewer** + **tester** (+ marketing/techlead theo điều kiện). Cấp L: tất cả vai trò liên quan. Gửi trong **cùng một lượt**:
 - **reviewer** (M, L): worktree + DR.
-- **tester**: worktree + DR + thư mục video mẫu trong `storage/videos/` của repo gốc (tester dựng bản sao bằng `sandbox-render`, hoặc khối biến môi trường trong `tester.md` cho API/UI và video du lịch).
+- **tester**: worktree + DR + thư mục video mẫu trong `~/Documents/tiktok_video/<product|sport|travel>/<thư mục>` (tester dựng bản sao bằng `sandbox-render`, hoặc khối biến môi trường trong `tester.md` cho API/UI và video du lịch).
 - **techlead** nếu thay đổi thuộc hạ tầng, backend, bộ nhớ/hiệu năng, bảo mật hoặc kiến trúc (cùng điều kiện như Phase 1).
-- **marketing** chế độ 2 nếu có giao diện hoặc tài liệu cho người vận hành; chế độ 1 trên **bản sao** video nếu thay đổi ảnh hưởng nội dung video. Marketing không chạy `demo.py`, nên trước đó bạn tự chuẩn bị bản sao bằng `/sandbox-render <repo gốc>/storage/videos/<thư mục> --keep` (dùng code của worktree: chạy `scripts/sandbox_render.py` của worktree), rồi giao đường dẫn video trong `sandbox_dir`. Báo marketing: kết quả `audio-check` của bản sao nằm ở `storage/review-frames/<tên>__sandbox/`, riêng khung hình vẫn ở `storage/review-frames/<tên>/`. Dọn thư mục tạm khi marketing xong.
+- **marketing** chế độ 2 nếu có giao diện hoặc tài liệu cho người vận hành; chế độ 1 trên **bản sao** video nếu thay đổi ảnh hưởng nội dung video. Marketing không chạy `demo.py`, nên trước đó bạn tự chuẩn bị bản sao bằng `/sandbox-render <tên thư mục> --keep` (dùng code của worktree: chạy `scripts/sandbox_render.py` của worktree), rồi giao đường dẫn video trong `sandbox_dir`. Báo marketing: kết quả `audio-check` của bản sao nằm ở `storage/review-frames/<tên>__sandbox/`, riêng khung hình vẫn ở `storage/review-frames/<tên>/`. Dọn thư mục tạm khi marketing xong.
 
 Gom kết quả:
 - Có phát hiện **Chặn**, test **FAIL** hoặc MKTG mức **Chặn** → giao lại **dev** đúng danh sách đó → chạy lại **chỉ** những agent đã báo lỗi.

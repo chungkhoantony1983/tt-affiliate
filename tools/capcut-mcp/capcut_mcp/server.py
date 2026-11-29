@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Literal
 
@@ -231,23 +232,31 @@ def _affiliate_root() -> Path:
     return root
 
 
+def _video_paths():
+    """video_paths.py of Tt Affiliate (issue #51): VIDEO_ROOT/{product,sport,travel} + old storage/videos."""
+    root = str(_affiliate_root())
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    import video_paths
+    return video_paths
+
+
 def _affiliate_folder(name: str) -> Path:
-    """C-0013-3: only direct children of <TT_AFFILIATE_DIR>/storage/videos, no path tricks."""
+    """C-0013-3: only direct children of a video base (VIDEO_ROOT/<kind>/ or storage/videos/), no path tricks."""
     if not name or "/" in name or "\\" in name or ".." in name or name.startswith("."):
         raise ValueError("Tên thư mục video không hợp lệ")
-    videos = (_affiliate_root() / "storage" / "videos").resolve()
-    folder = (videos / name).resolve()
-    if folder.parent != videos or not folder.is_dir():
-        raise ValueError(f"Không thấy video '{name}' trong storage/videos")
-    return folder
+    vp = _video_paths()
+    folder = vp.find(name)
+    if folder is None or not vp.is_video_base(folder.resolve().parent):
+        raise ValueError(f"Không thấy video '{name}' trong {vp.video_root()} hoặc storage/videos")
+    return folder.resolve()
 
 
 @mcp.tool()
 def affiliate_list_videos(limit: int = 20) -> list[dict[str, Any]]:
     """Liệt kê video sản phẩm đã tạo trong Tt Affiliate (mới nhất trước): tên, trạng thái, đã xuất CapCut chưa."""
-    videos = _affiliate_root() / "storage" / "videos"
     out = []
-    for d in sorted((p for p in videos.iterdir() if p.is_dir()), reverse=True)[:limit]:
+    for d in _video_paths().video_dirs()[:limit]:
         product = _read_json(d / "product.json")
         if not product:
             continue  # travel / exercise folders are not supported

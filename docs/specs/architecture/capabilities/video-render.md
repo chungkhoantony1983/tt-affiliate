@@ -45,7 +45,7 @@
         ↓
 6. Export: MP4, H.264, AAC, 1080x1920, FPS=30
         ↓
-[Output: storage/videos/{job_id}/output.mp4]
+[Output: ~/Documents/tiktok_video/<product|sport|travel>/{job_id}/output.mp4 (thư mục cũ storage/videos vẫn được đọc)]
 ```
 
 ---
@@ -94,7 +94,7 @@ OPENAI_TTS_SPEED = 1.1
 ## File Structure
 
 ```
-storage/
+~/Documents/tiktok_video/<product|sport|travel>/  ← (thư mục cũ storage/videos vẫn được đọc)
 └── {job_id}/
     ├── product_0.jpg      ← raw download
     ├── product_1.jpg
@@ -133,7 +133,7 @@ storage/
 - `ecommerce-sync` → image URLs
 - FFmpeg (`apt install ffmpeg`)
 - Python packages: `moviepy`, `Pillow`, `edge-tts`
-- Storage path: `STORAGE_PATH` env var
+- Storage path: `STORAGE_PATH` env var, `VIDEO_ROOT` (mặc định `~/Documents/tiktok_video`, gồm `product/`, `sport/`, `travel/`)
 
 ---
 
