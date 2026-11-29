@@ -1,9 +1,9 @@
 ---
 description: Kiểm âm thanh của một video bằng máy (khung hình, tiếng nổ ở chỗ chuyển cảnh, chép lời bằng Groq Whisper để bắt đọc bịa/đọc thiếu). Kết quả chỉ là tín hiệu, câu bị gắn cờ chuyển thành "Cần người kiểm"
-argument-hint: <storage/videos/<thư mục>> [--scenes 1,2]
+argument-hint: <tên thư mục> [--scenes 1,2]
 ---
 
-Mã nạp: audio-check/2
+Mã nạp: audio-check/3
 
 Skill này là **sổ tay dùng chung của `tester`, `marketing`, `dev`**. Agent không nghe được âm thanh, nên skill này lấy **bằng chứng máy** cho phần nghe. Kết quả chỉ là **tín hiệu** (C-0004-3): không đánh PASS hay "Đạt" phần nghe chỉ dựa vào máy. Câu bị gắn cờ → "Cần người kiểm" kèm câu trích.
 
@@ -16,7 +16,7 @@ D=<thư mục video>      # nên là bản sao (skill sandbox-render --keep); sc
 
 Kết quả ghi vào `storage/review-frames/<thư mục>/` cho video thật, `storage/review-frames/<thư mục>__sandbox/` cho bản sao. Cả hai đều gitignored, không lên Drive. Thư mục video không bị ghi gì (C-0004-5).
 
-- Thư mục **không** nằm trong `<repo>/storage/videos/` (vd bản sao trong thư mục tạm của `sandbox-render --keep`): `review_frames.py`, `audio_seams.py` và `transcript_check.py` đều mặc định ghi vào `storage/review-frames/<thư mục>__sandbox/`, và JSON có `"sandbox": true`, `"source": "copy"`. Nhờ vậy kết quả của bản sao không ghi đè, không bị đọc nhầm là kết quả của video thật (video thật: `"sandbox": false`, `"source": "storage/videos"`).
+- Thư mục **không** nằm trong `~/Documents/tiktok_video/<product|sport|travel>/` hay `<repo>/storage/videos/` cũ (vd bản sao trong thư mục tạm của `sandbox-render --keep`): `review_frames.py`, `audio_seams.py` và `transcript_check.py` đều mặc định ghi vào `storage/review-frames/<thư mục>__sandbox/`, và JSON có `"sandbox": true`, `"source": "copy"`. Nhờ vậy kết quả của bản sao không ghi đè, không bị đọc nhầm là kết quả của video thật (video thật: `"sandbox": false`, `"source": "storage/videos"`).
 - `--out-dir` nằm trong thư mục video hoặc trong bất kỳ `storage/videos/` nào thì bị từ chối (exit 1). Muốn ghi chỗ khác thì chọn thư mục ngoài `storage/videos/` (vd trong thư mục tạm).
 
 ## Bước 1. Khung hình

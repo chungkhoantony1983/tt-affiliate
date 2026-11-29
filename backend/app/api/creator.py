@@ -4,7 +4,7 @@ Creator API — local endpoints behind app.html on GitHub Pages.
 Flow:
   1. GET  /api/creator/auth/url       — build the Login with TikTok URL
   2. POST /api/creator/auth/exchange  — exchange `code` for tokens (kept in memory)
-  3. GET  /api/creator/videos         — list rendered videos in storage/videos
+  3. GET  /api/creator/videos         — list rendered videos (VIDEO_ROOT/{product,sport,travel}, video_paths.py)
   4. POST /api/creator/videos/{folder}/send — upload a video to the creator's inbox
 """
 import json
@@ -18,6 +18,12 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.core.config import settings
+
+import sys  # noqa: E402
+_REPO_ROOT = Path(__file__).resolve().parents[3]
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
 from app.services.tiktok.auth import TikTokAuth
 from app.services.tiktok.tiktok_service import TikTokService
 
@@ -34,16 +40,9 @@ class ExchangeRequest(BaseModel):
     state: str
 
 
-def _videos_root() -> Path:
-    return Path(settings.STORAGE_PATH) / "videos"
-
-
 def _video_folders() -> List[Path]:
-    root = _videos_root()
-    if not root.is_dir():
-        return []
-    folders = [p for p in root.iterdir() if (p / "video.mp4").is_file()]
-    return sorted(folders, key=lambda p: p.name, reverse=True)
+    # VIDEO_ROOT/{product,sport,travel} plus the old storage/videos/ (issue #51)
+    return [p for p in video_paths.video_dirs() if (p / "video.mp4").is_file()]
 
 
 def _folder_or_404(name: str) -> Path:

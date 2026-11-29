@@ -16,7 +16,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Tiền tệ**: VND (₫) cho revenue, USD ($) cho chi phí API/SaaS.
 - **Số liệu**: Chỉ dùng số có nguồn gốc rõ ràng. Không ước đoán.
 - **Secrets**: Không hardcode API keys. Luôn dùng `.env` (gitignored).
-- **Storage**: Video/audio/ảnh render không commit vào git. Đặt trong `storage/`.
+- **Storage**: Video/audio/ảnh render không commit vào git (video render lưu tại `VIDEO_ROOT` ngoài repo, mặc định `~/Documents/tiktok_video`; log và file tạm đặt trong `storage/`).
 - **Ưu tiên**: TikTok Shop Affiliate. Mọi việc liên quan Shopee đang tạm dừng (`SHOPEE_ENABLED=false`).
 - **Tiến độ**: `TODO.md` là nơi theo dõi pipeline, milestone và quyết định đang mở. Cập nhật sau mỗi việc xong.
 
@@ -88,9 +88,9 @@ input (Sheet / CSV / CLI)
  → sheet status=done
 ```
 
-- **Thư mục output**: `storage/videos/<YYYYmmdd_HHMMSS>_<slug>/` gồm `video.mp4`, `post.txt`, `script.json`, `product.json`, `audio_N.mp3`, `prompts.txt`. `--rerender` dùng lại `script.json` + `product.json` + audio, nhận ảnh `canh_N.png`.
+- **Thư mục output**: `VIDEO_ROOT/<product|sport|travel>/<YYYYmmdd_HHMMSS>_<slug>/` (mặc định `~/Documents/tiktok_video`, cấu hình qua biến `VIDEO_ROOT`; `storage/videos/` cũ vẫn được đọc fallback) gồm `video.mp4`, `post.txt`, `script.json`, `product.json`, `audio_N.mp3`, `prompts.txt`. `--rerender` dùng lại `script.json` + `product.json` + audio, nhận ảnh `canh_N.png`.
 - **Cột `status`** (Sheet/CSV): trống = cần làm; `done`, `skip`, `needs_images`, `review` bị bỏ qua. Danh sách cột: `product_sources.SHEET_COLUMNS`.
-- **Lưu ý**: `api/creator.py` chỉ liệt kê thư mục trong `storage/videos/` có `video.mp4`. Khi bật Drive, thư mục đã duyệt bị xoá nên không còn hiện trên `app.html` (dùng `--keep-local` nếu cần).
+- **Lưu ý**: `api/creator.py` liệt kê thư mục có `video.mp4` từ cả `VIDEO_ROOT` (`product/`, `sport/`, `travel/`) và `storage/videos/` cũ. Khi bật Drive, thư mục đã duyệt bị xoá nên không còn hiện trên `app.html` (dùng `--keep-local` nếu cần).
 - **Prompt script** có ràng buộc chống bịa thông số, bịa trải nghiệm cá nhân. Ràng buộc riêng cho từng sản phẩm (vd sản phẩm sức khỏe) nằm ở cột `notes`.
 
 ### Studio (DR-0001, DR-0007, DR-0014)

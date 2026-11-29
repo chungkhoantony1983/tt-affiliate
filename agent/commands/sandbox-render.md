@@ -1,9 +1,9 @@
 ---
 description: Dựng lại một thư mục video có sẵn trên bản sao trong thư mục tạm, chắc chắn không gọi TTS Gemini, không duyệt, không Drive/Sheet, không ghi giáo trình bài tập, không đụng storage/ thật
-argument-hint: <storage/videos/<thư mục>> [--revoice-all-edge] [--keep]
+argument-hint: <tên thư mục> [--revoice-all-edge] [--keep]
 ---
 
-Mã nạp: sandbox-render/2
+Mã nạp: sandbox-render/3
 
 Skill này là **sổ tay dùng chung của `dev`, `tester` và người điều phối** (chuẩn bị bản sao cho `marketing`, vì marketing không chạy `demo.py`). Dùng mỗi khi cần dựng lại một video **đã có** mà không làm hỏng dữ liệu thật và không tốn lượt Gemini (C-0004-2).
 
@@ -13,7 +13,7 @@ Skill này là **sổ tay dùng chung của `dev`, `tester` và người điều
 
 ```bash
 PY=$(git rev-parse --path-format=absolute --git-common-dir)/../.venv/bin/python
-$PY scripts/sandbox_render.py <repo gốc>/storage/videos/<thư mục> [--revoice-all-edge] [--keep]
+$PY scripts/sandbox_render.py <tên thư mục> [--revoice-all-edge] [--keep]
 ```
 
 - Chạy từ repo gốc hoặc worktree đều được. Code được dùng là code của nơi chứa `scripts/sandbox_render.py` (worktree thì là code đang sửa).
@@ -49,7 +49,7 @@ Sau khi dựng: xem khung hình bằng `$PY scripts/review_frames.py <video tron
 - Thư mục cũ thiếu `tts_provider` thì `clean_gemini_audio` coi là `gemini` và có thể cắt lại audio trong bản sao (chỉ chạy ffmpeg tại máy, không gọi mạng). Vì vậy audio của bản sao có thể khác bản gốc.
 - Ảnh là URL thì vẫn tải từ mạng ($0).
 - Skill này **chỉ** thay phần dựng lại thư mục có sẵn. Test API Studio bằng TestClient, bật giao diện, hay tạo video mới bằng `--product` thì vẫn dùng khối biến môi trường trong `dev-selfcheck` / `tester.md`.
-- Không bao giờ trỏ `--output-dir` hay chạy `demo.py` trực tiếp trên `storage/videos/` thật.
+- Không bao giờ trỏ `--output-dir` hay chạy `demo.py` trực tiếp trên `~/Documents/tiktok_video/<product|sport|travel>/<thư mục>` thật.
 
 ## Video du lịch
 

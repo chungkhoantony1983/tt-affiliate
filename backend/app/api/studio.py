@@ -36,6 +36,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 DEMO = REPO_ROOT / "demo.py"
 import layout_rules  # noqa: E402  (root module, stdlib only; shared with demo.py, DR-0014)
+import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 PIL_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
 MAX_UPLOAD = 15 * 1024 * 1024
@@ -75,14 +76,14 @@ def _validate_price(price: Optional[int]) -> Optional[int]:
 # Folders
 # ---------------------------------------------------------------------------
 
-def _videos_root() -> Path:
+def _storage_root() -> Path:
     storage = Path(settings.STORAGE_PATH)
-    return (storage if storage.is_absolute() else REPO_ROOT / storage) / "videos"
+    return storage if storage.is_absolute() else REPO_ROOT / storage
 
 
 def _logs_root() -> Path:
-    # Outside the video folder: approving uploads the whole folder to Drive and may delete it.
-    return _videos_root().parent / "studio-logs"
+    # Outside the video folders: approving uploads the whole folder to Drive and may delete it.
+    return _storage_root() / "studio-logs"
 
 
 def _staging_root() -> Path:
@@ -119,8 +120,8 @@ def _studio_csv_path() -> str:
     env_csv = (os.environ.get("STUDIO_CSV_PATH") or "").strip()
     if env_csv:
         return env_csv
-    default_videos = (REPO_ROOT / "storage" / "videos").resolve()
-    if _videos_root().resolve() != default_videos:
+    default_storage = (REPO_ROOT / "storage").resolve()
+    if _storage_root().resolve() != default_storage:
         tmp_csv = _logs_root() / "products.csv"
         if not tmp_csv.is_file() and (REPO_ROOT / "products.csv").is_file():
             _logs_root().mkdir(parents=True, exist_ok=True)
@@ -155,13 +156,10 @@ def _open_sheet(tab: str = "Tiktok"):
 
 
 def _folders() -> List[Path]:
-    root = _videos_root()
-    if not root.is_dir():
-        return []
+    # every kind folder (product/ sport/ travel/) plus the old storage/videos/ (issue #51);
     # a folder still in the layout step has no video.mp4 yet (DR-0014)
-    return sorted((p for p in root.iterdir()
-                   if (p / "video.mp4").is_file() or (p.is_dir() and _read_json(p / "script.json").get("stage"))),
-                  key=lambda p: p.name, reverse=True)
+    return [p for p in video_paths.video_dirs()
+            if (p / "video.mp4").is_file() or _read_json(p / "script.json").get("stage")]
 
 
 def _folder_or_404(name: str) -> Path:
@@ -371,7 +369,7 @@ def _start_create_job(spec: dict) -> dict:
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         try:
             _proc = subprocess.Popen(
-                [sys.executable, str(DEMO), "--create-json", str(spec_path), "--output-dir", str(_videos_root())],
+                [sys.executable, str(DEMO), "--create-json", str(spec_path)],
                 cwd=str(REPO_ROOT),
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -413,7 +411,7 @@ def job_status():
     if code == 0:
         drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive:" in line), None)
         return {**status, "state": "done", "drive_link": drive,
-                "folder_kept": bool(folder and (_videos_root() / folder).is_dir())}
+                "folder_kept": bool(folder and video_paths.find(folder))}
     prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
     return {**status, "state": "error", "error_kind": ERROR_KINDS.get(code, "failed"),
@@ -1354,7 +1352,7 @@ def _create_topic(req: CreateVideoRequest) -> dict:
     return _start_create_job({"kind": "topic", "name": name, "outline": outline,
                               "audience": norm_line(req.audience)[:200], "notes": (req.notes or "").strip() or None,
                               "images": images, "voice": voice, "voice_gender": gender,
-                              "output_dir": str(_videos_root())})
+                              "output_dir": str(video_paths.base_dir("sport"))})
 
 
 @router.post("/create", dependencies=[Depends(require_studio)])
@@ -1465,6 +1463,6 @@ def create_video(req: CreateVideoRequest):
         "selling_points": points or None,
         "notes": (req.notes or "").strip() or None,
         "voice": req.voice or None,
-        "output_dir": str(_videos_root()),
+        "output_dir": str(video_paths.base_dir("product")),
     }
     return _start_create_job(spec)

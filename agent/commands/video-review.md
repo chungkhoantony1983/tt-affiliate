@@ -1,6 +1,6 @@
 ---
 description: Agent marketing review video đã dựng (hook, nội dung, tuân thủ, chữ trên màn hình, caption) và đề xuất sửa cho Studio
-argument-hint: "[storage/videos/<thư mục> ...]  (bỏ trống = mọi video đang Chờ duyệt)"
+argument-hint: "[<tên thư mục> ...]  (bỏ trống = mọi video đang Chờ duyệt)"
 ---
 
 Bạn là **người điều phối** việc review video. Phần review giao cho subagent **marketing** (chế độ 1). Bạn chỉ chọn video, gom kết quả và áp dụng đề xuất **khi người dùng đồng ý**.
@@ -10,7 +10,7 @@ Bạn là **người điều phối** việc review video. Phần review giao ch
 ## Bước 1: Chọn video
 
 - Có đường dẫn thì dùng đúng các thư mục đó.
-- Bỏ trống thì lấy mọi thư mục trong `storage/videos/` (ở repo gốc, không phải worktree) có `video.mp4` và `product.json`, **không** có `post.txt` (chưa duyệt). Có `prompts.txt` thì vẫn lấy nhưng ghi chú là bản nháp.
+- Bỏ trống thì lấy mọi thư mục qua lệnh `python3 -c 'import video_paths; [print(p) for p in video_paths.video_dirs()]'` (ở repo gốc) có `video.mp4` và `product.json`, **không** có `post.txt` (chưa duyệt). Có `prompts.txt` thì vẫn lấy nhưng ghi chú là bản nháp.
 - Thư mục đã có `marketing-review.md` mới hơn `video.mp4` thì bỏ qua, trừ khi người dùng nêu tên thư mục đó.
 - Không có video nào thì báo người dùng rồi dừng.
 

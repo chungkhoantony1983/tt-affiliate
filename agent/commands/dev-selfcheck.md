@@ -3,7 +3,7 @@ description: Cách Dev full stack tự kiểm từng lớp (pipeline, API Studio
 argument-hint: '<worktree> [lớp: pipeline | api | ui | script]'
 ---
 
-Mã nạp: dev-selfcheck/1
+Mã nạp: dev-selfcheck/2
 
 Skill này là **sổ tay tự kiểm của agent `dev`**. Dùng sau mỗi việc trong DR hoặc sau khi sửa bug từ issue. Mục tiêu: Reviewer/Tester không gặp lỗi mà Dev đã có thể tự thấy.
 
@@ -19,11 +19,11 @@ Skill này là **sổ tay tự kiểm của agent `dev`**. Dùng sau mỗi việ
 WT=<worktree>
 PY=$(git -C "$WT" rev-parse --path-format=absolute --git-common-dir)/../.venv/bin/python
 T=$(mktemp -d); mkdir -p "$T/storage/videos"
-cp -R <repo gốc>/storage/videos/<thư mục mẫu> "$T/storage/videos/"
+cp -R ~/Documents/tiktok_video/<product|sport|travel>/<thư mục mẫu> "$T/storage/videos/"
 export TTS_PROVIDER=edge GEMINI_API_KEY= DRIVE_FOLDER_ID= SPREADSHEET_ID= APPROVAL_MODE=web
 ```
 
-Không bao giờ chạy trên `storage/videos/` thật. Dọn `$T` khi xong.
+Không bao giờ chạy trên `~/Documents/tiktok_video/<product|sport|travel>/<thư mục>` thật. Dọn `$T` khi xong.
 
 ## Theo lớp
 
@@ -48,7 +48,7 @@ Không bao giờ chạy trên `storage/videos/` thật. Dọn `$T` khi xong.
 # Tạo video mới (trong $T, biến môi trường ở phần Chuẩn bị)
 cd "$T" && $PY $WT/demo.py --product "Test" --price 100000 --images <ảnh mẫu> --points "A|B|C" --style simple --skip-approval --output-dir "$T/out"
 # Dựng lại một thư mục có sẵn (skill sandbox-render): exit 0, original_unchanged: true
-$PY $WT/scripts/sandbox_render.py <repo gốc>/storage/videos/<thư mục mẫu>
+$PY $WT/scripts/sandbox_render.py <thư mục mẫu>
 ```
 
 Ghi kết quả từng bước vào cột "Tự kiểm bằng cách nào" trong báo cáo của Dev.

@@ -74,6 +74,8 @@ import uuid
 from pathlib import Path
 
 CODE_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(CODE_ROOT))
+import video_paths  # noqa: E402  (where real video folders live, issue #51)
 API_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
 DEFAULT_MODEL = "whisper-large-v3"
 TIMEOUT_S = 60
@@ -404,12 +406,14 @@ def _repo_roots() -> list:
 def is_real_folder(folder: Path) -> bool:
     """True when folder is <repo>/storage/videos/<name> of this checkout or the main repo; False for a
     copy anywhere else (e.g. the temp dir of sandbox_render.py --keep)."""
-    return folder.parent in [(r / "storage" / "videos").resolve() for r in _repo_roots()]
+    return (folder.parent in [(r / "storage" / "videos").resolve() for r in _repo_roots()]
+            or video_paths.is_video_base(folder.parent))   # VIDEO_ROOT/<kind>/<name> (issue #51)
 
 
 def _in_videos_tree(path: Path) -> bool:
     parts = path.parts
-    return any(parts[k] == "storage" and parts[k + 1] == "videos" for k in range(len(parts) - 1))
+    return (any(parts[k] == "storage" and parts[k + 1] == "videos" for k in range(len(parts) - 1))
+            or video_paths.in_video_tree(path))
 
 
 def output_dir(folder: Path, out_dir_arg) -> tuple:
@@ -463,7 +467,7 @@ def main() -> int:
                                       "a storage/videos/ tree)")
     args = ap.parse_args()
 
-    folder = Path(args.folder).expanduser().resolve()
+    folder = video_paths.resolve_arg(args.folder)
     try:
         out_dir, sandbox = output_dir(folder, args.out_dir)
     except CheckError as e:
