@@ -2,7 +2,7 @@
 
 | Trạng thái | Ngày | Đề xuất | Duyệt |
 |-----------|------|---------|-------|
-| 📋 Đề xuất | 2026-11-28 | Claude (BA) | — |
+| ✅ Đã duyệt. **GĐ 1 + § 4.9 (xác nhận hình) đã code và kiểm** (commit 3c75ac2, merge origin/main 45a6c13, nhánh `feat/issue-47-travel-visuals`). **GĐ 2 (kịch bản câu chuyện) và GĐ 3 (chọn hình trong Soạn bố cục) chưa làm**; thứ tự hai giai đoạn này đang mở (`TODO.md`) | 2026-11-28 | Claude (BA) | Người dùng (2026-11-29, qua người điều phối) |
 
 Capability: `travel-content` (chính), `video-render` (Studio) · GitHub issue: #47 · Nhánh: `feat/issue-47-travel-visuals` (worktree `.worktrees/issue-47`) · Cấp: L
 
@@ -369,13 +369,14 @@ Mỗi giai đoạn một PR, cùng issue #47, đều qua reviewer + tester. Nế
 
 | Tài liệu | Cập nhật | Xong |
 |----------|----------|------|
-| `docs/specs/architecture/capabilities/travel-content.md` | Thay "Kế hoạch v2 (DR-0010)" bằng DR-0015; `subject`, lọc khớp, ảnh AI, `needs_images`, luật cảnh dùng AI; GĐ 2: 4 nhịp; GĐ 3: Studio | [ ] |
-| `docs/specs/architecture/capabilities/video-render.md` § Studio | Tải ảnh AI cho cảnh du lịch; GĐ 3 hình trong Soạn bố cục | [ ] |
-| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Nhãn "Cần xem hình": ba câu hỏi, "Dùng hình này" / "Hình sai, đổi hình khác"; thêm `needs_images` vào bảng status. Video du lịch "Cần ảnh": bấm gì (Chép gợi ý → Gemini → Tải ảnh lên → Dựng lại); cảnh không dùng ảnh AI được; kiểm ảnh AI khớp dữ kiện; nghe kiểm cách đọc; bật nhãn AI khi đăng | [ ] |
-| `.claude/CLAUDE.md` § Du lịch | Ảnh AI qua Studio, `needs_images` cho travel, Studio tải ảnh cảnh du lịch | [ ] |
-| `.env.example` | Ghi chú `PEXELS_API_KEY` nên đặt (thêm ứng viên); không có biến mới | [ ] |
-| `TODO.md` | DR-0010: bị DR-0015 thay phần hình, bỏ việc **[Bạn]** U5; dòng DR-0015 theo giai đoạn; **[Bạn]** đọc trang nhãn AI của TikTok, ghi URL + ngày | [ ] |
-| `content/travel/destinations/vn.json`, `audiences/en-us.json`, `pillars.json`, `series/pho-north-south.json` (GĐ 2) | Khoá mới § 4.1, § 4.6 | [ ] |
+| `docs/specs/architecture/capabilities/travel-content.md` | Thay "Kế hoạch v2 (DR-0010)" bằng DR-0015; `subject`, lọc khớp, ảnh AI, `needs_images`, luật cảnh dùng AI; GĐ 2: 4 nhịp; GĐ 3: Studio | ✅ GĐ 1 + § 4.9 (2026-11-30); GĐ 2, 3 khi làm |
+| `docs/specs/architecture/capabilities/video-render.md` § Studio | Tải ảnh AI cho cảnh du lịch; GĐ 3 hình trong Soạn bố cục | ✅ GĐ 1 + § 4.9; GĐ 3 khi làm |
+| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Nhãn "Cần xem hình": ba câu hỏi, "Dùng hình này" / "Hình sai, đổi hình khác"; thêm `needs_images` vào bảng status. Video du lịch "Cần ảnh": bấm gì (Chép gợi ý → Gemini → Tải ảnh lên → Dựng lại); cảnh không dùng ảnh AI được; kiểm ảnh AI khớp dữ kiện; nghe kiểm cách đọc; bật nhãn AI khi đăng; không đăng bản GĐ 1 | ✅ § 4c (2026-11-30) |
+| `.claude/CLAUDE.md` § Du lịch | Ảnh AI qua Studio, `needs_images` cho travel, Studio tải ảnh cảnh du lịch, xác nhận hình | ✅ |
+| `.env.example` | Ghi chú `PEXELS_API_KEY` nên đặt (thêm ứng viên); không có biến mới | ✅ |
+| `TODO.md` | DR-0010: bị DR-0015 thay phần hình, bỏ việc **[Bạn]** U5; dòng DR-0015 theo giai đoạn; **[Bạn]** đọc trang nhãn AI của TikTok, ghi URL + ngày | ✅ |
+| `content/travel/destinations/vn.json`, `audiences/en-us.json`, `pillars.json`, `series/pho-north-south.json` (GĐ 2) | Khoá mới § 4.1, § 4.6 | ✅ GĐ 1 (Dev); `series/` ở GĐ 2 |
+| `agent/commands/travel-review.md` | Không cần sửa: khung GĐ 2 (30–60 s) nằm trong T11 | — |
 
 ## 9. File thay đổi (cho Dev; BA không sửa code)
 
@@ -504,14 +505,14 @@ Công sức người vận hành mỗi video: tạo và tải 0–6 ảnh AI, ng
 
 | # | Câu hỏi | Đề xuất của BA | Trả lời |
 |---|---------|----------------|---------|
-| Q-1 | Video đầu vẫn là "phở Bắc và phở Nam" chứ? Bạn có ảnh/video phở sẵn trong máy không? | Có, vẫn là phở (dữ kiện vietnam.travel đã có). Không dùng ảnh có sẵn | |
+| Q-1 | Video đầu vẫn là "phở Bắc và phở Nam" chứ? Bạn có ảnh/video phở sẵn trong máy không? | Có, vẫn là phở (dữ kiện vietnam.travel đã có). Không dùng ảnh có sẵn | **Đồng ý** (người dùng, 2026-11-28: "1. ok") |
 | Q-2 | Sau khi nghe 4 file mẫu (việc #3), bạn chọn cách máy đọc "phở" nào? | Giữ "fuh" nếu nghe gần "phở"; nếu không thì chọn bản gần nhất | **Giữ "fuh"** (mẫu 1; mẫu 2 cũng được; 3, 4 sai), 2026-11-29. "Bắc"/"Nam" chưa thử (§ 4.10) |
 | Q-7 | Video travel cũ tạo trước DR này (phở cối xay gió) có bị khoá Duyệt hẳn không? | Có khoá. Muốn đăng thì tạo lại từ Sheet | **Có khoá** (người dùng, 2026-11-29: "đồng ý cả 2. duyệt xác nhận hình") |
 | Q-8 | Khi bấm "Hình sai, đổi hình khác", máy dựng lại cả video (vài phút) rồi mới hiện hình mới. Chấp nhận được không? | Chấp nhận ở GĐ 1b (ít code nhất). GĐ 3 đổi hình ngay trong bước Soạn bố cục, không phải dựng | **Chấp nhận** (người dùng, 2026-11-29, cùng câu trên) |
-| Q-3 | Làm kịch bản câu chuyện (GĐ 2) trước, rồi mới làm chọn hình trên Studio (GĐ 3)? | Có: GĐ 1 → GĐ 2 → GĐ 3 | |
-| Q-4 | Cảnh dùng ảnh AI có thêm dòng chữ nhỏ "AI-generated image" trên video? | Có: rõ ràng với người xem, nhất là ảnh món ăn trông như thật | |
-| Q-5 | Mỗi video tối đa bao nhiêu ảnh AI bạn chịu tự tạo? Có cho dùng chung một ảnh cho các cảnh trong cùng một nhịp (cắt khung khác nhau) không? | Trần **4 ảnh/video**. GĐ 1 phở cần 3 ảnh. GĐ 2 cho dùng chung trong một nhịp để giữ trong 4 ảnh. Nếu một video cần nhiều hơn trần thì log cảnh báo và Studio ghi số ảnh còn thiếu | |
-| Q-6 | Bản GĐ 1 chỉ để kiểm nội bộ, video đăng đầu tiên là bản GĐ 2 (lời câu chuyện)? | Có. Bản GĐ 1 vẫn khoảng 15 s kiểu liệt kê (MKTG) | |
+| Q-3 | Làm kịch bản câu chuyện (GĐ 2) trước, rồi mới làm chọn hình trên Studio (GĐ 3)? | Có: GĐ 1 → GĐ 2 → GĐ 3 | **Đồng ý** (2026-11-28) |
+| Q-4 | Cảnh dùng ảnh AI có thêm dòng chữ nhỏ "AI-generated image" trên video? | Có: rõ ràng với người xem, nhất là ảnh món ăn trông như thật | **Đồng ý** (2026-11-28) |
+| Q-5 | Mỗi video tối đa bao nhiêu ảnh AI bạn chịu tự tạo? Có cho dùng chung một ảnh cho các cảnh trong cùng một nhịp (cắt khung khác nhau) không? | Trần **4 ảnh/video**. GĐ 1 phở cần 3 ảnh. GĐ 2 cho dùng chung trong một nhịp để giữ trong 4 ảnh. Nếu một video cần nhiều hơn trần thì log cảnh báo và Studio ghi số ảnh còn thiếu | **Đồng ý** (2026-11-28); GĐ 1 chặn hẳn ảnh thứ 5 (B-5) |
+| Q-6 | Bản GĐ 1 chỉ để kiểm nội bộ, video đăng đầu tiên là bản GĐ 2 (lời câu chuyện)? | Có. Bản GĐ 1 vẫn khoảng 15 s kiểu liệt kê (MKTG) | Chưa trả lời, tạm theo đề xuất |
 
 ### Xử lý review DR (Tech Lead TL1–7, Marketing MK1–9, 2026-11-28)
 
@@ -537,7 +538,74 @@ Công sức người vận hành mỗi video: tạo và tải 0–6 ảnh AI, ng
 
 ## 15. Kết quả
 
-*(BA điền sau khi Dev, Reviewer, Tester, MKTG xong.)*
+*(BA điền 2026-11-30 từ báo cáo trong scratchpad của phiên: `test47.md`, `test47-r2.md`, `test47-r3.md`, `test47-r4.md`, `marketing47.md`. Bảng Tester chép nguyên văn.)*
+
+### 15.1 Việc đã xong
+
+| Phần | Trạng thái |
+|------|-----------|
+| GĐ 1 (Q1–Q7b, B-1…B-7): lọc stock theo `subject`, câu so sánh dùng AI trước, thẻ "Thiếu hình" + `prompts.txt` + `needs_images`, tải/bỏ ảnh AI trên Studio, nhãn "AI-generated image", trần 4 ảnh AI, outro `food`, liệt kê cách đọc | ✅ commit 3c75ac2 |
+| § 4.9 xác nhận hình: `visual_ok` theo `sha256`, "Dùng hình này" / "Hình sai, đổi hình khác", `rejected_media`, nhãn "Cần xem hình", `--approve` mã 4, khoá thư mục cũ, CLI không bỏ qua được | ✅ commit 3c75ac2 |
+| Hồi quy sau merge PR #52 (`VIDEO_ROOT`) | ✅ 45a6c13 (bảng r4) |
+| Cách đọc: giữ "Pho/Phở → fuh" (người dùng chọn mẫu 1) | ✅. "Bắc"/"Nam", "Phở Bắc"/"Phở Nam" chưa thử đọc |
+| GĐ 2, GĐ 3 | ⬜ chưa làm |
+
+### 15.2 Review
+
+- **Reviewer**: vòng cuối không còn mục Chặn hay Nên sửa.
+- **Tech Lead**: góp ý DR (TL1–7) đã nhận hết (§ "Xử lý review DR"). Mục **#2 dọn clip thừa** (clip stock bị loại hoặc bị ảnh AI thay vẫn nằm trong thư mục video) chưa làm, ghi nợ kỹ thuật ở `TODO.md`.
+- **Marketing** (`marketing47.md`, vòng 2): GĐ 1 chưa đạt phần hình. Phở lần 1 và bánh mì "Không nên đăng"; bún chả "Sửa rồi đăng"; T11 (< 15 s) không đạt ở cả 4 video, thuộc GĐ 2. Marketing đề xuất xác nhận từng hình cộng nút "Hình sai, đổi hình khác"; người dùng đã chọn cách này (§ 4.9). Sau vòng 3 chưa có lượt chấm marketing mới; V-6 (chất lượng hình) và V-7 (người vận hành thật) còn "Cần người kiểm".
+
+### 15.3 Kết quả Tester, vòng 3 (§ 4.9, 2026-11-29), nguyên văn
+
+| ID | Điều kiện | Thực tế (bằng chứng) | Kết quả |
+|----|-----------|----------------------|---------|
+| D-28 | đủ hình, chưa xác nhận | nhãn needs_check, nút Duyệt khoá, câu chặn liệt kê cảnh 1,2,3; API 409; CLI exit 4; không post.txt; Sheet giả `review` | PASS |
+| D-29 | Dùng hình này đủ cảnh | sha256 lưu = băm file trên đĩa; sha/file giả gửi trong body bị bỏ qua; nhãn review; duyệt được | PASS |
+| D-30 | Hình sai cảnh 1, 2 | id vào rejected_media, job render chạy, cảnh đổi hình, outro theo hook, xác nhận cảnh 3 giữ nguyên | PASS |
+| D-31 | loại 2 lần, đổi chủ đề đi rồi về (stock thật) | 136009632, 92984757 không quay lại ở cảnh nào | PASS |
+| D-32 | loại tới hết (bánh mì mới, cảnh 2: 5 lần) | không lặp ứng viên; lần 5 thành "Thiếu hình", prompts.txt có "CẢNH 2", mất nút Hình sai, còn ô tải ảnh AI; cảnh 1, 3 giữ xác nhận | PASS |
+| D-33 | outro | không có nút; duyệt không đòi outro; POST outro 400 | PASS |
+| D-34 | sửa tay sha256 / file / visual_ok=true / đổi byte ảnh / tải ảnh AI mới cùng tên canh_2 | đều về "Cần xem hình"; CLI exit 4; API 409 | PASS |
+| D-35 | thiếu X-Studio, outro, index 99/-1, action lạ, thư mục cũ, needs_render, đang có job | 403/400/400/400/400/409/409; script.json không đổi | PASS |
+| D-36 | rejected_media rác; id "../a" | GET 200, render xong; reject id lạ 400, không ghi. Chưa thử trần 200 mục | PASS |
+| D-37 | `demo.py --travel --sheet --skip-approval` (bánh mì) và APPROVAL_MODE=terminal trả lời y (bún chả), Sheet giả | cả hai bị từ chối "Mở Studio để xem và xác nhận hình"; Sheet `review`; exit 0; không post.txt | PASS |
+| D-38 | thư mục phở cũ | render được; CLI exit 4 "bản cũ"; API 409 | PASS |
+| D-39 | sản phẩm story | upload, render, approve đúng | PASS |
+| D-39 | topic | tạo + chặn duyệt khi đang soạn đúng; `--continue` lỗi 2 lần chạy vì edge-tts giọng Việt không kết nối được (thử trực tiếp `edge-tts` vi: ConnectionTimeoutError; en: được). demo.py/layout_rules.py không khác main; vòng 1 đã pass | Cần chạy lại khi mạng ổn |
+| D-40 | ảnh AI giả | phải Dùng hình này; không có nút Hình sai; thay ảnh hoặc Bỏ ảnh làm mất hiệu lực | PASS |
+| V-6 | bánh mì vòng 2, 390 px, bấm thật | loại cảnh 1 (119672816) và 2 (151094332), xác nhận 3 rồi 1, 2; ảnh cũ không quay lại; đủ 3 mới mở Duyệt; duyệt (có hộp hỏi lại) xong: nhãn approved, post.txt | PASS (cơ chế); chất lượng hình: Cần người kiểm |
+| V-7 | 390 px | bấm được hết, overflowX=0, phóng to có nút Đóng, nút cao 44 px; không lỗi JS | Cần người kiểm (người vận hành thật, MKTG) |
+| "pho Ha Noi" | subject cũ, nhập tay, probe stock, Groq thật | rút về "pho", ai_first, không tìm stock; thư mục lỗi vòng 2 dựng lại hết ảnh phố; "Saigon pho" tương tự; probe "pho"/"hanoi pho": không ảnh đường phố nào qua; Groq lần này trả "pho" | PASS |
+| selfcheck_travel_media.py | | OK | PASS |
+
+Tester ghi thêm (vòng 3): bánh mì cảnh 2 có hình tốt nằm ở ứng viên thứ 5 (phải bấm đổi 4 lần, mỗi lần dựng lại cả video); cảnh 1 hiện đầu tiên vẫn là ly cà phê PaMi; bún chả sau 2 lần loại ra nem rán; một ứng viên "pho" có tên quán "Phở Lý Quốc Sư" trong tên file. Lỗi UX nhỏ, không chặn: (1) hết ứng viên rồi nút vẫn ghi "Bỏ ảnh này, dùng lại hình tự tìm"; (2) ở 390 px không thấy câu hỏi và nút cùng lúc; (3) tải lại đúng file giống từng byte thì xác nhận cũ sống lại (đúng thiết kế theo băm); (4) ô Chủ đề hình vẫn hiện "pho Ha Noi" dù máy dùng "pho". Chưa thử được clip stock chạy lặp trong khung xem hình.
+
+### 15.4 Kết quả Tester, vòng 4 (hồi quy sau merge PR #52 `VIDEO_ROOT`, 2026-11-29/30), nguyên văn
+
+| # | Kiểm | Thực tế | Kết quả |
+|---|------|---------|---------|
+| 1a | Studio liệt kê theo loại | product / sport / travel đều hiện, đúng thư mục; /api/creator/videos 200 (8 video) | PASS |
+| 1b | Hai tab: tab B đổi hình, tab A (cũ) bấm Dùng hình này và Hình sai | cả hai 409 "Hình đã đổi, tải lại trang"; visual_ok trống, rejected_media chỉ có lần của tab B | PASS |
+| 1c | Xác nhận, đổi hình, duyệt (bánh mì) | đổi hình 151094332 -> 92984775; xác nhận 3 cảnh; duyệt xong approved, post.txt trong travel/ | PASS |
+| 2 | `demo.py --travel --csv` không --output-dir (Groq thật) | thư mục mới trong VIDEO_ROOT/travel; needs_images; storage/videos của code không có gì | PASS |
+| 3a | `demo.py --product` không --output-dir | VIDEO_ROOT/product, review | PASS |
+| 3b | Video sản phẩm story (bản sao): tải ảnh, dựng, duyệt trên Studio | approved, post.txt | PASS |
+| 3c | Topic: tạo, --continue, duyệt | VIDEO_ROOT/sport; continue lần đầu lỗi edge-tts "No audio was received", chạy lại sau thì xong; approved, post.txt | PASS |
+| 4 | Thư mục phở cũ | `--render-only <tên>` tìm ra trong VIDEO_ROOT/travel; CLI --approve exit 4 (cả đường dẫn kiểu storage/videos/<tên>); API 409; nút "Chỉ xem lại" bị khoá; không post.txt | PASS |
+| - | selfcheck_travel_media.py, selfcheck_layout.py | OK, ALL OK | PASS |
+| - | VIDEO_ROOT thật | chỉ 2 file .DS_Store khác (Finder), không file video/JSON nào đổi | PASS |
+
+Tester ghi thêm (vòng 4): edge-tts giọng Việt chập chờn (probe trực tiếp ngoài code dự án cũng có lúc NoAudioReceived), là dịch vụ ngoài, không phải lỗi merge. Thư mục phở cũ vẫn mang nhãn "Chờ duyệt đăng" trong danh sách dù không duyệt được.
+
+### 15.5 Còn mở (đã ghi `TODO.md`)
+
+- Stock món ăn vẫn kém: bánh mì phải đổi 4 lần mới tới hình hợp, mỗi lần dựng lại cả video. Đề xuất làm GĐ 3 (chọn trong lưới ứng viên, không phải dựng lại) **trước** GĐ 2, đảo thứ tự Q-3. **Chưa quyết**, chờ người dùng.
+- Thư mục phở cũ vẫn hiện nhãn "Chờ duyệt đăng" dù Duyệt bị khoá.
+- Bug [#49](https://github.com/chungkhoantony1983/tt-affiliate/issues/49) (theo người điều phối).
+- Tech Lead #2: dọn clip/ảnh stock thừa trong thư mục video.
+- Chưa thử cách đọc "Bắc"/"Nam", "Phở Bắc"/"Phở Nam".
+- Bản GĐ 1 không đăng (Q-6, T11 < 15 s). Video đăng đầu tiên là bản GĐ 2.
 
 ### Quyết định bổ sung sau vòng kiểm GĐ 1 (2026-11-28, Dev ghi theo yêu cầu người điều phối; BA rà lại)
 
@@ -551,6 +619,7 @@ Tester chạy video thật thấy stock sai món (bánh mì ra đĩa thịt bò 
 | B-4 | Bỏ từ thừa khỏi `subject` (`filler_words`; `serving_words` khi phần còn lại là món trong `local_subjects`) | mới |
 | B-5 | Trần 4 ảnh AI mỗi video: `food`, `culture` còn tối đa 3 cảnh trả lời; hồ sơ vượt trần bị từ chối; Studio từ chối ảnh thứ 5 | § 14 Q-5 |
 | B-6 | Danh sách cấm AI thêm người (person, people, man, woman, vendor, chef, face, portrait), tên nơi viết thiếu, quán/thương hiệu đã biết | § 4.3 |
+| B-7 | `subject` là món trong `local_subjects` cộng tên nơi hoặc chữ vùng (`places`, `media_keywords.region_words`: bac, nam, mien bac, mien nam, north, south, northern, southern) thì rút về tên món ("pho Ha Noi", "Saigon pho", "pho Nam" → "pho"). Nhờ vậy cảnh vẫn được dùng AI và vẫn `ai_first`, không tìm stock ra ảnh phố (lỗi R2-1 vòng 2). Ô Chủ đề hình trên Studio vẫn hiện chữ đã lưu (tester r3, UX 4) | § 4.2, § 4.3 |
 
 ## 16. Liên quan
 
