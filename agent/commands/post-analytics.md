@@ -3,7 +3,7 @@ description: Marketing phân tích hiệu quả bài đăng TikTok và mức ti�
 argument-hint: <file số liệu (CSV xuất từ TikTok Studio hoặc bảng dán tay)> | (bỏ trống = dùng nhật ký § 4 trong TODO.md)
 ---
 
-Mã nạp: post-analytics/1
+Mã nạp: post-analytics/2
 
 Skill này là **sổ tay của agent `marketing`** (chế độ 4: Phân tích hiệu quả). Gọi bằng lệnh thì bạn là người điều phối: giao **marketing** đầu vào dưới đây, trình kết quả cho người dùng, rồi giao **ba** ghi phần đã chốt vào `TODO.md`.
 
@@ -21,7 +21,7 @@ Thiếu số nào thì để trống và ghi "chưa có số", **không ước �
 
 ## Ghép dữ liệu video
 
-Với mỗi video có số liệu, tìm thư mục tương ứng (local `storage/videos/` hoặc theo tên trong nhật ký) để lấy đặc điểm nội dung:
+Với mỗi video có số liệu, tìm thư mục tương ứng (local `~/Documents/tiktok_video/<product|sport|travel>/<thư mục>` hoặc theo tên trong nhật ký) để lấy đặc điểm nội dung:
 
 | Đặc điểm | Lấy ở đâu |
 |----------|-----------|

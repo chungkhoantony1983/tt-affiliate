@@ -2499,13 +2499,13 @@ def main():
     parser.add_argument("--confirm", metavar="IDS",
                         help="With --refresh-facts: fact ids (f1,f2) you re-checked by hand on the official page")
     args = parser.parse_args()
-    _resolve_folder_args(args)
     if args.continue_dir and args.revoice_all == "gemini":
         parser.error("--continue only takes --revoice-all edge")
 
     global KEEP_LOCAL
     KEEP_LOCAL = args.keep_local
     load_env()
+    _resolve_folder_args(args)   # after load_env: VIDEO_ROOT may come from .env
     if args.voice:  # DR-0013: --voice edge makes every new video skip Gemini
         os.environ["TTS_PROVIDER"] = args.voice
     if args.tts_status:

@@ -1,24 +1,24 @@
 ---
 description: Marketing review video du lịch / văn hoá / ẩm thực Việt Nam tiếng Anh (DR-0002) và chức năng travel trên Studio, kiểm dữ kiện có nguồn, bản quyền clip, tiếng Anh, phụ đề Việt
-argument-hint: "[storage/videos/<ngày>_travel_<slug> …] | studio (review chức năng travel trên Studio)"
+argument-hint: "[<ngày>_travel_<slug> …] | studio (review chức năng travel trên Studio)"
 ---
 
-Mã nạp: travel-review/1
+Mã nạp: travel-review/2
 
 Skill này là **sổ tay của agent `marketing`** cho dòng video travel (capability `travel-content`, DR-0002). Gọi bằng lệnh thì bạn là người điều phối: giao **marketing** từng thư mục (chế độ 3) hoặc chế độ 2 nếu đầu vào là `studio`, rồi tổng hợp giống `/video-review`.
 
 Đầu vào: $ARGUMENTS
 
-Nếu DR-0002 chưa merge vào `main` hoặc chưa có thư mục nào chứa `topic.json` với `kind: "travel"`, báo lại "chưa có video travel để review" và dừng.
+Nếu DR-0002 chưa merge vào `main` hoặc quét bằng lệnh `python3 -c 'import video_paths; [print(p) for p in video_paths.video_dirs()]'` (ở repo gốc) không thấy thư mục nào chứa `topic.json` với `kind: "travel"`, báo lại "chưa có video travel để review" và dừng.
 
 ## Chế độ 3: Review video travel
 
 ### Đầu vào và dữ liệu
 
-Thư mục `storage/videos/<ngày>_travel_<slug>/` có `video.mp4`, `script.json` (`lang: "en"`, `kind: "travel"`), `topic.json`, `facts.json`, `credits.txt`.
+Thư mục `~/Documents/tiktok_video/travel/<ngày>_travel_<slug>/` có `video.mp4`, `script.json` (`lang: "en"`, `kind: "travel"`), `topic.json`, `facts.json`, `credits.txt`.
 
 ```bash
-.venv/bin/python scripts/review_frames.py storage/videos/<thư mục>
+.venv/bin/python scripts/review_frames.py <tên thư mục>
 ```
 
 Xem mọi khung hình. Đọc `script.json`, `topic.json`, `facts.json`, `credits.txt`, `post.txt` nếu có. Không nghe được âm thanh: phát âm và giọng đưa vào "Cần người kiểm".
@@ -60,7 +60,7 @@ Chấm **Đạt / Cần sửa / Không đạt / Cần người kiểm**, kèm b�
 
 ### Ghi báo cáo
 
-Ghi `storage/videos/<thư mục>/marketing-review.md` theo khung của chế độ 1 trong `agent/agents/marketing.md`, thay bảng chấm bằng T1–T12. Khối "Dữ liệu cho Studio" dùng các trường của video travel: `caption`, `hashtags`, `segments: [{index, text, line, line_vi}]`.
+Ghi `<thư mục video>/marketing-review.md` (thư mục thật trong `VIDEO_ROOT/<kind>/`) theo khung của chế độ 1 trong `agent/agents/marketing.md`, thay bảng chấm bằng T1–T12. Khối "Dữ liệu cho Studio" dùng các trường của video travel: `caption`, `hashtags`, `segments: [{index, text, line, line_vi}]`.
 
 ## Chế độ 2 cho chức năng travel trên Studio
 

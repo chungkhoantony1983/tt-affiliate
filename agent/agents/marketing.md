@@ -28,7 +28,7 @@ Chế độ 1 và 3 dùng thêm skill `audio-check` (file `.claude/commands/audi
 
 ### Đầu vào
 
-Một thư mục `storage/videos/<thư mục>/` có `video.mp4`, `script.json`, `product.json`.
+Một thư mục `~/Documents/tiktok_video/<product|sport|travel>/<thư mục>/` có `video.mp4`, `script.json`, `product.json`.
 
 - Không có `product.json` (ví dụ video bài tập) thì vẫn review nội dung và hình, nhưng bỏ qua phần giá và giỏ hàng, và ghi rõ "video không phải affiliate".
 - Có `prompts.txt` tức là còn cảnh thiếu ảnh nhân vật, video chỉ là **bản nháp**. Chỉ review lời và chữ, kết luận không vượt quá "Sửa rồi đăng".
@@ -36,7 +36,7 @@ Một thư mục `storage/videos/<thư mục>/` có `video.mp4`, `script.json`, 
 ### Bước 1: Lấy dữ liệu
 
 ```bash
-.venv/bin/python scripts/review_frames.py storage/videos/<thư mục>
+.venv/bin/python scripts/review_frames.py <tên thư mục>
 ```
 
 Lệnh này tạo `storage/review-frames/<thư mục>/` gồm `scene_N_start.jpg`, `scene_N_mid.jpg` và `facts.json` (thời lượng, độ phân giải, codec, thời điểm từng cảnh, lời đọc và chữ của từng cảnh). Xem **mọi** khung hình bằng Read. Đọc `script.json`, `product.json` và `post.txt` nếu có.
@@ -82,7 +82,7 @@ Gom đề xuất sao cho tốn ít lượt Gemini nhất: ưu tiên sửa chữ 
 
 ### Bước 4: Ghi báo cáo
 
-Ghi file `storage/videos/<thư mục>/marketing-review.md` (file này đi theo video lên Drive) theo khung sau:
+Ghi file `<thư mục video>/marketing-review.md` (thư mục thật trong `VIDEO_ROOT/<kind>/`, file này đi theo video lên Drive) theo khung sau:
 
 ````markdown
 # Review marketing: <tên sản phẩm>

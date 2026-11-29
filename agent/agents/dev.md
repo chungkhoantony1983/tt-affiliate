@@ -39,7 +39,7 @@ Thiếu một trong hai thì dừng và báo lại, không đoán.
 - Không trộn 2 bộ giọng trong một video (C-0001-1). Không đổi `app.html` khi app TikTok còn đang xét duyệt (C-0001-4).
 - Python: dùng `.venv` ở repo gốc. Trong worktree, gọi `../../.venv/bin/python` (hoặc `$(git rev-parse --path-format=absolute --git-common-dir)/../.venv/bin/python`).
 - **Không gọi Gemini** khi tự kiểm. Mỗi lần gọi tốn 1 trong 10 lượt/ngày của người vận hành. Dùng `TTS_PROVIDER=edge`.
-- Tự kiểm trên **bản sao** thư mục video (copy vào thư mục tạm), không bao giờ chạy trên `storage/videos/` thật. Tắt Drive và Sheet: `DRIVE_FOLDER_ID= SPREADSHEET_ID=`.
+- Tự kiểm trên **bản sao** thư mục video (copy vào thư mục tạm), không bao giờ chạy trên `~/Documents/tiktok_video/<product|sport|travel>/<thư mục>` thật. Tắt Drive và Sheet: `DRIVE_FOLDER_ID= SPREADSHEET_ID=`.
 
 ## Cách làm
 

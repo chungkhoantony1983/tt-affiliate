@@ -3,7 +3,7 @@ description: Tech Lead audit một vùng code (hạ tầng, backend, bộ nhớ/
 argument-hint: <vùng cần audit, ví dụ "backend/app/api/studio.py" | "luồng render" | "bảo mật service local"> | (bỏ trống = toàn hệ thống đang chạy)
 ---
 
-Mã nạp: tech-audit/1
+Mã nạp: tech-audit/2
 
 Skill này là **sổ tay của agent `techlead`**. Gọi bằng lệnh thì bạn là người điều phối: giao **techlead** (chế độ 2: Audit) với vùng dưới đây, rồi xử lý kết quả theo mục "Sau khi có báo cáo". Nếu bạn chính là techlead thì làm theo checklist bên dưới.
 
@@ -49,7 +49,7 @@ grep -rn "\.read()\|read_bytes()\|await request.body()" --include=*.py backend d
 # Pillow mở ảnh không đóng (nên dùng with Image.open(...))
 grep -rn "Image.open" --include=*.py . | grep -v "with \|\.venv\|\.worktrees"
 # đo RAM đỉnh khi dựng lại một video (trên bản sao, giọng edge, không Drive/Sheet)
-cp -R storage/videos/<thư mục mẫu> "$T/"
+cp -R ~/Documents/tiktok_video/<product|sport|travel>/<thư mục mẫu> "$T/"
 TTS_PROVIDER=edge GEMINI_API_KEY= DRIVE_FOLDER_ID= SPREADSHEET_ID= \
   /usr/bin/time -v .venv/bin/python demo.py --rerender "$T/<thư mục mẫu>" 2>&1 | grep -E "Maximum resident|Elapsed"
 # dung lượng storage và log có tăng mãi không
@@ -70,7 +70,7 @@ Soát thêm: tiến trình FFmpeg con khi job bị huỷ hoặc timeout có bị
 Kiểm nhanh bằng TestClient trên bản sao:
 
 ```bash
-cd "$T" && mkdir -p storage/videos && cp -R <repo>/storage/videos/<thư mục mẫu> storage/videos/
+cd "$T" && mkdir -p storage/videos && cp -R ~/Documents/tiktok_video/<product|sport|travel>/<thư mục mẫu> storage/videos/
 <repo>/.venv/bin/python -c "
 import sys; sys.path.insert(0, '<repo>/backend')
 from fastapi.testclient import TestClient

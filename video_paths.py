@@ -21,8 +21,24 @@ DEFAULT_ROOT = "~/Documents/tiktok_video"
 REPO_ROOT = Path(__file__).resolve().parent
 
 
+def _env_file_value(key: str):
+    """KEY from .env of this checkout, else of the main repo: the Studio service and the CapCut MCP do
+    not load .env into os.environ, so a VIDEO_ROOT set there must still be seen by every caller."""
+    for root in [REPO_ROOT] + [p.parent.parent for p in legacy_dirs()[1:]]:
+        try:
+            for line in (root / ".env").read_text(encoding="utf-8").splitlines():
+                k, sep, v = line.strip().partition("=")
+                if sep and k.strip() == key and not k.strip().startswith("#"):
+                    return v.split(" #", 1)[0].strip().strip('"').strip("'") or None
+        except OSError:
+            continue
+    return None
+
+
 def video_root() -> Path:
-    return Path(os.environ.get("VIDEO_ROOT") or DEFAULT_ROOT).expanduser().resolve()
+    """VIDEO_ROOT from the environment, else from .env, else ~/Documents/tiktok_video."""
+    raw = os.environ.get("VIDEO_ROOT") or _env_file_value("VIDEO_ROOT") or DEFAULT_ROOT
+    return Path(raw).expanduser().resolve()
 
 
 def base_dir(kind: str) -> Path:
@@ -65,7 +81,8 @@ def video_dirs(include_legacy: bool = True) -> list:
     for base in all_bases(include_legacy):
         if base.is_dir():
             for p in base.iterdir():
-                if p.is_dir() and not p.name.startswith("."):
+                # no symlinks: a served folder must not point outside the video root
+                if p.is_dir() and not p.is_symlink() and not p.name.startswith("."):
                     dirs.setdefault(p.name, p)
     return sorted(dirs.values(), key=lambda p: p.name, reverse=True)
 
@@ -76,7 +93,7 @@ def find(name: str):
         return None
     for base in all_bases():
         p = base / name
-        if p.is_dir():
+        if p.is_dir() and not p.is_symlink():
             return p
     return None
 
