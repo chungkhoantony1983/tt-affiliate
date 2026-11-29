@@ -15,6 +15,7 @@ Folder data format assumed:
                            fact_ids: [...], media: <index into media[]>}],
                media: [{provider, id, page, author, license}]}
 """
+import hashlib
 import json
 import re
 import unicodedata
@@ -31,6 +32,12 @@ MAX_TEXT_WORDS = {"hook": 10, "default": 6}  # on-screen words per scene kind (t
 FACT_ID = re.compile(r"^[A-Za-z0-9_-]{1,20}$")  # ids end up in a pasted shell command
 STALE_DAYS = 30
 MAX_FACTS = 50
+MAX_AI_IMAGES = 4   # DR-0015, same number as travel.MAX_AI_IMAGES
+REJECT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")   # same shape as travel.rejected_stock accepts
+MAX_REJECTED = 200
+# DR-0015: same rule as travel.SUBJECT_RE (this module never imports travel.py); travel.py re-checks on every build
+SUBJECT_RE = re.compile(r"^[^\W_]+(?:[ -][^\W_]+){0,2}$")
+SCENE_MEDIA = re.compile(r"^(clip_\d+\.mp4|(?:canh|img)_\d+\.(?:png|jpg|jpeg|webp))$")
 REPO_ROOT = Path(__file__).resolve().parents[3]
 KEEP_SYMBOLS = "°©®™"  # symbols that render fine and appear in real text (25°C)
 MAX_FIELD = 600       # cap for any string shown back to the page
@@ -208,6 +215,85 @@ def _subs(seg: dict, langs: List[str]) -> dict:
     return {l: _s(raw.get(l), 400) for l in langs}
 
 
+def _media_name(script: dict, seg: dict) -> str:
+    """File name of the picture this scene was built with ("" when none or not a plain scene file)."""
+    media = script.get("media") or []
+    for k in _seg_media(seg)[:1]:
+        if 0 <= k < len(media) and isinstance(media[k], dict):
+            entry = media[k]
+            stock = seg.get("stock") if isinstance(seg.get("stock"), dict) else {}
+            if entry.get("provider") == "ai" and isinstance(stock.get("media"), dict):
+                entry = stock["media"]   # shown once the operator's picture is removed, before the next build
+            name = str(entry.get("file") or "")
+            return name if SCENE_MEDIA.match(name) else ""
+    return ""
+
+
+def scene_media(script: dict, seg: dict) -> Optional[dict]:
+    """media[] entry the scene was built with, None when missing."""
+    media = script.get("media") or []
+    k = seg.get("media")
+    if seg.get("media_flag") or not (isinstance(k, int) and not isinstance(k, bool) and 0 <= k < len(media)):
+        return None
+    return media[k] if isinstance(media[k], dict) else None
+
+
+_HASHES = {}   # (path, size, mtime_ns) -> sha256: the list and detail pages ask for the same files again and again
+
+
+def file_sha256(path: Path) -> str:
+    st = path.stat()
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key not in _HASHES:
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                digest.update(chunk)
+        if len(_HASHES) >= 1000:
+            _HASHES.clear()
+        _HASHES[key] = digest.hexdigest()
+    return _HASHES[key]
+
+
+def picture_accepted(folder: Path, script: dict, seg: dict) -> bool:
+    """Same rule as travel.unconfirmed_scenes (never imported, C-0001-2): the confirmation names the scene's
+    current media file and its current bytes."""
+    m, ok = scene_media(script, seg), seg.get("visual_ok")
+    if not m or not isinstance(ok, dict):
+        return False
+    name = str(m.get("file") or "")
+    return bool(ok.get("file") == name and SCENE_MEDIA.match(name) and (folder / name).is_file()
+                and ok.get("sha256") == file_sha256(folder / name))
+
+
+def has_checked_pictures(script: dict) -> bool:
+    """False for folders made before DR-0015: they can be re-rendered but never approved."""
+    return any("subject" in s for s in script.get("segments") or [])
+
+
+def unconfirmed(folder: Path, script: dict) -> list:
+    segs = script.get("segments") or []
+    return [n for n, s in enumerate(segs, 1)
+            if (s.get("media") != segs[0].get("media") if s.get("kind") == "outro"
+                else not picture_accepted(folder, script, s))]
+
+
+def _has_stock(folder: Path, seg: dict) -> bool:
+    stock = seg.get("stock")
+    media = stock.get("media") if isinstance(stock, dict) else None
+    name = str(media.get("file") or "") if isinstance(media, dict) else ""
+    return bool(SCENE_MEDIA.match(name) and (folder / name).is_file())
+
+
+def _respelled(script: dict) -> list:
+    out = []
+    for r in script.get("respelled") or []:
+        if isinstance(r, dict) and isinstance(r.get("scenes"), list):
+            out.append({"word": _s(r.get("word"), 60), "say": _s(r.get("say"), 60),
+                        "scenes": [n for n in r["scenes"] if isinstance(n, int)]})
+    return out[:50]
+
+
 def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
     """Extra fields merged into the Studio detail of a travel folder."""
     script = script if script is not None else _read_json(folder / "script.json")
@@ -226,11 +312,29 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
             "text": seg.get("text", ""),
             "subs": _subs(seg, langs),
             "fact_ids": [_s(x, 40) for x in ids[:20]],
-            "image_url": None,
-            "image_prompt": "",
+            "image_url": None,   # filled by studio.py from media_file / the uploaded canh_N
+            "media_file": _media_name(script, seg),
+            "image_prompt": _s(seg.get("paste_prompt"), 900) if seg.get("ai_ok") is True else "",
+            # None = folder made before DR-0015: no subject box, no upload
+            "subject": ([_s(x, 60) for x in seg["subject"][:3]]
+                        if isinstance(seg.get("subject"), list) else None),
+            "ai_ok": seg.get("ai_ok") is True,
+            "ai_first": seg.get("ai_first") is True,
+            # the subject was changed after the last build: nothing is known about it until the next one
+            "subject_pending": "ai_ok" in seg and seg["ai_ok"] is None,
+            "media_flag": seg.get("media_flag") == "missing",
+            "has_media": scene_media(script, seg) is not None,
+            "ai_image": (scene_media(script, seg) or {}).get("provider") == "ai",
+            "visual_ok": picture_accepted(folder, script, seg),
+            "has_stock": _has_stock(folder, seg),   # removing an upload can bring a found picture back
         })
+    ai_pillar = _snapshot(topic).get("pillar")
     return {
         "kind": "travel",
+        "ai_pillar": bool(isinstance(ai_pillar, dict) and ai_pillar.get("ai_images")),
+        "respelled": _respelled(script),
+        "legacy_pictures": not has_checked_pictures(script),
+        "unconfirmed": unconfirmed(folder, script) if has_checked_pictures(script) else [],
         "question": _s(topic.get("question")),
         "subtitle_langs": langs,
         "facts": facts,
@@ -278,9 +382,23 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
             if len(val) > MAX_SUB:
                 raise HTTPException(status_code=400, detail=f"Cảnh {n}: phụ đề {lang.upper()} quá dài (tối đa {MAX_SUB} ký tự)")
             new_subs[lang] = val
-        staged.append((seg, line, text, new_subs))
+        subject = None
+        sent = getattr(new, "subject", None)
+        if sent is not None and seg.get("kind") != "outro" and isinstance(seg.get("subject"), list):
+            sent = [" ".join(unicodedata.normalize("NFC", x).split()) for x in sent]
+            sent = [x for x in sent if x]
+            if sent != seg["subject"]:
+                if not 1 <= len(sent) <= 3 or not all(len(x) <= 60 and SUBJECT_RE.match(x) for x in sent):
+                    raise HTTPException(status_code=400, detail=f"Cảnh {n}: Chủ đề hình cần 1 đến 3 cụm tiếng Anh, "
+                                        "cách nhau bằng dấu phẩy, mỗi cụm tối đa 3 từ (chỉ chữ, số, gạch nối)")
+                subject = sent
+        staged.append((seg, line, text, new_subs, subject))
 
-    for seg, line, text, new_subs in staged:
+    for seg, line, text, new_subs, subject in staged:
+        if subject is not None:
+            seg["subject"] = subject
+            seg["ai_ok"] = None   # no upload until travel.py has judged the new subject
+            needs_render = True
         if line != seg.get("line") or text != (seg.get("text") or ""):
             seg.setdefault("audio_line", seg.get("line", ""))
             if seg is segments[0] and line != seg.get("line"):

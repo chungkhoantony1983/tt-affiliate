@@ -1,0 +1,240 @@
+#!/usr/bin/env python3
+"""Self-check of the DR-0015 picture rules (subject matching, AI ban, media assignment). No network, no AI calls:
+searchers and downloader are fakes. Run: .venv/bin/python scripts/selfcheck_travel_media.py"""
+import sys
+import tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import travel  # noqa: E402
+
+travel.log = lambda msg: None
+SNAP = travel.load_profiles("vn", "en-us", "food")
+PREP = travel.load_profiles("vn", "en-us", "prep")
+
+
+def cand(cid, tags, provider="pixabay", lic="Pixabay Content License"):
+    domain = travel.PROVIDER_DOMAIN[provider]
+    return {"provider": provider, "id": cid, "type": "video", "page": f"https://{domain}/v/{cid}", "author": "a",
+            "license": lic, "tags": tags, "duration": 20.0, "variants": [{"url": f"https://{domain}/{cid}.mp4",
+                                                                           "w": 1080, "h": 1920}]}
+
+
+# --- matching
+match = travel.subject_match
+assert match({"tags": "Phở-bò, noodle-soups"}, ["pho", "noodle soup"]) == ["pho", "noodle soup"]   # D-3
+assert match({"tags": "phone, saxophone"}, ["pho"]) == []                                          # D-4
+assert match({"tags": "noodle, soup"}, ["noodle soup"]) == []                                      # not across tags
+assert travel.candidate_ok(cand("1", "pho, noodle"), SNAP, ["pho"])                                # D-5
+assert not travel.candidate_ok(cand("1", "pho, noodle soup"), SNAP, ["noodle soup"])
+assert not travel.candidate_ok(cand("2", "vietnam, windmill"), SNAP, ["pho"])                      # D-1
+assert not travel.candidate_ok(cand("3", "pho, ai generated"), SNAP, ["pho"])                      # D-18
+wiki = cand("4", "File:Pho bo Hanoi.jpg", "wikimedia", "CC BY-SA 4.0")
+assert travel.candidate_ok(wiki, SNAP, ["pho"])                                                    # D-6
+
+# seen on real stock: a street ("thành phố") is not pho, a promo clip lists everything, fish-cake soup is not bun cha
+assert not travel.candidate_ok(cand("8", "city, vietnam, street, thành phố"), SNAP, ["pho"])
+assert not travel.candidate_ok(cand("9", "vietnam, hanoi, saigon, mekong, halong, pho, sapa"), SNAP, ["pho"])
+assert not travel.candidate_ok(cand("10", "bun cha ca, vietnam"), SNAP, ["bun cha"])
+assert travel.candidate_ok(cand("11", "phở, hanoi, vietnam"), SNAP, ["pho"])
+
+# a place / region beside a local dish is dropped, from Groq or from the operator; the scene stays AI-eligible
+for raw_subject in ("pho Ha Noi", "pho Nam", "Hanoi pho", "pho Ho Chi Minh City", "southern pho bowl"):
+    assert travel.clean_subjects([raw_subject], SNAP) == ["pho"], raw_subject
+    assert travel.ai_ok([raw_subject], SNAP), raw_subject
+assert travel.clean_subjects(["pho thin"], SNAP) == ["pho thin"] and travel.clean_subjects(["nam pho"], SNAP) == ["nam pho"]
+for name in ("Pho Ha Noi ban dem", "Dong nguoi tren pho Ha Noi ban dem", "Pho Hang Chieu"):   # unaccented street photos
+    assert not travel.candidate_ok({**cand("12", name, "wikimedia", "CC0"), "match": name}, SNAP, ["pho"]), name
+assert travel.candidate_ok({**cand("13", "Phở Hà Nội", "wikimedia", "CC0"), "match": "Phở Hà Nội"}, SNAP, ["pho"])
+assert travel.candidate_ok(cand("14", "pho, thai basil, vietnam"), SNAP, ["pho"])
+for banned in ("uncle ho", "taxi driver", "grandma", "farmer", "children"):
+    assert not travel.ai_ok([banned], SNAP), banned
+
+# --- subjects and queries
+assert travel.clean_subjects(["Vietnam", "viet nam", "pho", "a very long subject here", "x/y"], SNAP) == ["pho"]
+assert travel._queries({"subject": ["pho", "noodle soup"], "line": ""}, "What is it?", SNAP) == ["pho"]
+for raw_subject, want in (("Vietnamese banh mi", "banh mi"), ("bun cha bowl", "bun cha"), ("bowl of pho", "pho"),
+                          ("pho bowl", "pho"), ("bun bo hue", "bun bo hue"), ("lacquer bowl", "lacquer bowl")):
+    assert travel.clean_subjects([raw_subject], SNAP) == [want], raw_subject
+# only the main subject accepts stock; only title / tags prove it; another country anywhere rejects it
+assert not travel.candidate_ok(cand("5", "cilantro, vietnam"), SNAP, ["banh mi", "cilantro"])
+long_text = {**cand("6", "File:Grilled beef.jpg | Vietnamese food | banh mi, pho", "wikimedia", "CC0"),
+             "match": "Grilled beef"}
+assert not travel.candidate_ok(long_text, SNAP, ["banh mi"])
+assert not travel.candidate_ok({**long_text, "match": "Grilled pork"}, SNAP, ["grilled pork"])   # "Vietnamese" in category only
+for place in ("Rayong, Thailand", "Sham Shui Po, Hong Kong", "China"):
+    bad = {**cand("7", f"File:Bun cha.jpg | {place}", "wikimedia", "CC0"), "match": "Bun cha"}
+    assert not travel.candidate_ok(bad, SNAP, ["bun cha"]), place
+    assert travel.candidate_ok({**bad, "tags": "File:Bun cha.jpg | Hanoi"}, SNAP, ["bun cha"])
+for place in ("Saigon", "Ho Chi Minh City"):                                                       # D-11d
+    qs = travel._queries({"subject": ["pho"], "line": ""}, f"Pho in {place}?", SNAP)
+    assert qs[0] == "pho" and len(qs) > 1 and all(q.endswith("pho") for q in qs), qs
+
+# --- AI ban looks at the subject only
+assert travel.ai_ok(["pho"], SNAP) and travel.ai_ok(["bun bo hue"], SNAP)
+for banned in (["hoan kiem lake"], ["Hanoi"], ["Ho Chi Minh City"], ["old temples"], ["pho", "street sign"],
+               ["ha long bay cruise boat"], [], ["vietnam"], ["street vendor"], ["old women"], ["chef"],
+               ["hoan kiem"], ["ha long"], ["pho thin"], ["highlands coffee"], ["portrait"]):
+    assert not travel.ai_ok(banned, SNAP), banned
+for pillar in ("food", "culture"):   # hook + answers never need more than MAX_AI_IMAGES pictures
+    assert travel.load_profiles("vn", "en-us", pillar)["pillar"]["answer_segments"]["max"] + 1 <= travel.MAX_AI_IMAGES
+assert not travel.ai_ok(["pho"], PREP)
+
+# --- script: number check on the Groq part only (D-17, D-17b), outro per pillar (D-15b)
+FACTS = [{"id": "f1", "claim": "clear broth", "quote": "Northern pho has a clear broth and lemon.", "tier": 1,
+          "category": "food", "source_name": "S", "checked_on": "2026-11-18"}]
+TOPIC = {"question": "Northern or Southern pho?", "destination": "vn", "audience": "en-us", "pillar": "food"}
+raw = {"caption": "Northern pho has a clear broth.", "segments": [
+    {"kind": "hook", "line": "x", "text": "x", "subs": {"vi": "Phở nào?"}, "compare": True,
+     "subject": ["pho"], "image_prompt": "Two bowls of pho side by side"},
+    {"kind": "answer", "line": "Northern pho has a clear broth.", "text": "Clear broth", "subs": {"vi": "Nước trong."},
+     "fact_ids": ["f1"], "subject": ["pho"], "image_prompt": "A bowl of pho with 3 herbs"}]}
+script = travel.build_script(raw, TOPIC, SNAP, FACTS)
+assert script["segments"][-1]["line"] == script["segments"][-1]["text"] == SNAP["pillar"]["outro_line"]["en"]
+assert any("Gợi ý ảnh" in e for e in travel.check_script(script, FACTS, SNAP, TOPIC["question"]))
+script["segments"][1]["image_prompt"] = "A bowl of pho with clear broth"
+assert not [e for e in travel.check_script(script, FACTS, SNAP, TOPIC["question"]) if "Gợi ý ảnh" in e]
+visa = [{**FACTS[0], "category": "visa"}]
+assert travel.build_script(raw, TOPIC, SNAP, visa)["segments"][-1]["line"].startswith("Check the official site")
+
+
+# --- media assignment
+def scene(kind, subject, line="Pho is a soup."):
+    return {"kind": kind, "line": line, "subject": subject, "prompt_subject": subject, "image_prompt": "A bowl"}
+
+
+calls = []
+
+
+def searcher(results):
+    def run(q):
+        calls.append(q)
+        return results.get(q, [])
+    return run
+
+
+def build(script, out, results):
+    calls.clear()
+    travel.build_media(script, TOPIC, SNAP, out, {p: searcher(results if p == "pixabay" else {}) for p in
+                                                  ("pixabay", "pexels", "wikimedia")},
+                       lambda url, dest, provider: dest.write_bytes(b"x"))
+    travel.write_prompts(out, script, SNAP)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp)
+    script = {"segments": [scene("hook", ["pho"]), scene("answer", ["noodle soup"]), scene("answer", ["herbs"]),
+                           scene("outro", [], "Bye.")], "media": []}
+    found ={"pho": [cand("W", "vietnam, windmill"), cand("A", "pho, vietnam")],
+             "noodle soup": [cand("B", "noodle soup, vietnam")]}
+    build(script, out, found)
+    segs = script["segments"]
+    assert [m["id"] for m in script["media"]] == ["A", "B"] and "vietnam" not in calls
+    assert segs[2]["media_flag"] == "missing" and "media" not in segs[2]                           # D-7, D-8
+    assert segs[3]["media"] == segs[0]["media"]
+    text = (out / "prompts.txt").read_text(encoding="utf-8")
+    assert "CẢNH 3 —" in text and "vertical 9:16" in text and "CẢNH 1 —" not in text
+
+    # operator pictures win; the outro follows the hook; building twice adds nothing
+    (out / "canh_1.png").write_bytes(b"x")
+    (out / "canh_3.png").write_bytes(b"x")
+    for _ in range(2):
+        build(script, out, found)
+        assert [m["provider"] for m in script["media"]] == ["ai", "pixabay", "ai"]
+        assert segs[3]["media"] == segs[0]["media"] == 0 and not calls
+    assert not (out / "prompts.txt").exists()                                                      # D-9, D-9b, D-10
+    ai = script["media"][0]
+    assert travel.ai_media_problem(ai, out, segs[0], SNAP) is None
+    for bad in ({**ai, "file": "../x.png"}, {**ai, "file": "clip_0.mp4"}, {**ai, "page": "https://evil.example"}):
+        assert travel.ai_media_problem(bad, out, segs[0], SNAP)                                    # D-13
+    post = travel.write_post_kit(out, script, FACTS, SNAP).read_text(encoding="utf-8")
+    assert "ảnh AI ở cảnh 1, 3, 4:" in post and "Pho → fuh (cảnh 1, 2, 3)" in post                  # D-15, D-16
+    travel.write_credits(out, script)
+    assert (out / "credits.txt").read_text(encoding="utf-8").count("AI-generated image canh_") == 2
+
+    # remove the picture: the very clip the operator saw comes back, nothing searched or downloaded again (D-9c)
+    stock = dict(segs[0]["stock"]["media"])
+    (out / "canh_1.png").unlink()
+    build(script, out, {})
+    assert script["media"][segs[0]["media"]] == stock and stock["id"] == "A" and not calls
+
+    # a banned subject with a picture is refused even when script.json says ai_ok (D-12)
+    segs[2]["subject"], segs[2]["ai_ok"] = ["hoan kiem lake"], True
+    try:
+        build(script, out, found)
+        raise AssertionError("banned AI picture accepted")
+    except ValueError as e:
+        assert "Cảnh 3" in str(e)
+    try:
+        travel.render(script, FACTS, SNAP, out)
+        raise AssertionError("render accepted a banned AI picture")
+    except ValueError as e:
+        assert "C-0015-7" in str(e)
+    (out / "canh_3.png").unlink()
+    build(script, out, found)
+    assert "không dùng ảnh AI" in (out / "prompts.txt").read_text(encoding="utf-8")                 # D-11
+
+    # subject changed back: ai_ok again, new prompt, stock searched again (D-11c)
+    segs[2]["subject"] = ["pho"]
+    build(script, out, {**found, "pho": found["pho"] + [cand("C", "pho, hanoi")]})
+    assert segs[2]["ai_ok"] and script["media"][segs[2]["media"]]["id"] == "C"
+    assert segs[2]["paste_prompt"].startswith("Close-up photo of pho, ")
+    segs[2]["original_prompt"] = {"subject": ["herbs"], "prompt": "A detailed bowl"}
+    segs[2]["subject"] = ["herbs"]
+    build(script, out, {})
+    assert segs[2]["image_prompt"] == "A detailed bowl"   # the first subject brings its prompt back
+    # searching again for a scene may return its own previous clip (here its file was lost)
+    own = segs[0]["stock"]["media"]
+    (out / own["file"]).unlink()
+    build(script, out, found)
+    assert script["media"][segs[0]["media"]]["id"] == own["id"]
+
+# comparison question: no stock search at all (D-7c); nothing found anywhere is not an error (D-7b)
+with tempfile.TemporaryDirectory() as tmp:
+    script = {"segments": [{**scene("hook", ["pho"]), "compare": True}, scene("answer", ["pho"]),
+                           scene("outro", [])], "media": []}
+    build(script, Path(tmp), {"pho": [cand("A", "pho, vietnam")]})
+    assert not calls and travel.missing_scenes(script) == [1, 2] and not script["media"]
+    del script["segments"][0]["compare"]
+    build(script, Path(tmp), {})
+    assert travel.missing_scenes(script) == [1, 2]
+
+# § 4.9: a person's yes is tied to the file's bytes; a rejected clip never comes back, for any scene
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp)
+    script = {"segments": [scene("hook", ["pho"]), scene("answer", ["pho"]), scene("outro", [], "Bye.")], "media": []}
+    found = {"pho": [cand(i, "pho, vietnam") for i in ("X", "Y", "Z")]}
+    segs = script["segments"]
+
+    def shown(i):
+        return script["media"][segs[i]["media"]]["id"]
+
+    def confirm(i):
+        name = script["media"][segs[i]["media"]]["file"]
+        segs[i]["visual_ok"] = {"file": name, "sha256": travel.hashlib.sha256((out / name).read_bytes()).hexdigest()}
+
+    build(script, out, found)
+    assert travel.unconfirmed_scenes(script, out) == [1, 2] and shown(0) == "X" and shown(1) == "Y"
+    confirm(0)
+    assert travel.unconfirmed_scenes(script, out) == [2]                                           # D-33: outro follows
+    confirm(1)
+    assert not travel.unconfirmed_scenes(script, out)
+    script["rejected_media"] = [["pixabay", "Y"], ["x", "../a"], "junk"]
+    assert travel.rejected_stock(script) == {("pixabay", "Y")}                                     # D-36
+    build(script, out, found)
+    assert shown(1) == "Z" and shown(0) == "X" and travel.unconfirmed_scenes(script, out) == [2]   # D-30
+    script["rejected_media"].append(["pixabay", "Z"])
+    build(script, out, found)
+    assert segs[1]["media_flag"] == "missing"                                                      # D-32
+    segs[1]["subject"] = ["banh mi"]
+    build(script, out, {"banh mi": [cand("Y", "banh mi"), cand("Z", "banh mi")]})
+    assert segs[1]["media_flag"] == "missing"                                                      # D-31
+    (out / script["media"][segs[0]["media"]]["file"]).write_bytes(b"replaced")
+    assert 1 in travel.unconfirmed_scenes(script, out)                                             # D-34
+
+# folders made before DR-0015 are left alone (D-19)
+old = {"segments": [{"kind": "hook", "line": "x", "media": 0}], "media": [{"file": "clip_0.mp4"}]}
+travel.build_media(old, TOPIC, SNAP, Path("/nonexistent"))
+assert old == {"segments": [{"kind": "hook", "line": "x", "media": 0}], "media": [{"file": "clip_0.mp4"}]}
+
+print("selfcheck_travel_media: OK")

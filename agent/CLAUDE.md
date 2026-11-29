@@ -111,7 +111,9 @@ input (Sheet / CSV / CLI)
 - Video trả lời 1 câu hỏi của du khách về Việt Nam (EN + phụ đề VI), mọi câu có nguồn trích dẫn. Thư mục output có `topic.json`, `facts.json`, `credits.txt` (không có `product.json`). Hồ sơ điểm đến / đối tượng / trụ cột ở `content/travel/` (thêm nước = thêm JSON, không sửa code); câu hỏi đầu vào: `content/travel/seed-questions.csv` → tab `Travel`.
 - Mã thoát: 3 đọc lại giọng lỗi · 4 chưa sẵn sàng · **5** số không khớp nguồn (`fact_check`) · **6** dữ kiện dễ đổi quá 30 ngày (`facts_stale`, chạy `--refresh-facts`) · **7** tải Drive lỗi (`drive_failed`, không `done`, thư mục còn).
 - Studio hiện thư mục travel (nguồn, ảnh/bản quyền, checklist); chỉ edge-tts (không tốn Gemini); không tải `clip_*` / `img_*` lên Drive.
-- Chi tiết: `docs/specs/architecture/capabilities/travel-content.md`, `DR-0002`, `DR-0008`.
+- **Hình (DR-0015)**: mỗi cảnh có `subject`; stock chỉ nhận khi khớp `subject` (truy vấn không bao giờ chỉ là tên nước), câu so sánh (`compare`) dùng ảnh AI trước. Thiếu hình → thẻ "Thiếu hình", `prompts.txt`, Sheet `needs_images`; người vận hành tạo ảnh trong Gemini app ($0) và tải lên Studio (`canh_{i+1}.*`, tối đa 4 ảnh AI/video, nhãn "AI-generated image"). Luật được dùng AI chỉ xét `subject` (`ai_ok`, tính lại trong `travel.py`). Hồ sơ `vn.json → media_keywords` (`local_subjects`, `region_words`, `foreign_places`, `homographs`…).
+- **Xác nhận hình (DR-0015 § 4.9)**: `--approve` exit 4 khi còn cảnh chưa có `segments[i].visual_ok` khớp `sha256` file hiện tại (outro theo hook), hoặc thư mục travel cũ không có `subject`. Studio: "Dùng hình này" / "Hình sai, đổi hình khác" (`POST /videos/{f}/visual`; `reject` ghi `rejected_media` rồi chạy `--render-only`, mục đã loại không bao giờ chọn lại), nhãn "Cần xem hình". Không có đường xác nhận bằng CLI (`--skip-approval` cũng bị chặn).
+- Chi tiết: `docs/specs/architecture/capabilities/travel-content.md`, `DR-0002`, `DR-0008`, `DR-0015` (GĐ 2 kịch bản câu chuyện, GĐ 3 chọn hình trong Soạn bố cục: chưa làm).
 
 ### CapCut (`capcut_export.py`, `tools/capcut-mcp/`, capability `capcut-edit`, DR-0013)
 

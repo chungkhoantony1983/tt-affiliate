@@ -49,6 +49,7 @@ aside h2 { font-size: var(--fs-note); text-transform: uppercase; letter-spacing:
 .badge { display: inline-block; font-size: var(--fs-caption); font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
 .b-review { background: var(--warn-bg); color: var(--warn); }
 .b-needs_images { background: var(--bad-bg); color: var(--bad); }
+.b-needs_check { background: var(--info-bg); color: var(--info); }
 .b-approved { background: var(--ok-bg); color: var(--ok); }
 .b-view_only { background: var(--soft); color: var(--muted); }
 .b-voice { background: var(--info-bg); color: var(--info); }
@@ -104,6 +105,20 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .scene-img .acts { display: flex; gap: 8px; flex-wrap: wrap; }
 .thumb { width: 72px; aspect-ratio: 9 / 16; border-radius: 8px; object-fit: cover; background: var(--soft);
   border: 1px dashed var(--line); display: grid; place-items: center; font-size: var(--fs-caption); color: var(--muted); text-align: center; }
+.frame { width: 135px; flex: none; aspect-ratio: 9 / 16; border-radius: 8px; object-fit: cover; background: var(--soft);
+  border: 1px dashed var(--line); display: grid; place-items: center; font-size: var(--fs-caption); color: var(--muted); text-align: center; }
+.scene-visual { display: flex; gap: 12px; align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
+.scene-visual > div.side { flex: 1 1 180px; min-width: 0; display: grid; gap: 6px; }
+.scene-visual q { font-size: var(--fs-small); overflow-wrap: anywhere; }
+.scene-visual .frame { width: 220px; }
+.zoom { border: 0; padding: 0; background: none; cursor: zoom-in; flex: none; }
+.ask-visual { font-size: var(--fs-body); font-weight: 600; margin: 10px 0 0; }
+.must-show { font-size: var(--fs-body); }
+dialog.zoom-dialog { max-width: calc(100% - 16px); width: auto; text-align: center; padding: 8px; }
+dialog.zoom-dialog .frame { height: 80vh; width: auto; max-width: 100%; margin: 0 auto 8px; }
+@media (max-width: 720px) {
+  .scene-visual .zoom, .scene-visual .zoom .frame, .scene-visual > .frame { width: 100%; }
+}
 .pimgs { display: flex; gap: 14px; flex-wrap: wrap; }
 .pimg { display: grid; gap: 6px; justify-items: center; }
 .pimg .thumb { width: 96px; aspect-ratio: 1; }
@@ -293,15 +308,109 @@ function travelSubsChanged(s, subs) {
   return Object.keys(subs || {}).some((lang) => norm(subs[lang]) !== norm((s.subs || {})[lang]));
 }
 
+function travelSubjectOf(s) {
+  const el = $(`[data-subject="${s.index}"]`);
+  return el ? el.value.split(",").map(norm).filter(Boolean) : null;
+}
+
+function travelSubjectChanged(s) {
+  const now = travelSubjectOf(s);
+  return now !== null && now.join(",") !== (s.subject || []).join(",");
+}
+
+// DR-0015: the picture of the scene in the same 9:16 crop as the video, next to the quote it must agree with
+function travelVisualMarkup(s) {
+  if (s.subject === null) return "";   // folder made before this feature
+  const n = s.index + 1;
+  const picture = !s.image_url ? '<div class="frame">Thiếu hình</div>' : travelFrame(s);
+  const frame = !s.image_url ? picture
+    : `<button type="button" class="zoom" data-zoom="${s.index}" aria-label="Xem to hình cảnh ${n}">${picture}</button>`;
+  if (s.kind === "outro") {
+    return `<div class="scene-visual">${frame}<div class="side"><div class="hint">Cảnh cuối dùng lại hình của cảnh 1.</div></div></div>`;
+  }
+  // the opening scene has no fact of its own: show every fact the video uses
+  const ids = s.fact_ids.length ? s.fact_ids : [...new Set(current.segments.flatMap((x) => x.fact_ids))];
+  const quotes = current.facts.filter((f) => ids.includes(f.id)).map((f) => `<q>${esc(f.quote)}</q>`).join("");
+  const why = current.ai_pillar ? "Cảnh này vẽ địa danh/quán/người/giấy tờ thật nên không dùng ảnh AI được"
+    : "Chủ đề của video này không dùng ảnh AI";
+  const next = current.ai_pillar
+    ? "Đổi Chủ đề hình sang món ăn hoặc đồ vật trong cảnh hoặc sửa lời cảnh này, rồi bấm Dựng lại video."
+    : "Đổi Chủ đề hình sang tên tiếng Anh cụ thể hơn của thứ trong cảnh rồi bấm Dựng lại video. Vẫn không có thì video này chưa đăng được.";
+  const help = s.subject_pending
+    ? '<div class="hint">Bạn vừa đổi Chủ đề hình. Bấm Dựng lại video rồi mới tải ảnh được.</div>'
+    : s.ai_ok
+    ? `<div class="acts">${s.image_prompt ? `<button type="button" class="btn small" data-prompt="${s.index}">Chép gợi ý tạo ảnh</button>` : ""}
+         <button type="button" class="btn small" data-upload="scene" data-index="${s.index}">Tải ảnh AI cho cảnh này</button></div>
+       <div class="hint">Chỉ tải ảnh bạn tự tạo bằng Gemini. Không tải ảnh lấy trên mạng (bản quyền).</div>`
+    : `<div class="hint">${why}${s.media_flag ? `, và chưa tìm thấy ảnh thật khớp. ${next}` : "."}</div>`;
+  const remove = s.uploaded ? `<div class="acts"><button type="button" class="btn small" data-unupload="${s.index}">${s.has_stock && !s.ai_first ? "Bỏ ảnh này, dùng lại hình tự tìm" : "Bỏ ảnh này"}</button></div>` : "";
+  // § 4.9: a picture that is in the video (not just uploaded) must get a person's yes before approval
+  const checkable = s.has_media && !s.media_flag;
+  const lang = current.subtitle_langs[0];
+  const must = `<div class="must-show">Hình phải cho thấy: <b>${esc((s.subs || {})[lang] || s.line)}</b></div>`;
+  const ask = checkable ? '<p class="ask-visual">Món được nói tới có phải thứ chính trong hình không? Có tên quán, số điện thoại hay chữ lạ không? Có nhìn rõ mặt ai không?</p>' : "";
+  const verdict = !checkable ? "" : `<div class="acts">
+      <button type="button" class="btn small ${s.visual_ok ? "" : "primary"}" data-visual="ok" data-index="${s.index}" ${s.visual_ok ? "disabled" : ""}>${s.visual_ok ? "Đã xác nhận hình" : "Dùng hình này"}</button>
+      ${s.ai_image ? "" : `<button type="button" class="btn small" data-visual="reject" data-index="${s.index}">Hình sai, đổi hình khác</button>`}</div>`;
+  return `<label class="f" for="subject-${s.index}">Chủ đề hình (tiếng Anh, 1 đến 3 cụm, cách nhau bằng dấu phẩy)</label>
+    <input type="text" id="subject-${s.index}" data-subject="${s.index}" value="${esc(s.subject.join(", "))}">
+    ${ask}<div class="scene-visual">${frame}<div class="side">${must}${quotes}${verdict}${help}${remove}</div></div>`;
+}
+
+function travelFrame(s) {
+  return s.media_type === "video"
+    ? `<video class="frame" src="${esc(s.image_url)}" muted autoplay loop playsinline preload="metadata" aria-label="Hình cảnh ${s.index + 1}"></video>`
+    : `<img class="frame" src="${esc(s.image_url)}" alt="Hình cảnh ${s.index + 1}">`;
+}
+
+function zoomPicture(index) {
+  const d = document.createElement("dialog");
+  d.className = "zoom-dialog";
+  d.innerHTML = `${travelFrame(current.segments[index])}<form method="dialog"><button class="btn">Đóng</button></form>`;
+  d.addEventListener("close", () => d.remove());
+  document.body.appendChild(d);
+  d.showModal();
+}
+
+let backToScene = null;   // after "wrong picture": return to that scene once the rebuild is done
+
+async function checkVisual(index, action) {
+  if (jobBusy()) return;
+  if (dirty) { showBanner("bad", "Bạn có thay đổi chưa lưu. Bấm Dựng lại video trước, rồi xem hình."); window.scrollTo(0, 0); return; }
+  try {
+    const shown = new URL(current.segments[index].image_url, location.origin);   // the picture this page shows
+    const json = { index, action, file: shown.pathname.split("/").pop(), seen: +shown.searchParams.get("v") };
+    const res = await api(`/videos/${encodeURIComponent(current.folder)}/visual`, { method: "POST", json });
+    if (action === "reject") { backToScene = { folder: current.folder, index }; watchJob(); window.scrollTo(0, 0); return; }
+    const y = window.scrollY;
+    current = res;
+    render();
+    window.scrollTo(0, y);
+    say("Đã xác nhận hình");
+    loadList();
+  } catch (e) { showBanner("bad", e.message); window.scrollTo(0, 0); }
+}
+
+async function removeSceneImage(index) {
+  try {
+    await save();
+    current = await api(`/videos/${encodeURIComponent(current.folder)}/image?target=scene&index=${index}`, { method: "DELETE" });
+    banner = { kind: "warn", html: "Đã bỏ ảnh. Bấm <b>Dựng lại video</b> để cập nhật hình." };
+    render();
+  } catch (e) { showBanner("bad", e.message); }
+}
+
 function travelEditNote() {
   const n = current.segments.filter((s) =>
     norm($(`[data-line="${s.index}"]`).value) !== norm(s.line)
     || ($(`[data-text="${s.index}"]`).value || "").trim() !== (s.text || "")
+    || travelSubjectChanged(s)
     || travelSubsChanged(s, travelSubsOf(s))).length;
   return n ? `<div class="banner info">Bạn đã sửa ${n} cảnh, bấm <b>Dựng lại video</b> để đưa vào video.</div>` : "";
 }
 
 function creditLine(c) {
+  if (c.provider === "ai") return "Ảnh AI do bạn tải lên";
   return `${safeLink(c.page, c.provider || "Nguồn")} · ${esc(c.author || "không rõ tác giả")} · ${esc(c.license || "không rõ giấy phép")}`;
 }
 
@@ -313,14 +422,18 @@ function travelSceneMarkup(s) {
   const ids = (s.fact_ids || []).map((id) => `<button type="button" class="chip" data-factref="${esc(id)}" title="Xem dữ kiện này">Dữ kiện: ${esc(id)}</button>`).join("");
   const clips = current.credits.filter((c) => (c.scenes || []).includes(s.index + 1))
     .map((c) => `<div class="hint">Hình cảnh này: ${creditLine(c)}</div>`).join("");
+  const flags = (s.media_flag ? `<span class="chip stale">${s.uploaded ? "Đã tải, chờ dựng lại" : "Thiếu hình"}</span>` : "")
+    + (s.uploaded ? '<span class="chip">Ảnh AI</span>' : "")
+    + (s.kind === "outro" || !s.has_media || s.media_flag || s.subject === null ? ""
+      : s.visual_ok ? '<span class="chip">Đã xác nhận hình</span>' : '<span class="chip re">Cần xem hình</span>');
   return `<div class="scene" data-scene="${s.index}">
-    <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(TRAVEL_KINDS[s.kind] || "Cảnh")}</span>${ids}
+    <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(TRAVEL_KINDS[s.kind] || "Cảnh")}</span>${ids}${flags}
       <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>
     <label class="f" for="line-${s.index}">Lời đọc</label>
     <textarea id="line-${s.index}" rows="3" data-line="${s.index}">${esc(s.line)}</textarea>
     <label class="f" for="text-${s.index}">Chữ trên màn hình (ngắn, tối đa ${s.kind === "hook" ? 10 : 6} từ)</label>
     <input type="text" id="text-${s.index}" data-text="${s.index}" value="${esc(s.text)}">
-    ${subs}${hint}${clips}</div>`;
+    ${subs}${hint}${travelVisualMarkup(s)}${clips}</div>`;
 }
 
 document.addEventListener("click", (e) => {
@@ -343,11 +456,20 @@ function travelCards(v) {
     ? `<div class="banner warn">Có ${esc(v.facts_dropped)} dữ kiện không hiện vì link nguồn không hợp lệ hoặc không thuộc nguồn cho phép. `
       + "Nhờ người phụ trách kỹ thuật kiểm tra, hoặc xoá trạng thái trong tab Travel và tạo lại video. Đừng duyệt khi chưa kiểm lại nguồn.</div>" : "";
   const credits = (v.credits || []).map((c) => `<div class="credit">${c.scenes && c.scenes.length ? "Cảnh " + esc(c.scenes.join(", ")) + ": " : ""}${creditLine(c)}</div>`).join("");
-  return `<div class="card"><h3>Dữ kiện và nguồn</h3>
+  const flagged = v.segments.filter((s) => s.media_flag && s.kind !== "outro");
+  const missing = flagged.filter((s) => !s.uploaded).map((s) => s.index + 1);
+  const waiting = flagged.filter((s) => s.uploaded).map((s) => s.index + 1);
+  const need = missing.length
+    ? `<div class="banner warn">Còn ${missing.length} cảnh chưa có hình (cảnh ${missing.join(", ")}). Tạo đủ ảnh, tải lên rồi mới bấm Dựng lại video, chỉ bấm một lần.</div>`
+    : waiting.length ? `<div class="banner info">Đã tải ảnh cho cảnh ${waiting.join(", ")}. Bấm Dựng lại video để đưa ảnh vào video.</div>` : "";
+  const said = (v.respelled || []).map((r) => `<li>${esc(r.word)} → ${esc(r.say)} (cảnh ${esc(r.scenes.join(", "))})</li>`).join("");
+  const listen = said ? `<div class="card"><h3>Nghe kiểm cách đọc</h3>
+      <p class="sub">Máy đọc các từ này theo cách viết bên phải. Nghe đúng các chỗ đó trước khi duyệt.</p><ul>${said}</ul></div>` : "";
+  return `${listen}<div class="card"><h3>Dữ kiện và nguồn</h3>
       <p class="sub">Kiểm từng dữ kiện với trang nguồn trước khi duyệt. Lời đọc chỉ được dùng các con số có ở đây.</p>
       ${dropped}${facts || '<div class="hint">Chưa có dữ kiện nào.</div>'}</div>
     <div class="card"><h3>Hình và bản quyền</h3>
-      <p class="sub">Nguồn clip và ảnh trong video. Muốn thay clip sai thì ghi lại số cảnh ở đây.</p>
+      ${need}<p class="sub">Nguồn clip và ảnh trong video. Trước khi duyệt: hình phải khớp dữ kiện của cảnh (không thêm món, rau hay chi tiết mà nguồn không nói), kể cả hình tự tìm. Hình sai thì tải ảnh AI cho cảnh đó hoặc đổi Chủ đề hình.</p>
       ${credits || '<div class="hint">Chưa có thông tin nguồn hình.</div>'}
       <div class="hint">Ảnh giấy phép CC BY / CC BY-SA đã có tên tác giả hiện trên video.</div></div>`;
 }
@@ -371,7 +493,7 @@ function travelErrorHtml(job) {
 <script>
 "use strict";
 const API = "/api/studio";
-const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", approved: "Đã duyệt", view_only: "Chỉ xem" };
+const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình",approved: "Đã duyệt", view_only: "Chỉ xem" };
 const SPEAKERS = { narrator: "Người dẫn", con_gai: "Con gái", con_trai: "Con trai", me: "Mẹ", bo: "Bố", ba: "Bà", ong: "Ông" };
 const KINDS = { story: "Tiểu phẩm", product: "Sản phẩm", cta: "Kêu gọi mua", topic: "Nội dung", outro: "Kết" };
 const VOICE_BADGES = { free: "Giọng miễn phí", backup: "Gemini phụ" };
@@ -657,7 +779,7 @@ async function loadList() {
   const ul = $("#list");
   const n = (l) => videos.filter((v) => v.label === l).length;
   $("#counts").textContent = videos.length
-    ? `${n("layout")} đang soạn bố cục · ${n("review") + n("needs_images")} chờ duyệt đăng · ${n("approved")} đã duyệt` : "";
+    ? `${n("layout")} đang soạn bố cục · ${n("review") + n("needs_images") + n("needs_check")} chờ duyệt đăng · ${n("approved")} đã duyệt` : "";
   if (!videos.length) { ul.innerHTML = '<li class="empty">Chưa có video nào trên máy.</li>'; return; }
   ul.innerHTML = videos.map((v) => `
     <li><button data-folder="${esc(v.folder)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
@@ -1394,6 +1516,12 @@ function bindCommon() {
   }));
   $("#main").querySelectorAll("[data-upload]").forEach((b) =>
     b.addEventListener("click", () => pickImage(b.dataset.upload, +b.dataset.index)));
+  $("#main").querySelectorAll("[data-unupload]").forEach((b) =>
+    b.addEventListener("click", () => removeSceneImage(+b.dataset.unupload)));
+  $("#main").querySelectorAll("[data-zoom]").forEach((b) =>
+    b.addEventListener("click", () => zoomPicture(+b.dataset.zoom)));
+  $("#main").querySelectorAll("[data-visual]").forEach((b) =>
+    b.addEventListener("click", () => checkVisual(+b.dataset.index, b.dataset.visual)));
 }
 
 async function copy(text, btn) {
@@ -1416,7 +1544,7 @@ function formValues() {
     segments: current.segments.map((s) => ({
       line: $(`[data-line="${s.index}"]`).value,
       text: $(`[data-text="${s.index}"]`)?.value ?? s.text,
-      ...(current.kind === "travel" ? { subs: travelSubsOf(s) } : {}),
+      ...(current.kind === "travel" ? { subs: travelSubsOf(s), subject: travelSubjectOf(s) } : {}),
     })),
   };
 }
@@ -1429,7 +1557,7 @@ function formNeedsRender() {
   const f = formValues(), v = current;
   if (norm(f.hook) !== norm(v.hook) || f.price !== v.price) return true;
   return v.segments.some((s, i) => norm(f.segments[i].line) !== norm(s.line) || f.segments[i].text.trim() !== (s.text || "")
-    || (v.kind === "travel" && travelSubsChanged(s, f.segments[i].subs)));
+    || (v.kind === "travel" && (travelSubsChanged(s, f.segments[i].subs) || travelSubjectChanged(s))));
 }
 
 function jobBusy() { return !!polling; }
@@ -1477,12 +1605,16 @@ function updateBar() {
   else if (dirty && needsRender) why = "Có thay đổi chưa lưu. Bấm Dựng lại video để lưu và xem kết quả.";
   else if (dirty) why = "Có thay đổi chưa lưu.";
   else if (v.needs_render) why = "Video chưa cập nhật theo chỗ bạn vừa sửa. Bấm Dựng lại video.";
-  else if (v.label === "needs_images") why = "Còn cảnh chưa có ảnh nhân vật. Tải ảnh lên rồi dựng lại.";
+  else if (v.label === "needs_images") why = v.kind === "travel"
+    ? "Còn cảnh chưa có hình. Bấm Chép gợi ý, tạo ảnh trong Gemini, tải lên rồi bấm Dựng lại video."
+    : "Còn cảnh chưa có ảnh nhân vật. Tải ảnh lên rồi dựng lại.";
   else if (v.label === "approved") why = "Video này đã duyệt trước đó.";
-  else why = "Xem hết video. Đạt thì bấm Duyệt & lưu.";
+  else if (v.legacy_pictures) why = "Video này tạo bằng bản cũ, hình chưa được kiểm. Tạo lại video từ Sheet.";
+  else if (v.label === "needs_check") why = `Còn cảnh ${(v.unconfirmed || []).join(", ")} chưa xác nhận hình. Xem từng hình rồi bấm Dùng hình này hoặc Hình sai, đổi hình khác.`;
+  else why ="Xem hết video. Đạt thì bấm Duyệt & lưu.";
   const stale = v.kind === "travel" && (v.stale_ids || []).length > 0;
   if (stale && !busy && !dirty && !v.needs_render) why = "Cần làm mới nguồn trước khi duyệt (xem khung vàng ở đầu trang).";
-  const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && !stale;
+  const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && !v.legacy_pictures && !stale;
   bar.hidden = false;
   bar.innerHTML = `<span class="why">${esc(why)}</span>
     <button class="btn" id="b-save" ${!dirty || busy || priceInvalid ? "disabled" : ""}>Lưu thay đổi</button>
@@ -1490,7 +1622,7 @@ function updateBar() {
     ${v.kind === "travel" ? "" : v.label === "approved" ? '<span class="hint">Video đã duyệt, không sửa bố cục được</span>'
       : `<button class="btn" id="b-layout" ${busy ? "disabled" : ""}>Sửa bố cục</button>`}
     ${v.kind === "product" ? `<button class="btn" id="b-capcut" ${busy || dirty || v.needs_render ? "disabled" : ""} title="${v.capcut ? "Đã xuất: " + esc(v.capcut.draft_name || "") : "Tạo dự án CapCut từ video này để chỉnh tiếp"}">${v.capcut ? "Xuất lại sang CapCut" : "Xuất sang CapCut"}</button>` : ""}
-    <button class="btn ${canApprove ? "primary" : ""}" id="b-approve" ${canApprove ? "" : "disabled"}>${stale ? "Cần làm mới nguồn trước" : "Duyệt &amp; lưu"}</button>`;
+    <button class="btn ${canApprove ? "primary" : ""}" id="b-approve" ${canApprove ? "" : "disabled"}>${v.legacy_pictures && v.label !== "approved" ? "Chỉ xem lại" : stale ? "Cần làm mới nguồn trước" : "Duyệt &amp; lưu"}</button>`;
   $("#b-save").onclick = () => save().then(() => { showBanner("ok", "Đã lưu."); render(); }).catch((e) => showBanner("bad", e.message));
   $("#b-render").onclick = () => startRender();
   $("#b-approve").onclick = () => askApprove();
@@ -1592,6 +1724,12 @@ function watchJob() {
     clearInterval(polling); polling = null;
     if (job.state === "idle") { banner = null; paintBanner(); return; }
     await jobFinished(job);
+    const back = backToScene;
+    backToScene = null;
+    // on failure stay at the top, where the error banner is
+    if (back && job.state === "done" && current?.folder === back.folder) {
+      document.querySelector(`[data-scene="${back.index}"] .scene-visual`)?.scrollIntoView({ block: "center" });
+    }
   };
   polling = setInterval(tick, 2000);
   tick();
@@ -1685,11 +1823,13 @@ async function jobFinished(job) {
     banner = { kind: "bad", html: travelErrorHtml(job) + log };
     await openVideo(job.folder, true);
   } else if (job.error_kind === "not_ready") {
-    banner = { kind: "bad", html: "Chưa duyệt được: video cần dựng lại, hoặc còn cảnh thiếu ảnh nhân vật." + log };
+    banner = { kind: "bad", html: "Chưa duyệt được: video cần dựng lại, hoặc còn cảnh thiếu hình." + log };
     await openVideo(job.folder, true);
   } else {
+    // travel.py explains a refused scene picture in Vietnamese ("❌ Cảnh N: ..."): show it, not only in the log
+    const scene = job.log.filter((l) => l.startsWith("❌ Cảnh ")).map((l) => l.slice(2));
     banner = { kind: "bad", html: (job.action === "approve" ? "Duyệt bị lỗi." : "Dựng lại video bị lỗi.")
-      + " Thư mục video vẫn còn nguyên, có thể thử lại." + log };
+      + " Thư mục video vẫn còn nguyên, có thể thử lại." + (scene.length ? `<pre>${esc(scene.join("\n"))}</pre>` : "") + log };
     if (videos.some((v) => v.folder === job.folder)) await openVideo(job.folder, true); else paintBanner();
   }
 }

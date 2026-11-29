@@ -54,12 +54,16 @@
   "_accept_language_doc": "Giá trị header Accept-Language khi tải trang nguồn (B-1); thiếu thì dùng script_lang.",
   "accept_language": "en-US,en;q=0.9",
 
+  "_ai_prompt_suffix_doc": "DR-0015 C-0015-8: code luôn ghép đuôi này vào gợi ý tạo ảnh AI, sau khi đã kiểm số.",
+  "ai_prompt_suffix": "vertical 9:16, photorealistic, natural light, no text, no letters, no logos, no signboards, no recognisable faces, no real landmark",
+
   "labels": {
     "info_as_of": "Info as of {month_year}",
     "source": "Source: {source}",
     "follow": "Follow for more {destination} tips",
     "photo_credit": "Photo: {author}, {license}",
-    "illustration": "Illustrative footage"
+    "illustration": "Illustrative footage",
+    "ai_image": "AI-generated image"
   },
   "month_names": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 }

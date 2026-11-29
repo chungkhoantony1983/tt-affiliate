@@ -255,9 +255,22 @@ Còn lại: MKTG đối chiếu checklist với video mẫu.
 
 ---
 
-## Kế hoạch v2 (DR-0010)
+## Hình đúng nội dung và xác nhận hình (DR-0015, GĐ 1 + § 4.9 đã làm)
 
-Sau video thật đầu tiên (hình lạc đề, quá ngắn, giọng "mùi AI"), `docs/decision-records/DR-0010-travel-story-video.md` đề xuất phần 10a (chờ duyệt, chưa có code): video kể chuyện 4 nhịp 60–90 s (cột Sheet `series`, file `content/travel/series/pho-north-south.json`), thư viện cảnh quay riêng ở `BROLL_DIR` (chỉ mục cạnh clip, không trong git), kiểm khớp hình, thiếu cảnh quay thì dừng trước khi gọi AI (mã 8 `needs_broll`, `--resume`), loại cảnh `observe`, dissolve frame-exact giữa các nhịp, edge-tts cải tiến. Gemini TTS cho travel tách sang DR-0010b (sau khi `feat/gemini-quota` merge). Spec sẽ cập nhật chi tiết sau khi Dev xong.
+DR-0015 thay phần nguồn hình của DR-0010 (thư viện tự quay, `--broll-add`, mã 8 `needs_broll`, `observe`: bỏ). Phần còn giữ của DR-0010 (4 nhịp, `bridge`/`teaser`, dissolve, edge-tts cải tiến) là GĐ 2 của DR-0015, **chưa làm**.
+
+| Bước | Hành vi |
+|------|---------|
+| Kịch bản | Groq trả thêm `subject` (1–3 cụm tiếng Anh) và `image_prompt` mỗi cảnh, cùng lượt gọi. Hook có `compare: true` khi câu hỏi so sánh hai kiểu |
+| Làm sạch `subject` | Chỉ cụm đầu dùng để tìm. Bỏ từ thừa (`filler_words`, `serving_words`); món trong `local_subjects` + tên nơi/chữ vùng (`places`, `region_words`) rút về tên món ("pho Ha Noi" → "pho") |
+| Tìm stock | Truy vấn chỉ từ `subject` (+ tên nơi), không bao giờ chỉ tên nước. Nhận khi khớp nguyên cụm trên thẻ/tiêu đề/tên file, có thẻ nơi hoặc là `local_subjects`; loại thẻ AI (D-8), `foreign_places`, `other_dishes`, `homographs`, `deny_tags`. Câu so sánh: hook và các cảnh trả lời không tìm stock (`ai_first`) |
+| Thiếu hình | `media_flag: "missing"`, thẻ "Thiếu hình cảnh N", mọi cảnh thiếu ghi vào `prompts.txt`, Sheet `needs_images`, `--approve` mã 4. Không dùng lại hình cảnh khác (trừ outro theo hook), không xoá thư mục |
+| Ảnh AI | Người vận hành tạo trong Gemini app ($0), tải lên Studio thành `canh_{i+1}.*`; thắng stock của cảnh. Chỉ cảnh `ai_ok` (pillar `ai_images` và `subject` không thuộc danh sách cấm: địa danh, quán, người, giấy tờ). Tối đa 4 ảnh/video. Nhãn "AI-generated image" trên khung; `post.txt` một dòng "Giọng đọc máy và ảnh AI ở cảnh …" |
+| Xác nhận hình | Mọi cảnh (trừ outro) cần `segments[i].visual_ok = {file, sha256, at}` khớp file media hiện tại; `studio.py` tự băm. "Hình sai, đổi hình khác" ghi `rejected_media` (chỉ thêm) rồi chạy `--render-only`. Thiếu xác nhận hoặc thư mục cũ không có `subject` → `--approve` mã 4; không có đường CLI |
+| Outro | `pillars.json → <pillar>.outro_line`; "Check the official site before you go" chỉ khi có dữ kiện `tier1_categories` |
+| Cách đọc | `post.txt` và Studio liệt kê từ đã thay theo `pronunciations` ("Pho → fuh", người dùng chọn 2026-11-29) |
+
+Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, country_words, foreign_places, other_dishes, homographs, filler_words, serving_words, deny_tags}`, `ai_forbidden_subjects`; `en-us.json → labels.ai_image`, `ai_prompt_suffix`; `pillars.json → ai_images`, `outro_line`. Thư mục video nằm dưới `VIDEO_ROOT/travel/`.
 
 ## Tạo từ Studio và soạn bố cục (DR-0014, chưa làm)
 
