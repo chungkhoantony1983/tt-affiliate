@@ -17,6 +17,7 @@ Exit codes (read by the Studio service):
 """
 import asyncio
 import csv
+import hashlib
 import html
 import json
 import os
@@ -57,6 +58,9 @@ MAX_TEXT_WORDS = 6
 STALE_DAYS = 30                                   # C-0002-2
 MEDIA_UA = {"User-Agent": "tt-affiliate-video/1.0"}   # generic, no contact details (T-9)
 MAX_FACTS = 12
+MAX_AI_IMAGES = 4                                 # DR-0015 Q-5: AI images the operator makes per video (warning only)
+AI_UPLOAD_RE = re.compile(r"^canh_\d{1,3}\.(png|jpg|jpeg|webp)$")                      # C-0015-7
+SUBJECT_RE = re.compile(r"^[^\W_]+(?:[ -][^\W_]+)*$")                                  # C-0015-1
 
 LICENSE_OK = [                                    # C-0002-3
     r"^pixabay (content )?licen[sc]e$", r"^pexels licen[sc]e$", r"^cc0\b", r"^pd\b", r"^public domain\b",
@@ -226,7 +230,7 @@ def load_profiles(destination: str, audience: str, pillar: str) -> dict:
     wa = f"audiences/{audience}.json"
     for key, typ in (("script_lang", str), ("voice_lang", str), ("caption_lang", str), ("subtitle_langs", list),
                      ("markets", list), ("voices", dict), ("tone", str), ("base_hashtags", list),
-                     ("labels", dict), ("month_names", list)):
+                     ("labels", dict), ("month_names", list), ("ai_prompt_suffix", str)):
         _need(errors, wa, aud, key, typ, nonempty=key != "subtitle_langs")
     voices = aud.get("voices") if isinstance(aud.get("voices"), dict) else {}
     edge = voices.get("edge") if isinstance(voices.get("edge"), dict) else {}
@@ -236,7 +240,7 @@ def load_profiles(destination: str, audience: str, pillar: str) -> dict:
         for key in ("voice", "rate", "pitch"):
             _need(errors, f"{wa} → voices.edge.{gender}", v, key, str)
     labels = aud.get("labels") if isinstance(aud.get("labels"), dict) else {}
-    for key in ("info_as_of", "source", "follow", "photo_credit"):
+    for key in ("info_as_of", "source", "follow", "photo_credit", "ai_image"):
         _need(errors, f"{wa} → labels", labels, key, str)
     if isinstance(aud.get("month_names"), list) and len(aud["month_names"]) != 12:
         errors.append(f"{wa}: 'month_names' cần đúng 12 tên tháng")
@@ -273,6 +277,10 @@ def load_profiles(destination: str, audience: str, pillar: str) -> dict:
                 if bad:
                     errors.append(f"{wa}: font phụ đề {'đậm' if bold else 'thường'} thiếu chữ của ngôn ngữ '{l}': "
                                   f"{''.join(bad[:12])}")
+    answers = pil.get("answer_segments") if isinstance(pil, dict) and pil.get("ai_images") else None
+    if isinstance(answers, dict) and isinstance(answers.get("max"), int) and answers["max"] + 1 > MAX_AI_IMAGES:
+        errors.append(f"pillars.json → {pillar}: chủ đề dùng ảnh AI thì answer_segments.max tối đa {MAX_AI_IMAGES - 1} "
+                      f"(cảnh mở đầu + cảnh trả lời không quá {MAX_AI_IMAGES} ảnh AI)")
     if errors:
         raise ProfileError("Hồ sơ travel có lỗi, dừng trước khi gọi AI:\n- " + "\n- ".join(dict.fromkeys(errors)))
     return {
@@ -879,13 +887,22 @@ def _hashtags(snap: dict) -> list:
     return out[:8]
 
 
-def _outro(snap: dict) -> dict:
+def _outro(snap: dict, used_facts: list = None) -> dict:
+    """The "check the official site" line is kept whenever a cited fact needs a tier 1 source (C-0002-4) or the
+    pillar has no outro_line of its own (DR-0015 Q7b)."""
     sl = snap["script_lang"]
     official = snap["destination"]["official_check_line"]
+    own = snap["pillar"].get("outro_line") or {}
+    if used_facts and own.get(sl) and not any(
+            tier_needed(f.get("claim", ""), f.get("quote", ""), f.get("category", ""), snap) == 1 for f in used_facts):
+        official = own
     labels = snap["audience"]["labels"]
+    # the pillar's own line is also the big text when short enough: no second "Follow" on screen
+    text = (official[sl] if official is own and len(official[sl].split()) <= MAX_TEXT_WORDS
+            else labels["follow"].format(destination=_dest_name(snap)))
     return {"kind": "outro", "line": official[sl],
             "subs": {l: official[l] for l in snap["subtitle_langs"] if l in official},
-            "text": labels["follow"].format(destination=_dest_name(snap)), "fact_ids": []}
+            "text": text, "fact_ids": []}
 
 
 def _voice(snap: dict) -> dict:
@@ -926,14 +943,16 @@ Structure (JSON "segments"): first one "hook", then {seg['min']} to {seg['max']}
 - Every number in line / text / subs / caption must appear in the QUOTE of a fact the segment cites, with the same meaning (money, days, percent...). Write numbers as digits, never as words. Do not add any fact, number, price, date or advice that is not in the facts.
 - "text" of an answer: big on-screen words, at most {MAX_TEXT_WORDS} words, no sentence punctuation.
 - "subs": object with one key per subtitle language {json.dumps(subs)}. Each value translates "line" faithfully and has EXACTLY the same number of sentences as "line" (sentences end with . ! or ?). {sub_rules}
-- "visual": 2 to 4 English words describing stock footage that fits the idea (for example "street food market"). No people's names.
+- "subject": list of 1 to 3 CONCRETE nouns the picture of this segment must show (a dish, an object, a place), in English, each at most 3 words. The FIRST one is the main thing: the exact name of the dish / object / place the video is about, as people would title a photo of it ("banh mi", "bun cha", "egg coffee"), never an ingredient, never with "bowl", "plate", "dish" or "Vietnamese". Never the country name, never abstract words ("difference", "taste"). Put a place name in "subject" only when the picture must show that place itself.
+- "image_prompt": one English sentence describing a photo of "subject" for this segment, showing ONLY details stated in its facts. No digits, no aspect ratio or size, no text, signs, logos, faces or named places.
+- "compare" (hook only): true when the question compares two versions of the same thing, else false. When true, the hook "image_prompt" shows both versions side by side, each exactly as the facts describe it.
 - "caption": one or two sentences for the post in the language with code '{snap['caption_lang']}', made ONLY of the question and the cited facts (no generalisation such as "many travelers", no extra advice). No hashtags, no emoji.
 
 Return only JSON:
-{{"caption": "...", "segments": [{{"kind": "hook", "line": "...", "text": "...", "subs": {{{', '.join(f'"{l}": "..."' for l in subs)}}}, "fact_ids": [], "visual": "..."}}, {{"kind": "answer", "line": "...", "text": "...", "subs": {{...}}, "fact_ids": ["f1"], "visual": "..."}}]}}
+{{"caption": "...", "segments": [{{"kind": "hook", "line": "...", "text": "...", "subs": {{{', '.join(f'"{l}": "..."' for l in subs)}}}, "fact_ids": [], "subject": ["..."], "image_prompt": "...", "compare": false}}, {{"kind": "answer", "line": "...", "text": "...", "subs": {{...}}, "fact_ids": ["f1"], "subject": ["..."], "image_prompt": "..."}}]}}
 {again}"""
     raw = _groq_json(prompt, max_tokens=4000, temperature=0.5)
-    return build_script(raw, topic, snap)
+    return build_script(raw, topic, snap, facts)
 
 
 def hook_text(question: str, proposed: str) -> str:
@@ -952,7 +971,7 @@ def hook_text(question: str, proposed: str) -> str:
     return " ".join(words[:MAX_HOOK_WORDS]) + "…"
 
 
-def build_script(raw: dict, topic: dict, snap: dict) -> dict:
+def build_script(raw: dict, topic: dict, snap: dict, facts: list = None) -> dict:
     """Normalise Groq's JSON into script.json (adds the outro, voice, hashtags)."""
     segs = []
     for s in raw.get("segments", []) if isinstance(raw, dict) else []:
@@ -966,14 +985,19 @@ def build_script(raw: dict, topic: dict, snap: dict) -> dict:
             "subs": {l: re.sub(r"\s+", " ", str(sub.get(l) or "")).strip() for l in snap["subtitle_langs"]},
             "text": re.sub(r"\s+", " ", str(s.get("text") or "")).strip().rstrip(".!?"),
             "fact_ids": [str(i) for i in (s.get("fact_ids") or [])] if s["kind"] == "answer" else [],
-            "visual": str(s.get("visual") or "").strip()[:60],
+            "subject": clean_subjects(s.get("subject"), snap),
+            "image_prompt": re.sub(r"\s+", " ", str(s.get("image_prompt") or "")).strip()[:400],
         }
+        seg["prompt_subject"] = seg["subject"]   # image_prompt describes this subject
+        seg["original_prompt"] = {"subject": seg["subject"], "prompt": seg["image_prompt"]}
         if seg["kind"] == "hook":
             q = topic.get("question") or seg["line"]
             seg["line"] = re.sub(r"\s+", " ", q).strip()   # the question itself, never reworded
             seg["text"] = hook_text(q, seg["text"])
+            seg["compare"] = s.get("compare") is True
         segs.append(seg)
-    segs.append({**_outro(snap), "speaker": "narrator", "visual": ""})
+    cited = {i for s in segs for i in s["fact_ids"]}
+    segs.append({**_outro(snap, [f for f in facts or [] if f["id"] in cited]), "speaker": "narrator", "subject": []})
     v = _voice(snap)
     return {
         "kind": "travel", "lang": snap["script_lang"], "destination": topic["destination"],
@@ -1079,7 +1103,9 @@ def check_script(script: dict, facts: list, snap: dict, question: str, strict: b
             quotes = all_quotes
         else:
             quotes = all_quotes + " " + " ".join(str(v) for v in sd.values())
-        fields = [("Lời đọc", line, sl, True), ("Chữ lớn", text, sl, True)]
+        if strict and kind in ("hook", "answer"):   # strict only: Studio cannot edit image_prompt
+            number_problems(f"{cảnh}, ô Gợi ý ảnh", str(s.get("image_prompt") or ""), quotes)
+        fields =[("Lời đọc", line, sl, True), ("Chữ lớn", text, sl, True)]
         fields += [(f"Phụ đề {l.upper()}", str(sd.get(l) or ""), l, False) for l in subs]
         for label, val, lang, bold in fields:
             where = f"{cảnh}, ô {label}"
@@ -1193,7 +1219,8 @@ def search_wikimedia(query: str) -> list:
         out.append({"provider": "wikimedia", "id": str(p.get("pageid")), "type": "image",
                     "page": info.get("descriptionurl", ""), "author": val("Artist") or "unknown",
                     "license": val("LicenseShortName"), "mime": mime,
-                    "tags": f"{p.get('title', '')} {val('Categories')} {val('ImageDescription')}",
+                    "tags": f"{p.get('title', '')} | {val('Categories')} | {val('ImageDescription')}",
+                    "match": re.sub(r"^File:|\.\w{3,4}$", "", p.get("title", "")),
                     "duration": 0.0,
                     "variants": [{"url": info["thumburl"], "w": info.get("thumbwidth", 0),
                                   "h": info.get("thumbheight", 0)}]})
@@ -1222,14 +1249,115 @@ def media_problem(m: dict):
     return None
 
 
-def candidate_ok(c: dict, snap: dict) -> bool:
+def _singular(word: str) -> str:
+    if len(word) > 3 and word.endswith("es") and word[:-2].endswith(("s", "x", "z", "ch", "sh", "o")):
+        return word[:-2]
+    if len(word) > 2 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _norm(text: str) -> str:
+    """" word word " without diacritics, punctuation or plural endings, so `a in b` is a whole-phrase match."""
+    return " " + " ".join(_singular(w) for w in re.sub(r"[\W_]+", " ", _plain(text)).split()) + " "
+
+
+def _strip_place(s: str, mk: dict) -> str:
+    """"pho Ha Noi" / "pho Nam" -> "pho": a local dish plus only place / region names is just the dish (a search for
+    the longer phrase finds streets). Anything else beside the dish ("pho thin") is kept."""
+    text = _norm(s)
+    if any(_norm(x) == text for x in mk.get("other_dishes", [])):
+        return s
+    names = list(mk.get("region_words", []))
+    for place, words in mk.get("places", {}).items():
+        names += [place, *words]
+    names = sorted({_norm(x) for x in names}, key=len, reverse=True)
+    for dish in sorted(mk.get("local_subjects", []), key=len, reverse=True):
+        if _norm(dish) in text:
+            rest = text.replace(_norm(dish), " ", 1)
+            for name in names:
+                rest = rest.replace(name, " ")
+            if not rest.strip():
+                return dish
+    return s
+
+
+def _strip_filler(s: str, mk: dict) -> str:
+    """"Vietnamese banh mi" -> "banh mi", "bun cha bowl" -> "bun cha". Filler words always go; serving words
+    ("bowl", "plate") only when a local dish is left, so "lacquer bowl" keeps its meaning."""
+    local = {_norm(x) for x in mk.get("local_subjects", [])}
+    if _norm(s) in local:
+        return s
+    filler = {_plain(x) for x in mk.get("filler_words", [])}
+    words = [w for w in s.split() if _plain(w) not in filler]
+    serving = {_plain(x) for x in mk.get("serving_words", [])}
+    core = _strip_place(" ".join(w for w in words if _plain(w) not in serving and _plain(w) != "of"), mk)
+    return core if _norm(core) in local else _strip_place(" ".join(words), mk)
+
+
+def clean_subjects(raw, snap: dict) -> list:
+    """Usable subjects: 1-3 entries of at most 3 words, never the destination itself (C-0015-1). The first one is
+    the main subject: only it may accept stock."""
+    mk = snap["destination"]["media_keywords"]
+    country = {_norm(x) for x in [*snap["destination"]["name"].values(), *mk.get("default", []),
+                                  *mk.get("country_words", [])]}
+    out = []
+    for s in raw if isinstance(raw, list) else []:
+        s = _strip_filler(" ".join(unicodedata.normalize("NFC", str(s)).split()), mk)
+        if SUBJECT_RE.match(s) and len(s.split()) <= 3 and _norm(s) not in country and s not in out:
+            out.append(s)
+    return out[:3]
+
+
+def ai_ok(subject, snap: dict) -> bool:
+    """May this scene use an AI image? Looks at the subject only, never at the spoken line (C-0015-4).
+    A subject listed in local_subjects is a dish / object even when it contains a place name."""
+    if not snap["pillar"].get("ai_images") or not clean_subjects(subject, snap):
+        return False
+    mk = snap["destination"]["media_keywords"]
+    forbidden = list(snap["destination"].get("ai_forbidden_subjects", []))
+    for place, words in mk.get("places", {}).items():
+        forbidden += [place, *words]
+    local = {_norm(x) for x in mk.get("local_subjects", [])}
+    judged = [_strip_filler(" ".join(unicodedata.normalize("NFC", str(s)).split()), mk) for s in subject]
+    return not any(_norm(s) not in local and any(_norm(f) in _norm(s) for f in forbidden) for s in judged)
+
+
+def subject_match(c: dict, subjects: list, homographs: list = ()) -> list:
+    """Subjects found as a whole phrase inside one tag or the title / file name: "match" when the provider also
+    sends long descriptions and categories (those are never proof of what the picture shows). `homographs` are
+    accented words that only look like a subject once the diacritics are gone (a street is not a soup)."""
+    text = unicodedata.normalize("NFC", c.get("match", c.get("tags", ""))).lower()
+    for word in homographs:
+        text = re.sub(rf"(?<!\w){re.escape(unicodedata.normalize('NFC', word))}(?!\w)", "#", text)
+    chunks = [_norm(x) for x in re.split(r"[,;|.]", text)]
+    return [s for s in subjects if any(_norm(s) in ch for ch in chunks)]
+
+
+def candidate_ok(c: dict, snap: dict, subjects: list) -> bool:
     tags = _plain(c.get("tags", ""))
     if any(a in tags for a in AI_TAGS) or re.search(r"(?<![a-z])ai(?![a-z])", tags.replace(",", " ")):
         return False   # D-8
     if media_problem(c):
         return False
-    req = [_plain(t) for t in snap["destination"]["media_keywords"]["required_tags_any"]]
-    if req and not any(re.search(rf"(?<![a-z0-9]){re.escape(r)}(?![a-z0-9])", tags) for r in req):
+    mk = snap["destination"]["media_keywords"]
+    everything = _norm(c.get("tags", ""))   # all metadata: any hint against the picture rejects it
+    if any(_norm(d) in everything for d in [*mk.get("deny_tags", []), *mk.get("foreign_places", [])]):
+        return False
+    matched = subject_match(c, subjects[:1], mk.get("homographs", []))
+    if not matched:
+        return False   # C-0015-2: the MAIN subject only; an ingredient such as cilantro proves nothing
+    if any(_norm(d) in everything and _norm(d) not in _norm(matched[0]) for d in mk.get("other_dishes", [])):
+        return False   # "bun cha ca" is not "bun cha"
+    places = {words[0] for place, words in mk.get("places", {}).items()
+              if any(_norm(n) in everything for n in [place, *words])}
+    if len(places) > 2:
+        return False   # tag stuffing: a promo clip that lists half the country shows none of it reliably
+    req = [_plain(t) for t in mk["required_tags_any"]]
+    local = {_norm(x) for x in mk.get("local_subjects", [])}
+    named = _plain(c.get("match", c.get("tags", "")))
+    if (req and not any(re.search(rf"(?<![a-z0-9]){re.escape(r)}(?![a-z0-9])", named) for r in req)
+            and not any(_norm(s) in local for s in matched)):
         return False   # R-4: footage must be tagged with the destination or a place in it
     return bool(c.get("variants"))
 
@@ -1311,75 +1439,229 @@ def download_media(url: str, dest: Path, provider: str, opener=None) -> None:
 
 
 def _queries(seg: dict, question: str, snap: dict) -> list:
-    mk = snap["destination"]["media_keywords"]
-    visual = seg.get("visual") or ""
-    hay = _plain(f"{question} {seg.get('line', '')}")
+    """"<main subject>" and "<place> <main subject>" only, never the country name on its own (C-0015-1)."""
+    hay = _norm(f"{question} {seg.get('line', '')}")
+    places = [words[0] for place, words in snap["destination"]["media_keywords"].get("places", {}).items()
+              if any(_norm(n) in hay for n in [place, *words])]
     qs = []
-    for place, words in mk.get("places", {}).items():
-        if re.search(rf"(?<![a-z0-9]){re.escape(_plain(place))}(?![a-z0-9])", hay):
-            qs += [f"{words[0]} {visual}".strip(), words[0]]
-    default = " ".join(mk["default"][:1])
-    qs += [f"{default} {visual}".strip(), default]
-    return list(dict.fromkeys(q for q in qs if q))
+    for s in clean_subjects(seg.get("subject"), snap)[:1]:
+        qs += [s] + [f"{p} {s}" for p in places]
+    return list(dict.fromkeys(qs))
+
+
+def uses_subjects(script: dict) -> bool:
+    """False for folders made before DR-0015: their media stays exactly as it is."""
+    return any("subject" in s for s in script.get("segments") or [])
+
+
+def missing_scenes(script: dict) -> list:
+    """Scene numbers (1-based) the operator still has to give a picture; the outro follows the hook."""
+    return [n for n, s in enumerate(script.get("segments") or [], 1)
+            if s.get("media_flag") and s.get("kind") != "outro"]
+
+
+def refused_uploads(script: dict, snap: dict, out_dir: Path) -> list:
+    """canh_N files on scenes that may not use an AI image, whatever script.json says (C-0015-5)."""
+    if not uses_subjects(script):
+        return []
+    out = []
+    for i, s in enumerate(script["segments"]):
+        upload = demo._scene_image_file(out_dir, i)
+        if s["kind"] != "outro" and upload and not ai_ok(s.get("subject"), snap):
+            out.append(f"Cảnh {i + 1}: ảnh {upload.name} không dùng ảnh AI được (địa danh, giấy tờ thật hoặc chủ đề "
+                       f"không cho phép). Mở Studio, bấm \"Bỏ ảnh này\" ở cảnh {i + 1} rồi Dựng lại video.")
+    return out
+
+
+def rejected_stock(script: dict) -> set:
+    """{(provider, id)} the operator marked as a wrong picture on Studio; malformed entries are ignored."""
+    return {(e[0], e[1]) for e in script.get("rejected_media") or []
+            if isinstance(e, list) and len(e) == 2 and e[0] in PROVIDER_DOMAIN
+            and isinstance(e[1], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", e[1])}
+
+
+def unconfirmed_scenes(script: dict, out_dir: Path) -> list:
+    """Scene numbers whose CURRENT picture file was not accepted by a person on Studio (C-0015-12). The outro
+    follows the hook (the hook is listed for both); it is listed only if it shows another picture."""
+    segs, media = script.get("segments") or [], script.get("media") or []
+
+    def accepted(seg: dict) -> bool:
+        k, ok = seg.get("media"), seg.get("visual_ok")
+        if not (isinstance(k, int) and 0 <= k < len(media) and isinstance(ok, dict)):
+            return False
+        name = str(media[k].get("file") or "")
+        path = out_dir / name
+        if ok.get("file") != name or Path(name).name != name or not path.is_file():
+            return False
+        digest = hashlib.sha256()   # in blocks: a clip can be tens of MB
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                digest.update(chunk)
+        return ok.get("sha256") == digest.hexdigest()
+
+    return [n for n, s in enumerate(segs, 1)
+            if (s.get("media") != segs[0].get("media") if s.get("kind") == "outro" else not accepted(s))]
+
+
+def ai_media_problem(m: dict, out_dir: Path, seg: dict, snap: dict):
+    """Why an operator-made AI image may not be used on this scene (C-0015-7), or None."""
+    name = str(m.get("file") or "")
+    if m.get("provider") != "ai" or not AI_UPLOAD_RE.match(name) or Path(name).name != name or m.get("page"):
+        return f"ảnh AI '{name[:60]}' không hợp lệ"
+    if not (out_dir / name).is_file():
+        return f"thiếu file {name}"
+    if not ai_ok(seg.get("subject"), snap):
+        return "cảnh này không được dùng ảnh AI"
+    return None
+
+
+def _find_stock(seg: dict, question: str, snap: dict, out_dir: Path, used: set, searchers: dict, downloader):
+    """Best stock clip / image that shows the scene's subject, downloaded; None when nothing matches."""
+    subjects = clean_subjects(seg.get("subject"), snap)
+    est = max(3.0, len(seg["line"].split()) / 2.6 + 0.6)
+    found = {}
+    for order, provider in enumerate(("pixabay", "pexels", "wikimedia")):
+        for q in _queries(seg, question, snap):
+            try:
+                cands = searchers[provider](q)
+            except Exception as e:
+                log(f"   ⚠️  {provider} '{q}': {str(e)[:100]}")
+                continue
+            for c in cands:
+                key = (c["provider"], c["id"])
+                if key not in used and key not in found and candidate_ok(c, snap, subjects):
+                    fit = 0 if c["duration"] >= est else 1 if c["duration"] * 1.6 >= est else 2
+                    found[key] = ((fit, order), c)
+    for _rank, c in sorted(found.values(), key=lambda x: x[0])[:3]:
+        k = 0
+        while any((out_dir / f"{p}_{k}{e}").exists() for p in ("clip", "img") for e in (".mp4", ".jpg", ".png", ".webp")):
+            k += 1
+        ext = ".mp4" if c["type"] == "video" else {"image/png": ".png", "image/webp": ".webp"}.get(c.get("mime"), ".jpg")
+        name = f"clip_{k}{ext}" if c["type"] == "video" else f"img_{k}{ext}"
+        try:
+            downloader(pick_variant(c)["url"], out_dir / name, c["provider"])
+        except Exception as e:
+            log(f"   ⚠️  {c['provider']} {c['id']}: tải lỗi: {str(e)[:100]}")
+            continue
+        return {"file": name, "provider": c["provider"], "id": c["id"], "page": c["page"],
+                "author": c["author"], "license": c["license"], "type": c["type"]}
+    return None
 
 
 def build_media(script: dict, topic: dict, snap: dict, out_dir: Path, searchers: dict = None,
                 downloader=None) -> None:
-    """Pick one clip/image per scene (the outro reuses the hook's), download, fill script['media'] + segment['media']."""
+    """Give every scene its picture, on every build: the operator's canh_N wins, else the stock already chosen for
+    the same subject, else a new search. Nothing is borrowed from another scene (only the outro follows the hook);
+    a scene without a picture gets media_flag "missing" (C-0015-3)."""
+    if not uses_subjects(script):
+        return
+    refused = refused_uploads(script, snap, out_dir)
+    if refused:
+        raise ValueError(" ".join(refused))
     searchers = searchers or {"pixabay": search_pixabay, "pexels": search_pexels, "wikimedia": search_wikimedia}
     downloader = downloader or download_media
-    segs, media, used = script["segments"], [], set()
+    segs = script["segments"]
+    suffix = snap["audience"].get("ai_prompt_suffix", "")
+    picked = [None] * len(segs)
+    rejected = rejected_stock(script)   # never chosen again, for any scene (C-0015-14)
+    for seg in segs:
+        old_stock = (seg.get("stock") or {}).get("media") or {}
+        if (old_stock.get("provider"), old_stock.get("id")) in rejected:
+            seg.pop("stock")
     log(f"🖼️  Tìm clip/ảnh cho {len(segs)} cảnh...")
-    for n, seg in enumerate(segs):
+    for i, seg in enumerate(segs):
         if seg["kind"] == "outro":
-            seg["media"] = segs[0]["media"]
             continue
-        est = max(3.0, len(seg["line"].split()) / 2.6 + 0.6)
-        chosen = None
-        for provider in ("pixabay", "pexels", "wikimedia"):
-            for q in _queries(seg, topic["question"], snap):
-                try:
-                    cands = searchers[provider](q)
-                except Exception as e:
-                    log(f"   ⚠️  {provider} '{q}': {str(e)[:100]}")
-                    continue
-                cands = [c for c in cands if (c["provider"], c["id"]) not in used and candidate_ok(c, snap)]
-                cands.sort(key=lambda c: 0 if c["duration"] >= est else 1 if c["duration"] * 1.6 >= est else 2)
-                for c in cands[:3]:
-                    k = len(media)
-                    var = pick_variant(c)
-                    ext = ".mp4" if c["type"] == "video" else {"image/png": ".png", "image/webp": ".webp"}.get(c.get("mime"), ".jpg")
-                    name = f"clip_{k}{ext}" if c["type"] == "video" else f"img_{k}{ext}"
-                    try:
-                        downloader(var["url"], out_dir / name, provider)
-                    except Exception as e:
-                        log(f"   ⚠️  {provider} {c['id']}: tải lỗi: {str(e)[:100]}")
-                        continue
-                    chosen = {"file": name, "provider": provider, "id": c["id"], "page": c["page"],
-                              "author": c["author"], "license": c["license"], "type": c["type"]}
-                    break
-                if chosen:
-                    break
-            if chosen:
-                break
-        if not chosen:
-            if not media:
-                raise RuntimeError(f"Không tìm được clip/ảnh hợp lệ cho cảnh {n + 1} "
-                                   f"(kiểm PIXABAY_API_KEY / từ khoá trong hồ sơ điểm đến)")
-            log(f"   ⚠️  Cảnh {n + 1}: không có clip mới, dùng lại clip của cảnh trước")
-            seg["media"] = segs[n - 1]["media"]
+        subjects = clean_subjects(seg.get("subject"), snap)
+        if seg.get("prompt_subject") != subjects:   # the operator changed the subject: the old prompt is stale
+            first = seg.get("original_prompt") or {}   # back to the first subject: its detailed prompt returns
+            seg["image_prompt"] = (first.get("prompt", "") if first.get("subject") == subjects
+                                   else f"Close-up photo of {', '.join(subjects)}" if subjects else "")
+            seg["prompt_subject"] = subjects
+        seg["ai_ok"] = ai_ok(seg.get("subject"), snap)
+        seg["ai_first"] = bool(segs[0].get("compare") and seg["ai_ok"])   # stock cannot tell the two versions apart
+        prompt = (seg.get("image_prompt") or "").rstrip(" .,")
+        seg["paste_prompt"] = f"{prompt}, {suffix}" if seg["ai_ok"] else ""
+        upload = demo._scene_image_file(out_dir, i)
+        if upload:   # seg["stock"] stays, so "remove this picture" brings back the very clip the operator saw
+            picked[i] = {"file": upload.name, "provider": "ai", "type": "image", "license": "AI-generated",
+                         "author": "AI-generated image (Gemini app), operator", "page": "", "id": upload.stem}
             continue
-        used.add((chosen["provider"], chosen["id"]))
-        media.append(chosen)
-        seg["media"] = len(media) - 1
-        log(f"   Cảnh {n + 1}: {chosen['provider']} {chosen['id']} ({chosen['license']})")
+        kept = seg.get("stock") or {}
+        m = kept.get("media")
+        if (m and not seg["ai_first"] and kept.get("subject") == subjects
+                and (out_dir / str(m.get("file"))).is_file()):
+            picked[i] = m
+    for i, seg in enumerate(segs):
+        if seg["kind"] == "outro" or picked[i] or seg["ai_first"] or not clean_subjects(seg.get("subject"), snap):
+            continue
+        # taken by other scenes, also hidden behind their uploads; this scene's own old clip may come back
+        taken = picked + [(s.get("stock") or {}).get("media") for j, s in enumerate(segs) if j != i]
+        used = rejected | {(m["provider"], m["id"]) for m in taken if m and m["provider"] != "ai"}
+        picked[i] = _find_stock(seg, topic["question"], snap, out_dir, used, searchers, downloader)
+    media = []
+    for i, seg in enumerate(segs):
+        m = picked[0 if seg["kind"] == "outro" else i]
+        seg.pop("media", None)
+        seg.pop("media_flag", None)
+        if not m:
+            seg["media_flag"] = "missing"
+            log(f"   ⚠️  Cảnh {i + 1}: chưa có hình đúng nội dung")
+            continue
+        if m not in media:
+            media.append(m)
+        seg["media"] = media.index(m)
+        if seg["kind"] != "outro" and m["provider"] != "ai":
+            seg["stock"] = {"media": m, "subject": clean_subjects(seg.get("subject"), snap)}
+        log(f"   Cảnh {i + 1}: {m['provider']} {m['id']} ({m['license']})")
     script["media"] = media
+    wanted = sum(1 for i, s in enumerate(segs) if s["kind"] != "outro"
+                 and (picked[i]["provider"] == "ai" if picked[i] else s.get("ai_ok")))
+    if wanted > MAX_AI_IMAGES:
+        log(f"   ⚠️  Video này cần {wanted} ảnh AI, nhiều hơn mức {MAX_AI_IMAGES} ảnh mỗi video")
+
+
+def write_prompts(out_dir: Path, script: dict, snap: dict) -> None:
+    """prompts.txt lists EVERY scene still without a picture (Studio shows "Cần ảnh" while it exists)."""
+    if not uses_subjects(script):
+        return
+    path = out_dir / "prompts.txt"
+    missing = missing_scenes(script)
+    if not missing:
+        path.unlink(missing_ok=True)
+        return
+    lines = ["CẢNH CÒN THIẾU HÌNH",
+             "Cách làm: mở gemini.google.com, dán gợi ý của từng cảnh, tải ảnh về, vào Studio bấm "
+             "\"Tải ảnh AI cho cảnh này\" ở đúng cảnh đó.",
+             "Tải đủ ảnh cho mọi cảnh rồi mới bấm \"Dựng lại video\", chỉ bấm một lần.",
+             "Chỉ tải ảnh bạn tự tạo bằng Gemini, không tải ảnh lấy trên mạng.", "=" * 60]
+    for n in missing:
+        seg = script["segments"][n - 1]
+        if seg.get("ai_ok"):
+            body = seg.get("paste_prompt", "")
+        elif not clean_subjects(seg.get("subject"), snap):
+            body = (f"Cảnh {n} chưa có Chủ đề hình. Nhập Chủ đề hình (tiếng Anh, 1 đến 3 cụm) trên Studio rồi bấm "
+                    f"Dựng lại video.")
+        elif not snap["pillar"].get("ai_images"):
+            body = (f"Cảnh {n}: chủ đề của video này không dùng ảnh AI, và chưa tìm thấy ảnh thật khớp. Đổi Chủ đề "
+                    f"hình sang tên tiếng Anh cụ thể hơn của thứ trong cảnh rồi bấm Dựng lại video. Vẫn không có thì "
+                    f"video này chưa đăng được.")
+        else:
+            body = (f"Cảnh {n} vẽ địa danh/quán/người/giấy tờ thật nên không dùng ảnh AI được, và chưa tìm thấy ảnh "
+                    f"thật khớp. Đổi Chủ đề hình sang món ăn hoặc đồ vật trong cảnh hoặc sửa lời cảnh này, rồi bấm "
+                    f"Dựng lại video.")
+        lines += [f"CẢNH {n} — {', '.join(seg.get('subject') or []) or '-'}", "-" * 60, body, "=" * 60]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
 
 
 def write_credits(out_dir: Path, script: dict) -> None:
     lines = ["Credits (media used in this video)", ""]
     for i, m in enumerate(script.get("media", [])):
         scenes = [str(n + 1) for n, s in enumerate(script["segments"]) if s.get("media") == i]
+        if m["provider"] == "ai":
+            lines.append(f"- AI-generated image {m['file']} (scene {', '.join(scenes) or '-'}): {m['author']}")
+            continue
         lines.append(f"- {m['provider'].capitalize()} {m['type']} {m['id']} (scene {', '.join(scenes) or '-'}): "
                      f"{m['author']}, {m['license']} - {m['page']}")
     (out_dir / "credits.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -1390,15 +1672,32 @@ def write_credits(out_dir: Path, script: dict) -> None:
 # 6. Voice: edge-tts only in P1 (T-12). The voice comes from the profile snapshot, never from TTS_VOICE.
 # ---------------------------------------------------------------------------
 
+def _pronunciation_re(mapping: dict):
+    keys = sorted(mapping, key=len, reverse=True)
+    return re.compile("(?<!\\w)(?:" + "|".join(re.escape(k) for k in keys) + ")(?!\\w)", re.I)
+
+
+def respelled_words(script: dict, snap: dict) -> list:
+    """[{"word", "say", "scenes"}] for every word tts_text() replaces, so a person can check it by ear (C-0015-10)."""
+    mapping = snap["destination"].get("pronunciations", {}).get(snap["script_lang"], {})
+    if not mapping:
+        return []
+    pat, keys, found = _pronunciation_re(mapping), {k.casefold(): k for k in mapping}, {}
+    for n, seg in enumerate(script["segments"], 1):
+        for m in pat.finditer(re.sub(r"\[[^\]]*\]", "", seg.get("line", ""))):
+            word = keys.get(m.group(0).casefold())
+            if word and n not in found.setdefault(word, []):
+                found[word].append(n)
+    return [{"word": w, "say": mapping[w], "scenes": scenes} for w, scenes in found.items()]
+
+
 def apply_pronunciations(text: str, mapping: dict) -> str:
     """Whole-word, case-insensitive replacement, longer phrases first, in a single pass (a replacement is never
     re-replaced). Only used for the text sent to TTS (D-10)."""
     if not mapping:
         return text
-    keys = sorted(mapping, key=len, reverse=True)
     lowered = {k.casefold(): v for k, v in mapping.items()}
-    pat = re.compile("(?<!\\w)(?:" + "|".join(re.escape(k) for k in keys) + ")(?!\\w)", re.I)
-    return pat.sub(lambda m: lowered.get(m.group(0).casefold(), m.group(0)), text)
+    return _pronunciation_re(mapping).sub(lambda m: lowered.get(m.group(0).casefold(), m.group(0)), text)
 
 
 def tts_text(line: str, snap: dict) -> str:
@@ -1557,6 +1856,9 @@ def _base_overlay(seg: dict, script: dict, facts: list, snap: dict, media: dict)
     if media and media["license"].lower().startswith("cc"):   # just above the subtitles: clear of the bottom ~350 px TikTok UI
         d.text((40, SUB_Y - 44), labels["photo_credit"].format(author=media["author"], license=media["license"]),
                font=demo._font(26, bold=False), fill="white", stroke_width=3, stroke_fill="black")
+    if media and media["provider"] == "ai":   # C-0015-6: top left, above the big text
+        d.text((40, 170), labels["ai_image"], font=demo._font(30, bold=False), fill="white", stroke_width=3,
+               stroke_fill="black")
     return img
 
 
@@ -1592,10 +1894,20 @@ def _ffmpeg(cmd: list) -> None:
 def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, draw, dest, temp) -> tuple:
     """One scene -> silent mp4 of exactly `dur` seconds: media covering the frame (scaled to 1080 first),
     dark gradients, big text, subtitle pieces switched on and off by time. Returns (note, subtitle pieces)."""
+    from PIL import Image, ImageDraw
+
     langs = snap["subtitle_langs"]
-    path = out_dir / m["file"]
+    if m is None:   # no picture yet: a dark card that says so, never another scene's footage
+        path = out_dir / f"_scene_{i}_card.png"
+        card = Image.new("RGB", (W, H), (28, 28, 34))
+        demo._text_block(ImageDraw.Draw(card), f"Thiếu hình cảnh {1 if seg['kind'] == 'outro' else i + 1}", 640,
+                         demo._font(64))
+        card.save(path)
+        temp.append(path)
+    else:
+        path = out_dir / m["file"]
     inputs = []
-    if m["type"] == "video":
+    if m and m["type"] == "video":
         _, _, cdur = _clip_info(path)
         slow = 1.0 if cdur <= 0 or cdur >= dur else min(dur / cdur, MAX_SLOWDOWN)   # slower, never reversed
         pad = max(dur - (cdur * slow if cdur > 0 else 0), 0) + 0.1                  # then hold the last frame
@@ -1648,7 +1960,16 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
 
     segs, media = script["segments"], script["media"]
     n = len(segs)
-    for m in media:
+    for k, m in enumerate(media):
+        if m.get("provider") == "ai":   # never through the stock checks (C-0015-7)
+            owners = [0 if s["kind"] == "outro" else i for i, s in enumerate(segs) if s.get("media") == k]
+            for o in owners or [None]:
+                why = ai_media_problem(m, out_dir, segs[o] if o is not None else {}, snap)
+                if not why and Path(m["file"]).stem != f"canh_{o + 1}":
+                    why = "ảnh của cảnh khác"
+                if why:
+                    raise ValueError(f"Cảnh {(o or 0) + 1}: ảnh {m.get('file')} không được dùng (C-0015-7): {why}")
+            continue
         why = media_problem(m)
         if why:
             raise ValueError(f"Media {m.get('file')} không được dùng (C-0002-3): {why}")
@@ -1670,7 +1991,7 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
             dur = (s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0)
             seg["scene_dur"], seg["speech_trim"] = round(dur, 3), [round(s0, 3), round(s1, 3)]
             plan.append((s0, s1))
-            m = media[seg["media"]]
+            m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
             scene_mp4 = out_dir / f"_scene_{i}.mp4"
             temp.append(scene_mp4)
             note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw, scene_mp4, temp)
@@ -1698,6 +2019,7 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
         _ffmpeg(cmd)
         video = out_dir / "video.mp4"
         os.replace(tmp_video, video)
+        script["respelled"] = respelled_words(script, snap)
     finally:
         for p in temp:
             p.unlink(missing_ok=True)
@@ -1713,7 +2035,7 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
 EXIT_DRIVE_FAILED = 7   # Drive upload failed on --approve: nothing is marked done, the folder stays
 
 
-def _set_sheet_status(topic: dict, status: str, only_from=("", "review")) -> None:
+def _set_sheet_status(topic: dict, status: str, only_from=("", "review", "needs_images")) -> None:
     """Update the row of this video in the Travel tab (T-7). Quiet no-op when no sheet is set up. A status the
     operator typed by hand (skip, done...) is never overwritten: only rows whose status is in `only_from` change."""
     sheet_ref = os.environ.get("SPREADSHEET_ID", "")
@@ -1747,17 +2069,26 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
     cc = [m for m in script.get("media", []) if m["license"].lower().startswith("cc")]
     credits = "\n".join(f"- {m['author']}, {m['license']}: {m['page']}" for m in cc)
     pinned = (f"\n=== BÌNH LUẬN GHIM (credits ảnh CC) ===\n{credits}\n" if cc else "")
+    media = script.get("media", [])
+    ai_scenes = [str(n) for n, s in enumerate(script["segments"], 1)
+                 if isinstance(s.get("media"), int) and media[s["media"]]["provider"] == "ai"]
+    ai_label = (f"[ ] Giọng đọc máy và ảnh AI ở cảnh {', '.join(ai_scenes)}: BẮT BUỘC bật nhãn 'Nội dung do AI tạo' "
+                f"(Cài đặt khác)\n" if ai_scenes
+                else "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n")
+    said = "".join(f"- {r['word']} → {r['say']} (cảnh {', '.join(map(str, r['scenes']))})\n"
+                   for r in respelled_words(script, snap))
+    heard = f"\n=== NGHE KIỂM CÁCH ĐỌC ===\n{said}" if said else ""
     path = out_dir / "post.txt"
     path.write_text(
         "=== CAPTION (copy) ===\n"
         f"{caption}\n"
-        f"{pinned}\n"
+        f"{pinned}{heard}\n"
         "=== CHECKLIST ĐĂNG ===\n"
         "[ ] Lấy video.mp4 về điện thoại (app Google Drive hoặc AirDrop)\n"
         "[ ] TikTok → + → Tải lên → chọn video\n"
         "[ ] Dán caption ở trên\n"
         "[ ] KHÔNG gắn sản phẩm / giỏ hàng (video này không bán hàng)\n"
-        "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n"
+        + ai_label
         + ("[ ] Dán credits ở trên vào bình luận ghim (có ảnh CC BY / BY-SA)\n" if cc else "")
         + "[ ] Đăng → ghi lại số liệu 48 giờ sau vào TODO.md\n", encoding="utf-8")
     log(f"\n📦 Upload kit ready: {path}")
@@ -1845,6 +2176,11 @@ def render_only(d: Path, revoice_all: str = None) -> int:
     if stale:
         log(_stale_message(stale, d, snap).replace("[FACTS_STALE] ", "⚠️  (vẫn dựng, nhưng chưa duyệt được) ", 1))
     segs = script["segments"]
+    refused = refused_uploads(script, snap, d)   # before any audio is touched
+    if refused:
+        for line in refused:
+            log(f"❌ {line}")
+        return 1
     if revoice_all:
         if revoice_all != "edge":
             log("❌ Video du lịch chỉ dùng giọng edge-tts (--revoice-all edge)")
@@ -1862,12 +2198,16 @@ def render_only(d: Path, revoice_all: str = None) -> int:
             return EXIT_REVOICE_FAILED
     _write_json(d / "script.json", script)   # keep new audio metadata even if the render below fails
     (d / "post.txt").unlink(missing_ok=True)  # a new video needs a new approval
+    build_media(script, topic, snap, d)   # picks up canh_N, searches again for scenes without a picture
+    _write_json(d / "script.json", script)
+    write_prompts(d, script, snap)
     write_credits(d, script)
     render(script, facts, snap, d)
     script.pop("needs_render", None)
     _write_json(d / "script.json", script)
-    _set_sheet_status(topic, "review")   # only when the row is empty / review: never over a hand-set status
-    log(f"\n{'review':<24} {d}")
+    status = "needs_images" if missing_scenes(script) else "review"
+    _set_sheet_status(topic, status)   # never over a hand-set status
+    log(f"\n{status:<24} {d}")
     return 0
 
 
@@ -1876,6 +2216,19 @@ def approve(d: Path, keep_local: bool = False) -> int:
     snap = topic["profile_snapshot"]
     if script.get("needs_render") or not (d / "video.mp4").is_file():
         log("❌ The video is older than the latest edits — render it again before approving")
+        return EXIT_NOT_READY
+    missing = missing_scenes(script)
+    if missing or (d / "prompts.txt").is_file():
+        log(f"❌ Còn cảnh chưa có hình (cảnh {', '.join(map(str, missing)) or '?'}), chưa duyệt được. Tạo ảnh theo "
+            f"prompts.txt, tải lên Studio rồi bấm Dựng lại video.")
+        return EXIT_NOT_READY
+    if not uses_subjects(script):
+        log("❌ Video này tạo bằng bản cũ, hình chưa được kiểm. Tạo lại video từ Sheet.")
+        return EXIT_NOT_READY
+    unseen = unconfirmed_scenes(script, d)   # no flag or CLI path skips this (C-0015-15)
+    if unseen:
+        log(f"❌ Còn cảnh {', '.join(map(str, unseen))} chưa xác nhận hình, chưa duyệt được. Mở Studio để xem và xác "
+            f"nhận hình từng cảnh (bấm Dùng hình này hoặc Hình sai, đổi hình khác).")
         return EXIT_NOT_READY
     errs = check_script(script, facts, snap, topic["question"], strict=False)
     if errs:
@@ -2017,11 +2370,17 @@ def _run_row_body(topic: dict, snap: dict, out_dir: Path, args) -> dict:
     _write_json(out_dir / "script.json", script)
     voice_segments(script, snap, out_dir, list(range(len(script["segments"]))))
     _write_json(out_dir / "script.json", script)
+    write_prompts(out_dir, script, snap)
     write_credits(out_dir, script)
     render(script, facts, snap, out_dir)
     script.pop("needs_render", None)
     _write_json(out_dir / "script.json", script)
 
+    if missing_scenes(script):
+        _set_sheet_status(topic, "needs_images")
+        log(f"\n🖼️  Còn cảnh chưa có hình. Xem {out_dir / 'prompts.txt'}, tải ảnh lên tại "
+            f"http://127.0.0.1:8000/studio rồi bấm Dựng lại video.")
+        return {"status": "needs_images", "dir": str(out_dir)}
     if args.skip_approval:
         return _approve_now(topic, out_dir, args)
     if demo.approval_mode() == "terminal":
