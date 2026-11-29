@@ -189,6 +189,12 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - ⬜ PR 2: tạo video du lịch từ Studio + bố cục du lịch (D-3, D-15, D-17, V-3)
 - ⬜ Q-2 chưa trả lời: "bát thủ cầm" có phải Bát Đoạn Cẩm không; tạm làm theo mặc định (video chủ đề chỉ dùng ảnh, giáo trình giữ nguyên)
 
+### M2g — Nơi lưu video (issue #51, 2026-11-29)
+
+- ✅ Quyết định: Video mới không lưu trong repo `storage/videos/` mà chuyển sang `VIDEO_ROOT` (biến môi trường, mặc định `~/Documents/tiktok_video` ngoài repo) gồm 3 thư mục con: `product/` (review sản phẩm), `sport/` (bài tập / chủ đề Studio), `travel/` (du lịch). `storage/videos/` cũ vẫn được đọc fallback (Studio, `app.html` liệt kê cả hai nơi).
+- ✅ Code hoàn tất: Module `video_paths.py` phân luồng lưu trữ; các tuỳ chọn DIR của `demo.py` và các script kiểm tra (`sandbox_render.py`, `audio_seams.py`, `transcript_check.py`, `review_frames.py`) chấp nhận tên thư mục ngắn hoặc đường dẫn cũ để tự tìm; `scripts/migrate_video_root.py` hỗ trợ dry run và `--yes`.
+- ⬜ [Bạn] chạy scripts/migrate_video_root.py --yes sau khi merge (8 video: 6 product, 1 sport, 1 travel), rồi khởi động lại Studio
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

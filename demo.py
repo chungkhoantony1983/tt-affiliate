@@ -38,6 +38,7 @@ import urllib.parse
 import urllib.request
 import zlib
 import layout_rules
+import video_paths
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -2414,6 +2415,29 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
     return finish(out_dir, script, product, False)
 
 
+FOLDER_ARGS = ("render_only", "continue_dir", "rewrite", "capcut", "approve", "exercise_rerender", "refresh_facts")
+
+
+def _out_base(args, kind: str) -> Path:
+    """--output-dir when given (tests, sandbox copies), else VIDEO_ROOT/<kind> (issue #51)."""
+    return Path(args.output_dir) if args.output_dir else video_paths.base_dir(kind)
+
+
+def _resolve_folder_args(args) -> None:
+    """A DIR argument that does not exist is looked up by its folder name in every video base, so
+    `storage/videos/<name>` (old docs, scripts) and a bare `<name>` keep working after the move."""
+    def resolve(value):
+        if not value or Path(value).exists():
+            return value
+        found = video_paths.find(Path(value).name)
+        return str(found) if found else value
+    for attr in FOLDER_ARGS:
+        if getattr(args, attr, None):
+            setattr(args, attr, resolve(getattr(args, attr)))
+    if getattr(args, "rerender", None):
+        args.rerender = [resolve(v) for v in args.rerender]
+
+
 def main():
     parser = argparse.ArgumentParser(description="TT Content Publisher — TikTok Shop affiliate video")
     parser.add_argument("--sheet", nargs="?", const="", metavar="LINK",
@@ -2452,7 +2476,9 @@ def main():
     parser.add_argument("--style", default="simple", choices=["story", "simple"],
                         help="simple (default) = product images only, fully automatic; "
                              "story = skit with AI characters, needs character images (IMAGE_PROVIDER)")
-    parser.add_argument("--output-dir", default="storage/videos", help="Output directory")
+    parser.add_argument("--output-dir", default=None,
+                        help="Parent folder for new videos (default: VIDEO_ROOT/<product|sport|travel>, "
+                             "VIDEO_ROOT = ~/Documents/tiktok_video; see video_paths.py)")
     parser.add_argument("--skip-approval", action="store_true", help="Skip manual approval step")
     parser.add_argument("--keep-local", action="store_true",
                         help="Keep the local folder after uploading to Drive (DRIVE_FOLDER_ID)")
@@ -2473,6 +2499,7 @@ def main():
     parser.add_argument("--confirm", metavar="IDS",
                         help="With --refresh-facts: fact ids (f1,f2) you re-checked by hand on the official page")
     args = parser.parse_args()
+    _resolve_folder_args(args)
     if args.continue_dir and args.revoice_all == "gemini":
         parser.error("--continue only takes --revoice-all edge")
 
@@ -2490,7 +2517,7 @@ def main():
         label = "exercise"
         try:
             r = (exercise.rerender(Path(args.exercise_rerender), args.skip_approval) if args.exercise_rerender
-                 else exercise.run_next(Path(args.output_dir), args.skip_approval, args.allow_stock))
+                 else exercise.run_next(_out_base(args, "sport"), args.skip_approval, args.allow_stock))
         except Exception as e:
             r = {"status": "error", "error": str(e)}
         print_summary([(label, r)])
@@ -2499,6 +2526,7 @@ def main():
         parser.error("--confirm cần đi cùng --refresh-facts")
     if args.travel or args.refresh_facts:
         import travel
+        args.output_dir = str(_out_base(args, "travel"))
         sys.exit(travel.main_new(args))
     if args.continue_dir or args.rewrite:
         d = Path(args.continue_dir or args.rewrite)
@@ -2570,7 +2598,7 @@ def main():
     if args.create_json:
         try:
             spec = json.loads(Path(args.create_json).read_text(encoding="utf-8"))
-            out_base = Path(spec.get("output_dir") or args.output_dir)
+            out_base = Path(spec.get("output_dir") or _out_base(args, "sport" if spec.get("kind") == "topic" else "product"))
             r = run_create(spec, out_base, spec.get("style") or args.style, args.skip_approval, args.tab, gate=True)
             print_summary([(spec.get("name") or f"row {spec.get('sheet_row')}", r)])
         except Exception as e:
@@ -2593,7 +2621,7 @@ def main():
             "style": args.style if "--style" in sys.argv else None,
         }
         try:
-            r = run_create(spec, Path(args.output_dir), args.style, args.skip_approval, args.tab)
+            r = run_create(spec, _out_base(args, "product"), args.style, args.skip_approval, args.tab)
             print_summary([(f"row {args.sheet_row}", r)])
         except Exception as e:
             print(f"❌ {e}")
@@ -2603,7 +2631,7 @@ def main():
         sheet_ref = args.sheet or os.environ.get("SPREADSHEET_ID", "")
         if not sheet_ref:
             parser.error("Pass a sheet link, or set SPREADSHEET_ID in .env")
-        print_summary(run_sheet(sheet_ref, args.tab, Path(args.output_dir), args.style,
+        print_summary(run_sheet(sheet_ref, args.tab, _out_base(args, "product"), args.style,
                                 args.skip_approval, args.fill_only))
         return
     if args.csv:
@@ -2617,7 +2645,7 @@ def main():
     else:
         parser.error("Use --csv FILE or --product NAME [--price VND]")
 
-    base_dir = Path(args.output_dir)
+    base_dir = _out_base(args, "product")
     results = []
     note = batch_quota_line_vi() if args.csv and products else None
     if note:

@@ -258,7 +258,7 @@ const shq = (s) => "'" + String(s).replace(/'/g, "'\\''") + "'";
 
 // Ready-to-paste Terminal command, with cd to the project root (the Terminal may be anywhere)
 function refreshCmd(root, folder, confirmIds) {
-  const base = `cd ${shq(root)} && .venv/bin/python demo.py --travel --refresh-facts ${shq("storage/videos/" + folder)}`;
+  const base = `cd ${shq(root)} && .venv/bin/python demo.py --travel --refresh-facts ${shq(folder)}`;  // demo.py finds the folder by name (video_paths.py, issue #51)
   return confirmIds && confirmIds.length ? `${base} --confirm ${confirmIds.map(shq).join(",")}` : base;
 }
 

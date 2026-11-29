@@ -42,6 +42,10 @@ Exercise video (no product.json, script.json has series_id):
   so the curriculum and Drive are never reached. `repo_data_unchanged` hashes the source curriculum
   and clips before and after. --revoice-all-edge is not supported for exercise videos.
 
+The child also gets VIDEO_ROOT=T/video_root, so nothing can be written to the real video root
+(~/Documents/tiktok_video, issue #51). The folder may be in VIDEO_ROOT/<kind>/ or in the old
+storage/videos/; relative image paths then resolve against the main repo.
+
 Output: render log on stderr (also T/render.log), then one JSON object on stdout:
   {"kind", "sandbox_dir", "kept", "status", "video", "duration_s", "audio_changed",
    "post_txt_existed", "post_txt_created", "original_unchanged", "exit_code", ...}
@@ -128,6 +132,10 @@ def source_root(folder: Path) -> Path:
     """Repo that holds the folder (<root>/storage/videos/<folder>); else the current directory."""
     if folder.parent.name == "videos" and folder.parent.parent.name == "storage":
         return folder.parent.parent.parent
+    sys.path.insert(0, str(CODE_ROOT))
+    import video_paths
+    if video_paths.is_video_base(folder.parent):   # VIDEO_ROOT/<kind>/<name> (issue #51): the main repo
+        return video_paths.legacy_dirs()[-1].parent.parent
     return Path.cwd()
 
 
@@ -180,7 +188,7 @@ def run_product(copy: Path, revoice_all_edge: bool, sandbox: Path, log_path: Pat
     cmd = [sys.executable, str(CODE_ROOT / "demo.py"), "--render-only", str(copy)]
     if revoice_all_edge:
         cmd += ["--revoice-all", "edge"]
-    env = {**os.environ, **SAFE_ENV}
+    env = {**os.environ, **SAFE_ENV, "VIDEO_ROOT": str(sandbox / "video_root")}   # never the real video root
     log(f"$ (cwd {sandbox}) {' '.join(cmd)}")
     global _child
     status, lines = None, []
@@ -242,7 +250,7 @@ def run_exercise(copy: Path, script: dict, src_root: Path, sandbox: Path, log_pa
     watched = [p for p in (cur_src, clips_src) if p]
     before = {str(p): tree_hashes(p) for p in watched}
 
-    os.environ.update(SAFE_ENV)
+    os.environ.update(SAFE_ENV, VIDEO_ROOT=str(sandbox / "video_root"))   # never the real video root
     os.chdir(sandbox)
     sys.path.insert(0, str(CODE_ROOT))
     import demo
@@ -308,7 +316,9 @@ def main() -> int:
     signal.signal(signal.SIGTERM, _on_signal)
     signal.signal(signal.SIGINT, _on_signal)
 
-    folder = Path(args.folder).expanduser().resolve()
+    sys.path.insert(0, str(CODE_ROOT))
+    import video_paths  # finds a folder by name after the move (issue #51)
+    folder = video_paths.resolve_arg(args.folder)
     sandbox = None
     try:
         if not folder.is_dir():
