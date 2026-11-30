@@ -262,6 +262,29 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 
 ---
 
+## Dựng có chuyển động — DR-0016 (GĐ 1: video sản phẩm + chủ đề)
+
+Bộ dựng thật ở `demo.py render_video` → `video_motion.py` (bảng Video Specifications / Text Overlay Rules / File Structure ở trên là thiết kế cũ của `backend/`, không phải MVP). `VIDEO_MOTION=0` gọi bộ dựng cũ (ảnh tĩnh + `zoompan`, `concat`), cũng đã sửa lệch tiếng/hình.
+
+| Mục | Luật |
+|-----|------|
+| Khung | 1080×1920, 25 fps |
+| Thời lượng cảnh | `dur_i` = thời lượng `audio_i.mp3` khi giải mã + `GAP` (+ `END_HOLD` cảnh cuối), làm tròn theo khung; dùng chung cho hình, `xfade`, chữ, tiếng. Hình = tiếng = Σ`dur_i` ±0,04 s (C-0016-2) |
+| Lượt dựng | (1) từng cảnh → `_scene_{i}.mp4` không chữ, không tiếng; (2) nối bằng `xfade=fade` (hoà tan) 0,3 s, cảnh ngắn tối đa nửa cảnh; (3) phủ chữ PNG đứng yên + trộn giọng trên dòng thời gian chung (C-0016-1). Ghi `_video.tmp.mp4`, chỉ thay `video.mp4` khi thành công; FFmpeg có hạn 600 s/cảnh, 900 s lượt nối; luôn dọn file tạm (C-0016-10) |
+| Cú máy | Mỗi cú ≤ 3,5 s, chia đều `ceil(dur/3,5)` (có thể < 2 s); cảnh đầu ≥ 3 s đổi cú ở 1,5 s. Hai cú trên cùng ảnh chồng 0,2 s, khung khác rõ (C-0016-3). Ảnh `story` phóng/lia tối đa 1,15; cảnh `image_has_text` tối đa 1,05, không lia |
+| Ảnh sản phẩm / chứng nhận | Nằm trọn trong hộp ở mọi khung, phóng tối đa 1,18 trong hộp; đáy hộp ≤ y 1240; cảnh đầu: hộp từ đáy chữ hook + 10 px (C-0016-4). Nền là chính ảnh đó làm mờ |
+| Phụ đề | Mọi cảnh trừ `cta`: cụm ≤ 2 dòng, font 54, khối x 210–870, từ y 1270; thời gian chia theo số ký tự. Không ngắt giữa cặp từ trong `CAPTION_PAIRS` (danh sách cố định). Cảnh `image_has_text: true` không có phụ đề |
+| Tiếng "vút" | **Mặc định tắt**. `VIDEO_SFX=1`: tổng hợp bằng FFmpeg, ≤ 0,2 s, chỉ khi đổi nhóm cảnh, trộn `normalize=0` (C-0016-5) |
+| Clip | `canh_{i+1}.mp4` / `.mov`, mọi loại cảnh, ưu tiên hơn ảnh. Kiểm bằng giải mã 1 khung (`probe_clip`). Phủ kín khung theo chiều hiển thị, bỏ tiếng clip; `delogo` dấu Gemini với clip 720×1280 không xoay. Dài hơn cảnh: cắt; ngắn hơn: chậm tối đa ×1,6 rồi cú máy trên ảnh (hoặc khung cuối clip). Hỏng: dùng ảnh, log `[CLIP_SKIPPED] scene N`, `segments[i].clip_warning`, exit 0 (C-0016-8) |
+| File theo cảnh | `SCENE_FILE_EXTS` = ảnh + `.mp4`/`.mov`; mọi `canh_N.*` đổi tên / thành `_bo_*` cùng cảnh khi sửa bố cục |
+| `prompts.txt` | Mỗi khối có dòng nhắc "không chữ, không vẽ sản phẩm, không da/cơ thể trước-sau"; mục "Gợi ý clip" cho cảnh `story` đầu tiên (C-0016-7) |
+| Chi phí | $0, dựng lại không gọi Groq/Gemini/edge-tts (C-0016-6) |
+| Đã biết | Dựng video 12 cảnh bằng imageio-ffmpeg dùng > 2 GB RAM (bộ cũ cũng vậy). CapCut không mang kiểu mới (xem `capcut-edit.md`) |
+
+Chưa làm: GĐ 2 Studio tải/bỏ clip, ô "đã có chữ"; GĐ 3 du lịch. Tự kiểm: `scripts/selfcheck_motion.py`, `scripts/selfcheck_layout.py`.
+
+---
+
 ## Files
 
 ```

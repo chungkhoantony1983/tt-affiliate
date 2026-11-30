@@ -2,7 +2,7 @@
 
 | Trạng thái | Ngày | Đề xuất | Duyệt |
 |-----------|------|---------|-------|
-| ✅ Đã duyệt (bản 2, đã nhận góp ý Tech Lead + MKTG 2026-11-29) | 2026-11-29 | Claude (BA) | Người dùng, 2026-11-30 ("duyệt #50"): Q-1 = có, Q-2 = có (bật sẵn), Q-3 = đồng ý, Q-4 = đồng ý |
+| ✅ Đã duyệt (bản 2, đã nhận góp ý Tech Lead + MKTG 2026-11-29) · GĐ 1 xong 2026-11-30 (§ 13) | 2026-11-29 | Claude (BA) | Người dùng, 2026-11-30 ("duyệt #50"): Q-1 = có, Q-2 = có (bật sẵn), Q-3 = đồng ý, Q-4 = đồng ý |
 
 Capability: `video-render` (chính), `travel-content` (GĐ 3) · GitHub issue: #50 · Nhánh: `feat/issue-50-video-motion` (worktree `.worktrees/issue-50`, từ `origin/main` f696439) · Cấp: L
 
@@ -98,7 +98,7 @@ Bị loại trong A: phụ đề bằng libass (thêm một cách vẽ chữ); t
 **Ba lượt dựng**
 
 1. **Từng cảnh** → `_scene_{i}.mp4`, không chữ, không tiếng: 1080×1920, `fps=25`, `settb=AVTB`, `yuv420p`, `setsar=1` (thiếu thì `xfade` lỗi timebase). Mã hoá `veryfast crf16`, số luồng mặc định (Tech Lead đo, § 1.5). Cảnh `i < n−1` dài thêm `XFADE` ở cuối, như `exercise.py`.
-2. **Nối** bằng `xfade` (0,3 s; cảnh ngắn: `min(0,3, dur/2)`); offset = Σ`dur` các cảnh trước. Kiểu: hai cảnh `story` liền nhau → `slideleft` (hoặc cắt thẳng); còn lại → `fade`. Chỉ dùng kiểu có ở cả 2 bản FFmpeg.
+2. **Nối** bằng `xfade` (0,3 s; cảnh ngắn: `min(0,3, dur/2)`); offset = Σ`dur` các cảnh trước. Kiểu: ~~hai cảnh `story` liền nhau → `slideleft`~~ **mọi chỗ nối dùng `fade` (hoà tan)** (lệch khi làm, xem § 13.2). Chỉ dùng kiểu có ở cả 2 bản FFmpeg.
 3. **Phủ chữ + trộn tiếng** trên dòng thời gian chung: mỗi PNG chữ là một khung đầu vào, `overlay … enable='between(t,…)'`; chữ của cảnh `i` bật đúng tại Σ`dur` trước nó, tắt dứt khoát khi sang cảnh sau. Hook hiện đủ từ khung 0, không mờ vào.
 
 Ghi ra `_video.tmp.mp4`, `os.replace` thành `video.mp4` chỉ khi exit 0. Mỗi lần gọi FFmpeg có thời gian chờ tối đa (600 s mỗi cảnh, 900 s lượt nối/phủ). `try/finally` dọn `_scene_*`, `_video.tmp.mp4`, PNG tạm (kể cả bản sót từ lần trước).
@@ -108,9 +108,9 @@ Ghi ra `_video.tmp.mp4`, `os.replace` thành `video.mp4` chỉ khi exit 0. Mỗi
 | Mục | Trước | Sau |
 |-----|-------|-----|
 | Nền | PNG ảnh + chữ | Ảnh mờ phủ kín khung, chuyển động tự do |
-| Ảnh sản phẩm / chứng nhận (cảnh `product`, `topic`, `outro`, `cta`) | Dán rộng hết khung (`y 330–1430`), phóng cùng nền | **Nằm trọn trong hộp của nó ở mọi khung**: chỉ phóng nhẹ trong hộp (hộp thu nhỏ trước, ở độ phóng lớn nhất vẫn vừa), không lia ra ngoài. Cảnh có phụ đề: đáy hộp ≤ y 1240 |
+| Ảnh sản phẩm / chứng nhận (cảnh `product`, `topic`, `outro`, `cta`) | Dán rộng hết khung (`y 330–1430`), phóng cùng nền | **Nằm trọn trong hộp của nó ở mọi khung**: chỉ phóng nhẹ trong hộp (hộp thu nhỏ trước, ở độ phóng lớn nhất vẫn vừa), không lia ra ngoài. Cảnh có phụ đề: đáy hộp ≤ y 1240. **Cảnh đầu**: hộp bắt đầu ngay dưới đáy chữ hook (+10 px), nên ảnh to nhất có thể (§ 13.2) |
 | Ảnh `story` (phủ kín khung) | Phóng 6% | Phóng/lia, tối đa 1,15 |
-| Cú máy | 1 kiểu/cảnh | `SHOT_MAX = 3.5` s. Số cú tính trên `dur` (không cộng `XFADE`): `ceil(dur / 3.5)`, mỗi cú ≥ 2 s. **Cảnh đầu**: nếu `dur ≥ 3,0` s thì cú 1 dài 1,5 s (hook), phần còn lại theo luật chung, mỗi cú ≥ 1,5 s. Kiểu: phóng vào, kéo ra, lia trái, lia phải, lia lên; chọn theo (số cảnh, số cú) nên dựng lại ra cùng kiểu |
+| Cú máy | 1 kiểu/cảnh | `SHOT_MAX = 3.5` s. Số cú tính trên `dur` (không cộng `XFADE`): `ceil(dur / 3.5)`, chia đều (~~mỗi cú ≥ 2 s~~: khi làm, cú có thể < 2 s, vd cảnh 3,6 s → 2 cú 1,8 s; § 13.2). **Cảnh đầu**: nếu `dur ≥ 3,0` s thì cú 1 dài 1,5 s (hook), phần còn lại theo luật chung, mỗi cú ≥ 1,5 s. Kiểu: phóng vào, kéo ra, lia trái, lia phải, lia lên; chọn theo (số cảnh, số cú) nên dựng lại ra cùng kiểu |
 | Nối hai cú trên cùng ảnh | — | Khung đầu cú sau **khác rõ** khung cuối cú trước (vd toàn → cận, độ phóng chênh ≥ 0,1 hoặc đổi hướng lia), nối bằng chồng hình 0,2 s; không cắt nhảy giữa hai khung gần giống nhau |
 | Cảnh `image_has_text` | — | Phóng tối đa 1,05, không lia (không cắt mất chữ trong ảnh) |
 
@@ -119,10 +119,10 @@ Ghi ra `_video.tmp.mp4`, `os.replace` thành `video.mp4` chỉ khi exit 0. Mỗi
 | Mục | Sau |
 |-----|-----|
 | Lớp chữ | Hook, nhãn, giá, CTA, dòng minh bạch, phụ đề: PNG RGBA đứng yên, vị trí y như hiện nay (giá 1460) |
-| Phụ đề | Mọi cảnh trừ `cta`: lời đọc chia cụm ≤ 2 dòng, font 54, chia thời gian theo số ký tự trên `dur`. Khối phụ đề trong y 1250–1440, x trong 88–870 (tránh cột nút bên phải; số theo đo của DR-0003 § CTA) |
+| Phụ đề | Mọi cảnh trừ `cta`: lời đọc chia cụm ≤ 2 dòng, font 54, chia thời gian theo số ký tự trên `dur`. Khối phụ đề trong y 1250–1440, x trong ~~88–870~~ **210–870** (giữa khung, rộng 660; § 13.2) (tránh cột nút bên phải; số theo đo của DR-0003 § CTA) |
 | `image_has_text: true` | Cảnh đó không có phụ đề (hook/nhãn/giá còn). **Chỉ là chữa tạm**; cách đúng là tạo lại ảnh không chữ. GĐ 1 chưa có ô bấm: quy trình tạm trong hướng dẫn vận hành là "tạo lại ảnh không chữ" |
 
-**Tiếng động** (`VIDEO_SFX=1` mặc định)
+**Tiếng động** (~~`VIDEO_SFX=1` mặc định~~ **mặc định tắt** `VIDEO_SFX=0`, theo người dùng 2026-11-30; `VIDEO_SFX=1` để bật)
 
 - Tiếng "vút" tổng hợp bằng `anoisesrc` + `bandpass` + `afade`, dài ≤ 0,2 s (ngắn hơn `GAP` 0,25 s), **dứt trước khi giọng câu sau cất lên** (đo bằng khoảng lặng đầu `audio_{i+1}`).
 - Chỉ đặt khi **đổi nhóm cảnh** (câu chuyện ↔ sản phẩm/chủ đề ↔ CTA), không đặt giữa hai câu thoại `story`.
@@ -237,14 +237,14 @@ supersedes: không có.
 
 | Tài liệu | Sửa gì | GĐ | Xong |
 |----------|--------|----|------|
-| `docs/specs/architecture/capabilities/video-render.md` | Video Specifications, Text Overlay Rules (lớp chữ, phụ đề cụm, hộp ảnh, cú máy, `xfade`, tiếng động, thời gian theo khung), File Structure (`canh_N.mp4`, `clip_warning`), Studio (tải clip) | 1, 2 | ☐ |
+| `docs/specs/architecture/capabilities/video-render.md` | Video Specifications, Text Overlay Rules (lớp chữ, phụ đề cụm, hộp ảnh, cú máy, `xfade`, tiếng động, thời gian theo khung), File Structure (`canh_N.mp4`, `clip_warning`), Studio (tải clip) | 1, 2 | GĐ 1 ✅ (mục mới "Dựng có chuyển động"), GĐ 2 ☐ |
 | `docs/specs/architecture/capabilities/travel-content.md` | Dựng: cú máy, `xfade`, tiếng động | 3 | ☐ |
-| `docs/specs/architecture/capabilities/capcut-edit.md` | Clip `canh_N` chưa sang CapCut | 1 | ☐ |
-| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Bước 4 → "Ảnh / clip cho cảnh": không chữ, không vẽ sản phẩm/da trước-sau, tạo clip mở đầu trong Gemini trên máy tính (hoặc chuyển từ điện thoại), nút Tải clip, ô "đã có chữ", câu báo clip hỏng, video cũ dựng lại có kiểu mới, nhớ bật nhãn AI | 1, 2 | ☐ |
-| `.claude/CLAUDE.md` | Luồng `render_video`, `canh_N.mp4`, `VIDEO_MOTION`/`VIDEO_SFX` | 1 | ☐ |
-| `.env.example` | `VIDEO_MOTION=1`, `VIDEO_SFX=1` | 1 | ☐ |
-| `.claude/commands/audio-check.md` | Đo tiếng nổ trên bản `VIDEO_SFX=0` | 1 | ☐ |
-| `TODO.md` | Milestone 4; lỗi tiếng ngắn dần và lỗi đổi tên `png`+`jpg` (đã sửa ở nhánh này); nợ kỹ thuật: gộp `video_motion.py` vào `clipkit.py` | 1–3 | ☐ |
+| `docs/specs/architecture/capabilities/capcut-edit.md` | Clip `canh_N` chưa sang CapCut; thời lượng lệch `video.mp4` | 1 | ✅ |
+| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Bước 4 → "Ảnh / clip cho cảnh": không chữ, không vẽ sản phẩm/da trước-sau, tạo clip mở đầu trong Gemini trên máy tính (hoặc chuyển từ điện thoại), nút Tải clip, ô "đã có chữ", câu báo clip hỏng, video cũ dựng lại có kiểu mới, nhớ bật nhãn AI | 1, 2 | GĐ 1 ✅ (§ 4 "Video có chuyển động"), GĐ 2 ☐ (nút Tải clip, ô "đã có chữ") |
+| `.claude/CLAUDE.md` | Luồng `render_video`, `canh_N.mp4`, `VIDEO_MOTION`/`VIDEO_SFX` | 1 | ✅ |
+| `.env.example` | `VIDEO_MOTION=1`, ~~`VIDEO_SFX=1`~~ `VIDEO_SFX=0` | 1 | ✅ (Dev) |
+| `.claude/commands/audio-check.md` | Đo tiếng nổ trên bản `VIDEO_SFX=0` | 1 | Không cần: tiếng "vút" mặc định tắt |
+| `TODO.md` | Milestone 4; lỗi tiếng ngắn dần và lỗi đổi tên `png`+`jpg` (đã sửa ở nhánh này); nợ kỹ thuật: gộp `video_motion.py` vào `clipkit.py` | 1–3 | GĐ 1 ✅ (M2h) |
 
 ---
 
@@ -353,7 +353,7 @@ Các điểm khác (phụ đề cho cảnh sản phẩm, không dùng OCR, khôn
 | Q | Câu hỏi | Đề xuất của BA | Trả lời |
 |---|---------|----------------|---------|
 | Q-1 | Video hiện nay có lỗi nhỏ: tiếng hơi ngắn hơn hình (video xà bông: hình 35,0 giây, tiếng 34,6 giây), càng về cuối càng lệch. Kiểu dựng mới sẽ sửa lỗi này. Có sửa luôn cho cả "kiểu dựng cũ" (chỉ dùng khi cần quay về kiểu cũ) không? | **Có** | **Có** (2026-11-30) |
-| Q-2 | Tiếng "vút" nhỏ khi video chuyển từ phần câu chuyện sang phần sản phẩm, rồi sang phần mời mua. Giữa hai câu thoại thì không có. Bật sẵn, rồi bạn nghe video mẫu để chốt? | **Có** (không thích thì tắt được) | **Có**, bật sẵn (2026-11-30) |
+| Q-2 | Tiếng "vút" nhỏ khi video chuyển từ phần câu chuyện sang phần sản phẩm, rồi sang phần mời mua. Giữa hai câu thoại thì không có. Bật sẵn, rồi bạn nghe video mẫu để chốt? | **Có** (không thích thì tắt được) | **Có**, bật sẵn (2026-11-30). Sau khi xem bản mẫu, người dùng đổi: **mặc định tắt** (2026-11-30) |
 | Q-3 | Thứ tự làm: phần 1 (video có chuyển động, nhận clip khi bỏ file vào thư mục) làm sau khi việc "đổi chỗ lưu video" (#51) xong. Phần 2 (nút "Tải clip" trên Studio) và phần 3 (video du lịch) làm sau khi việc video du lịch (#47) xong. Trong lúc chưa có nút trên Studio, ảnh nào có sẵn chữ thì bạn tạo lại ảnh không chữ. Đồng ý? | **Đồng ý** | **Đồng ý** (2026-11-30) |
 | Q-4 | Luật cho ảnh/clip AI: chỉ dùng cho người, bối cảnh, vấn đề. Không dùng AI để vẽ sản phẩm, vẽ người cầm hộp sản phẩm, vẽ da/cơ thể "trước và sau", hay vẽ kết quả sau khi dùng. Video xà bông hiện tại vi phạm luật này ở cảnh 2, 3, 4, 7 nên cần làm lại ảnh trước khi đăng. Đồng ý? | **Đồng ý** | **Đồng ý** (2026-11-30) |
 
@@ -361,9 +361,41 @@ Các điểm khác (phụ đề cho cảnh sản phẩm, không dùng OCR, khôn
 
 ## 13. Kết quả
 
-_(BA điền sau khi Dev, Reviewer, Tech Lead, Tester, MKTG xong.)_
+**GĐ 1 xong** (nhánh `feat/issue-50-video-motion`, commit 77eceeb, đã merge `main` e142326; chưa PR). GĐ 2, GĐ 3 chưa làm.
 
-### 13.1 Góp ý review DR (2026-11-29) và cách xử lý
+| Việc (§ 5) | Trạng thái |
+|------------|------------|
+| #2 làm sau #51, đường dẫn theo `video_paths` | ✅ (merge `main`) |
+| #3 `video_motion.py` | ✅ |
+| #4 `demo.py`: `render_video` gọi module, `VIDEO_MOTION=0`, `SCENE_FILE_EXTS` + khoá có đuôi, `needs_images`, `prompts.txt`, `clip_warning` | ✅ |
+| #5 `scripts/selfcheck_motion.py`, #6 `selfcheck_layout.py` thêm ca clip/nhiều đuôi | ✅ |
+| #7 Reviewer + Tech Lead | Xong; không còn Bug mở (theo người điều phối) |
+| #8 Tester | PASS vòng cuối (bên dưới) |
+| #9 MKTG / người dùng xem | Người dùng xem video v2: "80% OK" |
+| #10–#14 GĐ 2, GĐ 3 | ☐ |
+
+**Kết quả Tester vòng cuối** (theo báo cáo người điều phối chuyển lại): PASS: 3 selfcheck; video xà bông hình = tiếng 34,8 s, không tiếng "vút"; video chủ đề 15,8 s; clip `canh_1.mp4`; `VIDEO_MOTION=0`; video du lịch cũ; Studio render.
+
+### 13.2 Lệch so với thiết kế (đã chấp nhận)
+
+| Mục DR | Thiết kế | Làm thật | Lý do / nguồn |
+|--------|----------|----------|---------------|
+| § 4.1 Ba lượt dựng #2 | `slideleft` giữa 2 cảnh `story` | Mọi chỗ nối là `fade` (hoà tan 0,3 s) | `video_motion.py` dòng 323; tránh kéo hình chạy |
+| § 4.1 Hình, C-0016-4 | Hộp ảnh cố định, đáy ≤ 1240 | Cảnh đầu: hộp từ đáy chữ hook + 10 px tới 1240 | `demo.py` 1740–1741; ảnh mở đầu to nhất có thể |
+| § 4.1 Chữ, D-3 | Phụ đề x 88–870 | x 210–870 (giữa khung, rộng 660) | `demo.py` `CAPTION_W = 660` |
+| § 4.1 Cú máy | Mỗi cú ≥ 2 s | Chia đều `ceil(dur/3,5)` cú, có cú < 2 s | `plan_shots`; vẫn đạt C-0016-3 (≤ 3,5 s) |
+| § 4.1 Tiếng động, Q-2, D-6 | `VIDEO_SFX=1` mặc định | **Mặc định tắt**, `VIDEO_SFX=1` để bật | Người dùng 2026-11-30 sau khi xem bản mẫu |
+| § 4.1 Clip | Giải mã 1 khung | `probe_clip` giải mã đúng 1 khung (`-frames:v 1`) | `video_motion.py` dòng 201; khớp thiết kế |
+
+### 13.3 Chưa làm / còn mở
+
+- GĐ 2 (nút "Tải clip"/"Bỏ clip", ô "đã có chữ" trên Studio), GĐ 3 (du lịch).
+- Chưa có người nghe/cảm nhận chuyển động trên nhiều video; chưa thử clip quay bằng điện thoại thật (`.mov` xoay chỉ kiểm bằng file tự tạo).
+- Lỗi **#54** đọc lặp (người dùng nghe thấy ở giây 13 và 18 của video xà bông v2): lỗi giọng, không thuộc DR này, đi đường `/bug`.
+- Cặp từ không ngắt phụ đề (`CAPTION_PAIRS` trong `demo.py`) là danh sách cố định; từ ghép mới có thể bị ngắt dòng giữa chừng.
+- RAM: imageio-ffmpeg dựng video 12 cảnh vượt 2 GB (ngưỡng D-27); bộ cũ cũng vượt. Nợ kỹ thuật, ghi `TODO.md`.
+
+### 13.4 Góp ý review DR (2026-11-29) và cách xử lý
 
 | Nguồn | Mục | Xử lý |
 |-------|-----|-------|
