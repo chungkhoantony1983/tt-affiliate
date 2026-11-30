@@ -76,8 +76,6 @@ for banned in (["hoan kiem lake"], ["Hanoi"], ["Ho Chi Minh City"], ["old temple
                ["ha long bay cruise boat"], [], ["vietnam"], ["street vendor"], ["old women"], ["chef"],
                ["hoan kiem"], ["ha long"], ["pho thin"], ["highlands coffee"], ["portrait"]):
     assert not travel.ai_ok(banned, SNAP), banned
-for pillar in ("food", "culture"):   # hook + answers never need more than MAX_AI_IMAGES pictures
-    assert travel.load_profiles("vn", "en-us", pillar)["pillar"]["answer_segments"]["max"] + 1 <= travel.MAX_AI_IMAGES
 assert not travel.ai_ok(["pho"], PREP)
 
 # --- script: number check on the Groq part only (D-17, D-17b), outro per pillar (D-15b)
@@ -96,6 +94,75 @@ script["segments"][1]["image_prompt"] = "A bowl of pho with clear broth"
 assert not [e for e in travel.check_script(script, FACTS, SNAP, TOPIC["question"]) if "Gợi ý ảnh" in e]
 visa = [{**FACTS[0], "category": "visa"}]
 assert travel.build_script(raw, TOPIC, SNAP, visa)["segments"][-1]["line"].startswith("Check the official site")
+
+
+# --- GĐ 2: story (D-21, D-22, D-23). Groq output is faked.
+SERIES = travel.load_profiles("vn", "en-us", "food", "pho-north-south")
+# the shipped pho series promises no next video; the teaser feature is still checked with one added here
+SERIES["series"] = {**SERIES["series"], "teaser_text": {"en": "Next time"},
+                    "next_teaser": {"en": "Next time: where to try it in Hanoi. Follow along.", "vi": "Lần sau: ăn thử ở đâu tại Hà Nội. Theo dõi nhé."}}
+QUOTES = ["Northern pho has a clear broth.", "Hanoi cooks serve it with lemon.", "Southern pho has plenty of herbs.",
+          "In the south it comes with bean sprouts.", "Pho is a noodle soup."]
+FIVE = [{**FACTS[0], "id": f"f{n}", "claim": q, "quote": q} for n, q in enumerate(QUOTES, 1)]
+Q = "What's the difference between Northern and Southern pho?"
+STORY_TOPIC = {**TOPIC, "question": Q, "series": "pho-north-south"}
+
+
+def part(kind, beat, line, ids=(), subject=("pho",)):
+    return {"kind": kind, "beat": beat, "line": line, "text": "Pho", "subs": {"vi": " ".join("Phở." for _ in travel.split_sentences(line))}, "fact_ids": list(ids),
+            "subject": list(subject), "image_prompt": "A bowl of pho"}
+
+
+def story(parts, facts, snap):
+    out = travel.build_script({"caption": "Pho.", "segments": [part("hook", "hook", "x"), *parts]}, STORY_TOPIC, snap, facts)
+    return out, travel.check_script(out, facts, snap, Q)
+
+
+full = [part("bridge", "hook", "Planning a trip? Here's what changes."), part("bridge", "a", "So, let's start up north."),
+        part("answer", "a", QUOTES[0], ["f1"]), part("answer", "a", QUOTES[1], ["f2"], ["herbs"]),
+        part("bridge", "b", "Now head south."), part("answer", "b", QUOTES[2], ["f3"]),
+        part("answer", "b", QUOTES[3], ["f4"])]
+script, errs = story(full, FIVE, SERIES)
+assert not errs, errs                                                                               # D-21
+segs = script["segments"]
+assert [s["kind"] for s in segs] == ["hook", "bridge", "bridge", "answer", "answer", "bridge", "answer", "answer", "teaser"]
+assert [s["beat"] for s in segs] == ["hook", "hook", "a", "a", "a", "b", "b", "b", "teaser"]
+assert segs[0]["text"] == "Northern vs Southern pho?" and segs[0]["line"] == Q and segs[4]["subject"] == ["pho"]
+assert len(segs[-1]["line"].split()) <= travel.MAX_BRIDGE_WORDS
+
+short, errs = story(full[:3] + full[4:6], FIVE[:1] + FIVE[2:3], SERIES)                              # D-22
+assert not errs, errs
+assert [s["kind"] for s in short["segments"]] == ["hook", "bridge", "answer", "answer", "teaser"]
+assert all(s["fact_ids"] for s in short["segments"] if s["kind"] == "answer")
+one, errs = story([part("answer", "a", QUOTES[0], ["f1"])], FIVE[:1], SNAP)
+assert not errs and [s["kind"] for s in one["segments"]] == ["hook", "answer", "outro"]              # no padding
+visa_story, errs = story(full, [{**f, "category": "visa"} for f in FIVE], SERIES)
+assert [s["kind"] for s in visa_story["segments"][-2:]] == ["teaser", "outro"]                       # C-0002-4
+for bad in ("The best pho is here.", "Here are 2 bowls.", "Two bowls, one name.", "Sweeter than you think.",
+            "Now we visit Bangkok.", "one two three four five six seven eight nine ten eleven twelve thirteen"):
+    script["segments"][1]["line"] = bad
+    for strict in (True, False):                                                                    # D-23
+        assert any("Cảnh 2" in e for e in travel.check_script(script, FIVE, SERIES, Q, strict=strict)), bad
+for ok in ("Let's head to Northern Vietnam.", "I'm hungry. You'll see why."):
+    script["segments"][1]["line"] = ok
+    assert not travel.check_script(script, FIVE, SERIES, Q, strict=False), ok
+script["segments"][1]["line"] = "Now head south."
+script["segments"][3]["line"] = "Northern pho is the best."
+assert any("'best'" in e for e in travel.check_script(script, FIVE, SERIES, Q, strict=False))
+assert not travel.banned_in("a bestseller thanks", SNAP, bridge=True)
+assert not travel.banned_in("Ride to the top of the peak. Never wear shoes.", SNAP)
+assert travel.banned_in("A top pick.", SNAP) == ["top"] and travel.banned_in("Never miss it.", SNAP, bridge=True)
+
+nosub, _ = story([part("answer", "a", QUOTES[0], ["f1"], []), part("answer", "b", QUOTES[2], ["f3"], [])], FIVE, SNAP)
+assert [s["subject"] for s in nosub["segments"][:-1]] == [["pho"]] * 3
+
+# a failing bridge is dropped instead of losing the video
+real = travel.write_script
+travel.write_script = lambda *a: story([part("bridge", "hook", "The best part."), part("answer", "a", QUOTES[0], ["f1"])],
+                                       FIVE[:1], SNAP)[0]
+kept, errs = travel.write_and_check(STORY_TOPIC, FIVE[:1], SNAP)
+travel.write_script = real
+assert not errs and "bridge" not in [s["kind"] for s in kept["segments"]]
 
 
 # --- media assignment
@@ -199,6 +266,61 @@ with tempfile.TemporaryDirectory() as tmp:
     build(script, Path(tmp), {})
     assert travel.missing_scenes(script) == [1, 2]
 
+# one picture per beat: the sharers follow the owner (the answer), one yes confirms all of them
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp)
+    script = {"format": "story", "segments": [
+        {**scene("hook", ["pho"]), "beat": "hook"}, {**scene("bridge", ["pho"]), "beat": "a"},
+        {**scene("answer", ["pho"]), "beat": "a"}, {**scene("answer", ["pho"]), "beat": "a"},
+        {**scene("answer", ["pho"]), "beat": "b"}, {**scene("teaser", []), "beat": "teaser"}], "media": []}
+    found = {"pho": [cand(i, "pho, vietnam") for i in ("A", "B", "C", "D")]}
+    build(script, out, found)
+    segs = script["segments"]
+    assert [m["id"] for m in script["media"]] == ["A", "B", "C"]
+    assert [s["media"] for s in segs] == [0, 1, 1, 1, 2, 0]
+    assert [s.get("shares") for s in segs] == [None, 2, None, 2, None, 0]
+    assert travel.unconfirmed_scenes(script, out) == [1, 3, 5]
+    name = script["media"][1]["file"]
+    segs[2]["visual_ok"] = {"file": name, "sha256": travel.hashlib.sha256((out / name).read_bytes()).hexdigest()}
+    assert travel.unconfirmed_scenes(script, out) == [1, 5]
+    segs[1]["shares"], segs[2]["shares"] = 2, 1   # hand-edited loop cannot hide anything
+    del segs[2]["visual_ok"]
+    assert {2, 3} & set(travel.unconfirmed_scenes(script, out))
+    # nothing found: only the owners are asked for a picture, and one upload serves the beat
+    build(script, out, {})
+    script["rejected_media"] = [["pixabay", i] for i in "ABCD"]
+    build(script, out, {})
+    assert travel.missing_scenes(script) == [1, 3, 5]
+    assert "dùng chung cho cảnh 2, 4" in (out / "prompts.txt").read_text(encoding="utf-8")
+    for n in (1, 3, 5):
+        (out / f"canh_{n}.png").write_bytes(b"x")
+    build(script, out, {})
+    assert not travel.missing_scenes(script) and len(script["media"]) == 3
+    assert all(travel.ai_media_problem(m, out, segs[i], SNAP) is None for i, m in zip((0, 2, 4), script["media"]))
+    # D-21: real render, frames of the joined video == sum of the scenes (hard cuts, no xfade)
+    from PIL import Image
+    import re
+    import subprocess
+    for n in (1, 3, 5):
+        Image.new("RGB", (1080, 1920), (90, 60, 30)).save(out / f"canh_{n}.png")
+    for i, s in enumerate(segs):
+        s.update(text="Pho", subs={"vi": "Phở."}, duration=1.3, fact_ids=[])
+        subprocess.run([travel.demo._ffmpeg_bin(), "-y", "-v", "error", "-f", "lavfi", "-i", "sine=duration=1.3",
+                        str(out / f"audio_{i}.mp3")], check=True)
+    build(script, out, {})
+    travel.render(script, [], SNAP, out)
+    err = subprocess.run([travel.demo._ffmpeg_bin(), "-i", str(out / "video.mp4"), "-map", "0:v", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    frames = int(re.findall(r"frame=\s*(\d+)", err)[-1])
+    assert abs(frames - sum(s["scene_dur"] for s in segs) * travel.FPS) <= len(segs), frames
+    # a shared AI picture cannot leak into another beat (C-0015-7)
+    segs[4]["media"] = segs[2]["media"]
+    try:
+        travel.render(script, [], SNAP, out)
+        raise AssertionError("picture of another beat accepted")
+    except ValueError as e:
+        assert "C-0015-7" in str(e)
+
 # § 4.9: a person's yes is tied to the file's bytes; a rejected clip never comes back, for any scene
 with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp)
@@ -236,5 +358,72 @@ with tempfile.TemporaryDirectory() as tmp:
 old = {"segments": [{"kind": "hook", "line": "x", "media": 0}], "media": [{"file": "clip_0.mp4"}]}
 travel.build_media(old, TOPIC, SNAP, Path("/nonexistent"))
 assert old == {"segments": [{"kind": "hook", "line": "x", "media": 0}], "media": [{"file": "clip_0.mp4"}]}
+
+# DR-0017: text cards (D-1, D-3, D-5, D-6, D-7, D-9)
+FACTS = [{"id": "f1", "quote": "The e-visa fee is US$25 for a single entry.", "source_name": "Immigration",
+          "checked_on": "2026-11-01"}]
+NONE = {p: (lambda q: []) for p in ("pixabay", "pexels", "wikimedia")}
+
+
+def answer(card_text, **extra):
+    return {**scene("answer", ["visa"], "The e-visa costs 25 USD."), "fact_ids": ["f1"], "card_text": card_text, **extra}
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp)
+    segs = [scene("hook", ["visa"]), answer("E-visa: 25 USD", beat="a"), answer("E-visa: 30 USD", beat="a2"),
+            answer("", beat="b"), scene("outro", [], "Bye.")]
+    for n, s in enumerate(segs[2:4], 1):
+        s["subject"] = s["prompt_subject"] = [f"visa {n}"]
+    script = {"segments": segs, "media": []}
+
+    def cards():
+        travel.build_media(script, TOPIC, PREP, out, NONE, None, facts=FACTS)
+        travel.write_prompts(out, script, PREP)
+        return [m["file"] for m in script["media"] if m["provider"] == "card"]
+
+    assert cards() == ["_the_1.png", "_the_2.png", "_the_3.png"]            # hook card is outside the limit
+    assert travel.missing_scenes(script) == [4] and segs[4]["media"] == segs[0]["media"]          # D-5, outro
+    assert "2 thẻ chữ" in (out / "prompts.txt").read_text(encoding="utf-8")
+    assert not any("stock" in s for s in segs)
+    assert travel.card_words(2, segs[1], FACTS, PREP) == "E-visa: 25 USD"                        # D-1
+    for bad in ("E-visa: 30 USD", "", "one two three four five six seven eight nine", "thirty dollars"):   # D-3, D-9
+        assert travel.card_words(3, {**segs[2], "card_text": bad}, FACTS, PREP) == segs[2]["line"], bad
+    first = (out / "_the_2.png").read_bytes()
+    segs[1]["visual_ok"] = {"file": "_the_2.png", "sha256": travel.hashlib.sha256(first).hexdigest()}
+    cards()
+    assert (out / "_the_2.png").read_bytes() == first and 2 not in travel.unconfirmed_scenes(script, out)
+    segs[1]["card_text"] = "Single entry: 25 USD"
+    cards()
+    assert 2 in travel.unconfirmed_scenes(script, out)                                           # D-8
+    segs[1]["no_card"] = True
+    assert cards()[1:] == ["_the_3.png", "_the_4.png"] and segs[1]["media_flag"] == "missing"    # D-7
+    segs[2]["subject"] = segs[2]["prompt_subject"] = ["pho"]
+    travel.build_media(script, TOPIC, SNAP, out, NONE, None, facts=FACTS)
+    assert segs[2]["media_flag"] == "missing"                                                    # D-6: AI allowed
+
+with tempfile.TemporaryDirectory() as tmp:   # answers sharing a picture: other words need their own card
+    out = Path(tmp)
+
+    def shared(*words):
+        segs = [scene("hook", ["visa"])] + [answer(w, beat="a") for w in words]
+        script = {"segments": segs, "media": []}
+        travel.build_media(script, TOPIC, PREP, out, NONE, None, facts=FACTS)
+        return script, segs
+
+    script, segs = shared("E-visa: 25 USD", "E-visa: 25 USD")
+    assert segs[2]["shares"] == 1 and segs[2]["media"] == segs[1]["media"]
+    script, segs = shared("E-visa: 25 USD", "Single entry fee")
+    assert "shares" not in segs[2] and segs[2]["media"] != segs[1]["media"]
+    script, segs = shared("E-visa: 25 USD", "Single entry fee", "Pay 25 USD")
+    assert travel.missing_scenes(script) == [4] and "media" not in segs[3]   # over the limit: stuck, not mislabelled
+
+shaped = travel._shape_story([   # a bridge in front of an answer that left "subject" out
+    {"kind": "hook", "beat": "hook", "subject": ["bun cha"], "image_prompt": ""},
+    {"kind": "answer", "beat": "a", "subject": ["bun cha"], "image_prompt": "p"},
+    {"kind": "bridge", "beat": "b", "subject": [], "image_prompt": ""},
+    {"kind": "answer", "beat": "b", "subject": [], "image_prompt": ""},
+    {"kind": "answer", "beat": "b", "subject": [], "image_prompt": ""}])
+assert [s["subject"] for s in shaped] == [["bun cha"]] * 5, shaped
 
 print("selfcheck_travel_media: OK")

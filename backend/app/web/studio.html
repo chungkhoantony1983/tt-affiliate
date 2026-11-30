@@ -253,7 +253,8 @@ main.busy .lscene, main.busy .add-here { pointer-events: none; opacity: .6; }
 <script>
 "use strict";
 // Travel folders (DR-0002). All strings from the folder go through esc(); links need https:// (T-17).
-const TRAVEL_KINDS = { hook: "Mở đầu", answer: "Trả lời", outro: "Kết" };
+const TRAVEL_KINDS = { hook: "Mở đầu", bridge: "Chuyển ý", answer: "Trả lời", teaser: "Hẹn tập sau", outro: "Kết" };
+const travelEnd = (s) => s.kind === "outro" || s.kind === "teaser";   // shows the picture of scene 1
 
 function safeLink(url, label) {
   const u = String(url || "");
@@ -318,6 +319,16 @@ function travelSubjectChanged(s) {
   return now !== null && now.join(",") !== (s.subject || []).join(",");
 }
 
+function travelCardOf(s) {
+  const el = $(`[data-card="${s.index}"]`);
+  return el ? el.value : null;
+}
+
+function travelCardChanged(s) {
+  const now = travelCardOf(s);
+  return now !== null && norm(now) !== norm(s.card_text);
+}
+
 // DR-0015: the picture of the scene in the same 9:16 crop as the video, next to the quote it must agree with
 function travelVisualMarkup(s) {
   if (s.subject === null) return "";   // folder made before this feature
@@ -325,18 +336,31 @@ function travelVisualMarkup(s) {
   const picture = !s.image_url ? '<div class="frame">Thiếu hình</div>' : travelFrame(s);
   const frame = !s.image_url ? picture
     : `<button type="button" class="zoom" data-zoom="${s.index}" aria-label="Xem to hình cảnh ${n}">${picture}</button>`;
-  if (s.kind === "outro") {
+  if (travelEnd(s)) {
     return `<div class="scene-visual">${frame}<div class="side"><div class="hint">Cảnh cuối dùng lại hình của cảnh 1.</div></div></div>`;
   }
+  const subjectBox = `<label class="f" for="subject-${s.index}">Chủ đề hình (tiếng Anh, 1 đến 3 cụm, cách nhau bằng dấu phẩy)</label>
+    <input type="text" id="subject-${s.index}" data-subject="${s.index}" value="${esc(s.subject.join(", "))}">`;
+  if (s.shares !== null && !s.uploaded) {
+    return `${subjectBox}<div class="scene-visual">${frame}<div class="side"><div class="hint">Dùng chung hình của Cảnh ${s.shares + 1}, xem và xác nhận ở đó. Muốn hình riêng thì đổi Chủ đề hình rồi bấm Dựng lại video.</div></div></div>`;
+  }
+  // one picture may serve several scenes of a beat: the person judges it against all of their lines
+  const group = [s, ...current.segments.filter((x) => x.shares === s.index && !travelEnd(x))].sort((a, b) => a.index - b.index);
   // the opening scene has no fact of its own: show every fact the video uses
-  const ids = s.fact_ids.length ? s.fact_ids : [...new Set(current.segments.flatMap((x) => x.fact_ids))];
+  const own = [...new Set(group.flatMap((x) => x.fact_ids))];
+  const ids = own.length ? own : [...new Set(current.segments.flatMap((x) => x.fact_ids))];
   const quotes = current.facts.filter((f) => ids.includes(f.id)).map((f) => `<q>${esc(f.quote)}</q>`).join("");
   const why = current.ai_pillar ? "Cảnh này vẽ địa danh/quán/người/giấy tờ thật nên không dùng ảnh AI được"
     : "Chủ đề của video này không dùng ảnh AI";
   const next = current.ai_pillar
     ? "Đổi Chủ đề hình sang món ăn hoặc đồ vật trong cảnh hoặc sửa lời cảnh này, rồi bấm Dựng lại video."
     : "Đổi Chủ đề hình sang tên tiếng Anh cụ thể hơn của thứ trong cảnh rồi bấm Dựng lại video. Vẫn không có thì video này chưa đăng được.";
-  const help = s.subject_pending
+  const cardBox = !s.card ? "" : s.kind === "hook"
+    ? '<div class="hint">Cảnh mở đầu không có ảnh thật khớp và không dùng ảnh AI được, nên video hiện thẻ câu hỏi. Muốn đổi chữ thì sửa ô Chữ trên màn hình rồi bấm Dựng lại video.</div>'
+    : `<label class="f" for="card-${s.index}">Chữ trên thẻ (tối đa 8 từ)</label>
+    <input type="text" id="card-${s.index}" data-card="${s.index}" maxlength="120" value="${esc(s.card_text)}">
+    <div class="hint">Cảnh này không có ảnh thật khớp và không dùng ảnh AI được, nên video hiện thẻ chữ. Nếu ô này để trống, quá 8 từ hoặc có số không có trong câu trích thì thẻ hiện lời đọc. Sửa xong bấm Dựng lại video.</div>`;
+  const help = s.card ? cardBox : s.subject_pending
     ? '<div class="hint">Bạn vừa đổi Chủ đề hình. Bấm Dựng lại video rồi mới tải ảnh được.</div>'
     : s.ai_ok
     ? `<div class="acts">${s.image_prompt ? `<button type="button" class="btn small" data-prompt="${s.index}">Chép gợi ý tạo ảnh</button>` : ""}
@@ -347,13 +371,15 @@ function travelVisualMarkup(s) {
   // § 4.9: a picture that is in the video (not just uploaded) must get a person's yes before approval
   const checkable = s.has_media && !s.media_flag;
   const lang = current.subtitle_langs[0];
-  const must = `<div class="must-show">Hình phải cho thấy: <b>${esc((s.subs || {})[lang] || s.line)}</b></div>`;
-  const ask = checkable ? '<p class="ask-visual">Món được nói tới có phải thứ chính trong hình không? Có tên quán, số điện thoại hay chữ lạ không? Có nhìn rõ mặt ai không?</p>' : "";
+  const must = `<div class="must-show">Hình phải cho thấy: <b>${group.map((x) => esc((x.subs || {})[lang] || x.line)).join("<br>")}</b></div>`
+    + (group.length > 1 ? `<div class="hint">Một hình dùng cho cảnh ${group.map((x) => x.index + 1).join(", ")}, chỉ cần xác nhận một lần.</div>` : "");
+  const question = s.card ? "Chữ và con số trên thẻ có đúng với câu trích bên dưới không?"
+    : "Món được nói tới có phải thứ chính trong hình không? Có tên quán, số điện thoại hay chữ lạ không? Có nhìn rõ mặt ai không?";
+  const ask = checkable ? `<p class="ask-visual">${question}</p>` : "";
   const verdict = !checkable ? "" : `<div class="acts">
-      <button type="button" class="btn small ${s.visual_ok ? "" : "primary"}" data-visual="ok" data-index="${s.index}" ${s.visual_ok ? "disabled" : ""}>${s.visual_ok ? "Đã xác nhận hình" : "Dùng hình này"}</button>
-      ${s.ai_image ? "" : `<button type="button" class="btn small" data-visual="reject" data-index="${s.index}">Hình sai, đổi hình khác</button>`}</div>`;
-  return `<label class="f" for="subject-${s.index}">Chủ đề hình (tiếng Anh, 1 đến 3 cụm, cách nhau bằng dấu phẩy)</label>
-    <input type="text" id="subject-${s.index}" data-subject="${s.index}" value="${esc(s.subject.join(", "))}">
+      <button type="button" class="btn small ${s.visual_ok ? "" : "primary"}" data-visual="ok" data-index="${s.index}" ${s.visual_ok ? "disabled" : ""}>${s.visual_ok ? "Đã xác nhận hình" : s.card ? "Dùng thẻ chữ này" : "Dùng hình này"}</button>
+      ${s.ai_image ? "" : `<button type="button" class="btn small" data-visual="reject" data-index="${s.index}">${s.card ? "Không dùng thẻ chữ" : "Hình sai, đổi hình khác"}</button>`}</div>`;
+  return `${subjectBox}
     ${ask}<div class="scene-visual">${frame}<div class="side">${must}${quotes}${verdict}${help}${remove}</div></div>`;
 }
 
@@ -377,6 +403,9 @@ let backToScene = null;   // after "wrong picture": return to that scene once th
 async function checkVisual(index, action) {
   if (jobBusy()) return;
   if (dirty) { showBanner("bad", "Bạn có thay đổi chưa lưu. Bấm Dựng lại video trước, rồi xem hình."); window.scrollTo(0, 0); return; }
+  // there is no way back to the card, so a mis-tap must not do it
+  if (action === "reject" && current.segments[index].card
+      && !confirm("Bỏ thẻ chữ ở cảnh này? Cảnh sẽ thành Thiếu hình và không bật lại thẻ được.")) return;
   try {
     const shown = new URL(current.segments[index].image_url, location.origin);   // the picture this page shows
     const json = { index, action, file: shown.pathname.split("/").pop(), seen: +shown.searchParams.get("v") };
@@ -404,7 +433,7 @@ function travelEditNote() {
   const n = current.segments.filter((s) =>
     norm($(`[data-line="${s.index}"]`).value) !== norm(s.line)
     || ($(`[data-text="${s.index}"]`).value || "").trim() !== (s.text || "")
-    || travelSubjectChanged(s)
+    || travelSubjectChanged(s) || travelCardChanged(s)
     || travelSubsChanged(s, travelSubsOf(s))).length;
   return n ? `<div class="banner info">Bạn đã sửa ${n} cảnh, bấm <b>Dựng lại video</b> để đưa vào video.</div>` : "";
 }
@@ -422,9 +451,10 @@ function travelSceneMarkup(s) {
   const ids = (s.fact_ids || []).map((id) => `<button type="button" class="chip" data-factref="${esc(id)}" title="Xem dữ kiện này">Dữ kiện: ${esc(id)}</button>`).join("");
   const clips = current.credits.filter((c) => (c.scenes || []).includes(s.index + 1))
     .map((c) => `<div class="hint">Hình cảnh này: ${creditLine(c)}</div>`).join("");
-  const flags = (s.media_flag ? `<span class="chip stale">${s.uploaded ? "Đã tải, chờ dựng lại" : "Thiếu hình"}</span>` : "")
+  const flags = (s.media_flag && !travelEnd(s) ? `<span class="chip stale">${s.uploaded ? "Đã tải, chờ dựng lại" : "Thiếu hình"}</span>` : "")
     + (s.uploaded ? '<span class="chip">Ảnh AI</span>' : "")
-    + (s.kind === "outro" || !s.has_media || s.media_flag || s.subject === null ? ""
+    + (s.card ? '<span class="chip">Thẻ chữ</span>' : "")
+    + (travelEnd(s) || !s.has_media || s.media_flag || s.subject === null ? ""
       : s.visual_ok ? '<span class="chip">Đã xác nhận hình</span>' : '<span class="chip re">Cần xem hình</span>');
   return `<div class="scene" data-scene="${s.index}">
     <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(TRAVEL_KINDS[s.kind] || "Cảnh")}</span>${ids}${flags}
@@ -433,6 +463,7 @@ function travelSceneMarkup(s) {
     <textarea id="line-${s.index}" rows="3" data-line="${s.index}">${esc(s.line)}</textarea>
     <label class="f" for="text-${s.index}">Chữ trên màn hình (ngắn, tối đa ${s.kind === "hook" ? 10 : 6} từ)</label>
     <input type="text" id="text-${s.index}" data-text="${s.index}" value="${esc(s.text)}">
+    ${s.kind === "bridge" || s.kind === "teaser" ? '<div class="hint">Câu này không mang dữ kiện: tối đa 12 từ, không có số, không so sánh hay khen.</div>' : ""}
     ${subs}${hint}${travelVisualMarkup(s)}${clips}</div>`;
 }
 
@@ -456,7 +487,7 @@ function travelCards(v) {
     ? `<div class="banner warn">Có ${esc(v.facts_dropped)} dữ kiện không hiện vì link nguồn không hợp lệ hoặc không thuộc nguồn cho phép. `
       + "Nhờ người phụ trách kỹ thuật kiểm tra, hoặc xoá trạng thái trong tab Travel và tạo lại video. Đừng duyệt khi chưa kiểm lại nguồn.</div>" : "";
   const credits = (v.credits || []).map((c) => `<div class="credit">${c.scenes && c.scenes.length ? "Cảnh " + esc(c.scenes.join(", ")) + ": " : ""}${creditLine(c)}</div>`).join("");
-  const flagged = v.segments.filter((s) => s.media_flag && s.kind !== "outro");
+  const flagged = v.segments.filter((s) => s.media_flag && !travelEnd(s) && (s.shares === null || s.uploaded));
   const missing = flagged.filter((s) => !s.uploaded).map((s) => s.index + 1);
   const waiting = flagged.filter((s) => s.uploaded).map((s) => s.index + 1);
   const need = missing.length
@@ -1544,7 +1575,7 @@ function formValues() {
     segments: current.segments.map((s) => ({
       line: $(`[data-line="${s.index}"]`).value,
       text: $(`[data-text="${s.index}"]`)?.value ?? s.text,
-      ...(current.kind === "travel" ? { subs: travelSubsOf(s), subject: travelSubjectOf(s) } : {}),
+      ...(current.kind === "travel" ? { subs: travelSubsOf(s), subject: travelSubjectOf(s), card_text: travelCardOf(s) } : {}),
     })),
   };
 }
@@ -1557,7 +1588,7 @@ function formNeedsRender() {
   const f = formValues(), v = current;
   if (norm(f.hook) !== norm(v.hook) || f.price !== v.price) return true;
   return v.segments.some((s, i) => norm(f.segments[i].line) !== norm(s.line) || f.segments[i].text.trim() !== (s.text || "")
-    || (v.kind === "travel" && (travelSubsChanged(s, f.segments[i].subs) || travelSubjectChanged(s))));
+    || (v.kind === "travel" && (travelSubsChanged(s, f.segments[i].subs) || travelSubjectChanged(s) || travelCardChanged(s))));
 }
 
 function jobBusy() { return !!polling; }

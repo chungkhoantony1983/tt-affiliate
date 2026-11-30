@@ -346,9 +346,59 @@ Muốn chọn điểm đến hoặc đối tượng khác với mặc định (h
 ```bash
 .venv/bin/python demo.py --travel --sheet --destination vn --audience en-us
 ```
-Máy lấy hàng đầu tiên có `status` trống, tải trang nguồn, kiểm câu trích, viết kịch bản, tìm hình đúng món cho từng cảnh (chỉ Pixabay, Pexels, Wikimedia), đọc giọng miễn phí (edge-tts, không tốn lượt Gemini), dựng video rồi dừng. Cảnh nào không tìm được hình đúng thì hiện tấm thẻ tối **"Thiếu hình cảnh N"**: máy không lấy bừa. Mở Studio để làm tiếp (xem "Hình từng cảnh" bên dưới).
+Máy lấy hàng đầu tiên có `status` trống, tải trang nguồn, kiểm câu trích, viết kịch bản, tìm hình đúng món cho từng cảnh (chỉ Pixabay, Pexels, Wikimedia), đọc giọng miễn phí (edge-tts, không tốn lượt Gemini), dựng video rồi dừng. Cảnh nào không tìm được hình đúng thì máy làm **thẻ chữ** (nếu cảnh đó không được dùng ảnh AI, xem "Thẻ chữ" bên dưới) hoặc hiện tấm thẻ tối **"Thiếu hình cảnh N"**: máy không lấy bừa. Mở Studio để làm tiếp (xem "Hình từng cảnh" bên dưới).
 
-**Chưa đăng video du lịch lúc này.** Bản hiện tại chỉ để thử. Video dài khoảng 15 giây, lời còn kiểu liệt kê, chưa đạt tiêu chí đăng (cần 15–60 giây). Video đăng đầu tiên sẽ là bản có lời kể chuyện (giai đoạn sau).
+Video nay kể như một câu chuyện ngắn. Trên Studio mỗi cảnh có nhãn: **Mở đầu** (câu hỏi), **Chuyển ý** (câu nối, không có dữ kiện), **Trả lời** (dữ kiện có nguồn), **Hẹn tập sau** (chỉ có ở video thuộc series), **Kết**.
+
+### Đọc đối chiếu lời với câu trích (bắt buộc, mọi video)
+
+Máy kiểm được **con số**, nhưng **không** kiểm được tên món, nguyên liệu, rau. Lần thử 2026-11-30 máy vẫn viết ra những thứ trang nguồn không nói ("sốt vang / beef" trong bánh mì, "meatballs" trong bún chả, "mint" trong phở). Vì vậy trước khi Duyệt:
+
+1. Mở từng cảnh **Trả lời** trên Studio, đặt lời đọc cạnh **câu trích** của dữ kiện cảnh đó.
+2. Mỗi tên món, nguyên liệu, con số, chữ "luôn / thường / hiếm khi" trong lời đọc phải có trong câu trích. **Không có thì sửa hoặc xoá chữ đó**, bấm **Lưu**, rồi **Dựng lại video**.
+3. Cảnh **Chuyển ý** và **Hẹn tập sau** không được có dữ kiện, con số hay lời khen ("ngon nhất", "chuẩn vị").
+4. Chữ trên màn hình phải cùng ý với lời đọc (cảnh cuối hay bị lệch). Câu mở đầu là câu hỏi thì phải có dấu **"?"**.
+
+Chưa đọc đối chiếu xong thì **chưa Duyệt**, kể cả khi mọi hình đã xác nhận.
+
+### Thẻ chữ (cảnh không có hình phù hợp)
+
+Với visa, hộ chiếu, giấy tờ… máy không được dùng ảnh AI và thường không có ảnh thư viện đúng. Khi đó máy làm **thẻ chữ**: chữ to trên nền đồ hoạ (vd "Single entry: $25"), dưới có tên nguồn và "Info as of <tháng năm>". Cảnh mở đầu thiếu hình thì thành **thẻ câu hỏi** (chỉ có câu hỏi, không có dòng nguồn).
+
+- Trên Studio cảnh đó có chip **Thẻ chữ**. Mỗi video có **tối đa 2 thẻ** cho cảnh Trả lời; cảnh thứ 3 trở đi vẫn "Thiếu hình".
+- Hỏi: **"Chữ và con số trên thẻ có đúng với câu trích bên dưới không?"** Đúng thì bấm **Dùng thẻ chữ này**.
+- Muốn sửa chữ: sửa ô **Chữ trên thẻ (tối đa 8 từ)**, **Lưu**, **Dựng lại video**, rồi bấm xác nhận lại. Chữ có con số không có trong câu trích thì máy tự dùng lời đọc thay.
+- Không muốn thẻ: bấm **Không dùng thẻ chữ** (có hộp hỏi lại). Cảnh quay về "Thiếu hình" và video không Duyệt được tới khi có hình khác. Chưa có nút bật lại thẻ.
+
+### Series (nhiều video nối nhau)
+
+- Video thuộc series có cảnh **Hẹn tập sau** (vd "Next time: …") ở cuối. Chọn series bằng cột `series` của tab Travel: điền mã, vd `pho-north-south` cho câu phở Bắc/Nam. Để trống = video lẻ.
+- Chỉ dùng series khi **video tập sau đã có lịch làm**. Đừng đăng video hẹn một tập chưa có.
+- Tạo series mới (lời hẹn, câu mở đầu): nhờ người phụ trách kỹ thuật thêm file trong `content/travel/series/`.
+- Tab Travel cũ chưa có cột `series` vẫn chạy bình thường. Muốn dùng series thì thêm cột tên `series` ở cuối hàng tiêu đề.
+
+### Quy trình 1 video mỗi ngày
+
+1. Chọn câu của ngày theo "Lịch tuần đầu" bên dưới. Máy lấy **hàng đầu tiên có `status` trống**, nên kéo hàng câu đó lên ngay dưới hàng tiêu đề (hoặc điền `status` cho các hàng đứng trước nó).
+2. Chạy `.venv/bin/python demo.py --travel --sheet`, chờ máy dừng.
+3. Mở Studio, xác nhận từng hình / thẻ chữ.
+4. **Đọc đối chiếu lời với câu trích** (mục trên).
+5. Làm checklist "Trước khi bấm Duyệt", rồi **Duyệt & lưu**, đăng như hướng dẫn cuối mục này.
+6. Máy báo lỗi giọng đọc (edge-tts chập chờn, `NoAudioReceived` hoặc hết giờ chờ): chờ vài phút rồi chạy lại lệnh, không tốn tiền.
+
+### Lịch tuần đầu
+
+| Ngày | Câu hỏi (cột `question`) | Ghi chú |
+|---|---|---|
+| 1 | What's inside a Vietnamese banh mi? | Đọc kỹ nhân bánh, máy từng bịa "sốt vang / beef" |
+| 2 | What is bun cha? | Máy từng bịa "meatballs" |
+| 3 | What should I wear to temples in Vietnam? | |
+| 4 | What's the difference between Northern and Southern pho? | Series `pho-north-south`. Lời hẹn tập sau nói tới video chưa có: xoá cột `series` hoặc đợi có video tập sau. Máy từng bịa "mint" |
+| 5 | Is it easy to find vegetarian food in Vietnam? | |
+| 6 | How do you say hello and thank you in Vietnamese? | Nghe kỹ "xin chào", "cảm ơn"; cách đọc đang chờ chốt |
+| 7 | Do you tip in Vietnam? | Chưa chạy thử. Lỗi hoặc thiếu nguồn thì làm câu dự phòng: **How do you call a waiter in Vietnam?** |
+
+Không làm trong tuần đầu: câu ăn hàng rong (đã bỏ), câu "cheers" (máy viết chưa ổn định).
 
 ### Hình từng cảnh: tải ảnh AI và xác nhận hình
 
@@ -423,8 +473,8 @@ Video du lịch **chưa kiểm hết thì chưa Duyệt**. Trên Studio xem mụ
 
 - [ ] **(a) Nguồn:** bấm từng link nguồn, so câu trích với trang thật. Đặc biệt kỹ với **visa, phí, sức khoẻ, luật**.
 - [ ] **(b) Ngày kiểm:** "kiểm ngày" không quá 30 ngày, không có nhãn **"Quá 30 ngày"**.
-- [ ] **(c) Con số:** mọi con số trong lời đọc, phụ đề và caption đều có trong mục Dữ kiện.
-- [ ] **(d) Hình và bản quyền:** đã bấm **Dùng hình này** cho mọi cảnh (mục "Hình từng cảnh"); credits đủ tác giả và giấy phép; **xem video** để chắc hình đúng món, đúng địa điểm.
+- [ ] **(c) Con số và tên món:** mọi con số, tên món, nguyên liệu trong lời đọc, phụ đề, thẻ chữ và caption đều có trong câu trích (mục "Đọc đối chiếu" ở trên).
+- [ ] **(d) Hình và bản quyền:** đã bấm **Dùng hình này** (hoặc **Dùng thẻ chữ này**) cho mọi cảnh (mục "Hình từng cảnh"); credits đủ tác giả và giấy phép; **xem video** để chắc hình đúng món, đúng địa điểm.
 - [ ] **(e) Nghe tên Việt:** Studio liệt kê các từ máy đọc theo cách riêng (vd `Pho → fuh`). Nghe đúng các cảnh đó: chữ Pho phải nghe giống "phở". Nghe cả Hội An, Huế… Nếu sai, gửi người phụ trách kỹ thuật tên từ và tên video. Người đó sẽ thêm cách đọc đúng vào `content/travel/destinations/vn.json`, mục `pronunciations`.
 - [ ] **(f) Caption:** không có hashtag bán hàng, không kêu gọi mua.
 - [ ] **(g) Màn hình cuối:** có tên nguồn và dòng **"Info as of <tháng năm>"**. Video về visa, sức khoẻ, luật phải có dòng **"Check the official site before you go"**.

@@ -43,6 +43,7 @@ MAX_UPLOAD = 15 * 1024 * 1024
 MAX_IMAGE_SIDE = 8000
 MAX_PRODUCT_IMAGES = 10  # same as demo.MAX_PRODUCT_IMAGES (DR-0013 Q-5; was 3)
 SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$")
+CARD_FILE = re.compile(r"^_the_\d{1,3}\.png$")  # travel text cards (DR-0017)
 CLIP_FILE = re.compile(r"^clip_\d+\.mp4$")  # travel stock clips, previewed in the scene's 9:16 frame (DR-0015)
 STAGING_FILE = re.compile(r"^anh_sp_([1-9]|10)\.(png|jpg|jpeg|webp)$")  # 1..MAX_PRODUCT_IMAGES
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
@@ -539,7 +540,8 @@ def video_detail(folder: str):
     if studio_travel.is_travel(path):
         result.update(studio_travel.travel_detail(path, script))
         for s in result["segments"]:
-            upload = _scene_image(path, s["index"]) if s["kind"] != "outro" and s["subject"] is not None else None
+            upload = (_scene_image(path, s["index"]) if s["kind"] not in studio_travel.END_KINDS
+                      and s["subject"] is not None else None)
             name = upload or s.pop("media_file")
             s.pop("media_file", None)
             s["uploaded"] = bool(upload)
@@ -559,7 +561,7 @@ def video_file(folder: str):
 @router.get("/videos/{folder}/files/{name}")
 def folder_file(folder: str, name: str):
     path = _folder_or_404(folder)
-    allowed = SERVED_FILE.match(name) or (CLIP_FILE.match(name) and studio_travel.is_travel(path))
+    allowed = SERVED_FILE.match(name) or ((CLIP_FILE.match(name) or CARD_FILE.match(name)) and studio_travel.is_travel(path))
     if not allowed or not (path / name).is_file():
         raise HTTPException(status_code=404, detail="Không có ảnh này")
     return FileResponse(path / name, headers={"Cache-Control": "no-store"})
@@ -574,6 +576,7 @@ class SegmentEdit(BaseModel):
     text: str = ""
     subs: Optional[Dict[str, str]] = None  # travel only: {language code: subtitle}
     subject: Optional[List[str]] = Field(None, max_length=10)  # travel only: what the scene's picture shows (DR-0015)
+    card_text: Optional[str] = Field(None, max_length=120)  # travel only: words on a text card (DR-0017)
 
 
 class VideoEdit(BaseModel):
@@ -705,13 +708,13 @@ def _upload_image(folder: str, target: str, index: int, data: bytes):
 
     if travel:   # DR-0015: early answer only, travel.py re-checks on every build (C-0015-5)
         segments = script["segments"]
-        if (not 0 <= index < len(segments) or segments[index].get("kind") == "outro"
+        if (not 0 <= index < len(segments) or segments[index].get("kind") in studio_travel.END_KINDS
                 or segments[index].get("ai_ok") is not True):
             raise HTTPException(status_code=400, detail="Cảnh này không dùng ảnh AI được (địa danh, giấy tờ thật, "
                                 "chủ đề không cho phép, hoặc cảnh cuối). Nếu vừa đổi Chủ đề hình, hãy Dựng lại video "
                                 "trước.")
         others = sum(1 for i, s in enumerate(segments)
-                     if i != index and s.get("kind") != "outro" and _scene_image(path, i))
+                     if i != index and s.get("kind") not in studio_travel.END_KINDS and _scene_image(path, i))
         if others >= studio_travel.MAX_AI_IMAGES:
             raise HTTPException(status_code=400, detail=f"Mỗi video tối đa {studio_travel.MAX_AI_IMAGES} ảnh AI. "
                                 "Bấm \"Bỏ ảnh này\" ở một cảnh khác trước.")
@@ -786,7 +789,7 @@ def check_visual(folder: str, req: VisualCheck):
         segments = script.get("segments") or []
         if not studio_travel.has_checked_pictures(script):
             raise HTTPException(status_code=400, detail="Video tạo bằng bản cũ, không xác nhận hình được")
-        if not 0 <= req.index < len(segments) or segments[req.index].get("kind") == "outro":
+        if not 0 <= req.index < len(segments) or segments[req.index].get("kind") in studio_travel.END_KINDS:
             raise HTTPException(status_code=400, detail="Cảnh này không có nút xem hình")
         seg = segments[req.index]
         media = studio_travel.scene_media(script, seg)
@@ -808,7 +811,13 @@ def check_visual(folder: str, req: VisualCheck):
             return video_detail(folder)
 
     def reject() -> None:
-        script, _seg, media, _name = scene()
+        script, seg, media, _name = scene()
+        if media.get("provider") == "card":   # DR-0017: the scene goes back to "no picture"
+            j = studio_travel.owner_of(script["segments"], req.index)
+            (seg if j is None else script["segments"][j])["no_card"] = True
+            script["needs_render"] = True
+            _write_json(path / "script.json", script)
+            return
         entry = [str(media.get("provider")), str(media.get("id"))]
         rejected = script.get("rejected_media") if isinstance(script.get("rejected_media"), list) else []
         if (entry[0] not in studio_travel.PROVIDER_HOSTS or not studio_travel.REJECT_ID.match(entry[1])

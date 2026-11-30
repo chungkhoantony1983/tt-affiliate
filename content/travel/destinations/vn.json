@@ -80,11 +80,11 @@
 
   "_pronunciations_doc": "Chỉ đổi chữ gửi TTS, chữ trên màn hình và phụ đề giữ nguyên (D-10). Khoá theo ngôn ngữ giọng đọc (en = mọi giọng tiếng Anh). Khớp nguyên từ, không phân biệt hoa thường, cụm dài thay trước (vd 'Bún bò Huế' trước 'Huế'). Mỗi tên có cả bản có dấu và không dấu vì Groq có thể viết kiểu nào cũng được. Nguồn: các cụm chào hỏi lấy đúng cách đọc vietnam.travel ghi (FAQ 'I'd like to learn some Vietnamese', trang Vietnamese Phrases, trang Vietnamese etiquette). Phở = 'fuh', Hội An = 'hoy an' theo DR-0002. Các tên còn lại là phiên âm ước lượng cho giọng Mỹ, CHƯA có nguồn: nghe thử ở V-2 rồi sửa ở đây, ghi lại vào '_pronunciations_heard'.",
   "_pronunciations_sourced": ["Xin chào", "Cảm ơn", "Bao nhiêu tiền", "Tạm biệt", "Tôi không hiểu", "Đắt quá", "Bạn ơi", "Em ơi", "Anh ơi", "Chị ơi", "Cô ơi", "Chú ơi", "Bà ơi", "Ông ơi", "dô", "Phở", "Hội An"],
-  "_pronunciations_heard": [],
+  "_pronunciations_heard": ["Xin chào = 'seen chow' (operator, 2026-11-30)", "Phở = 'fuh' (operator, 2026-11-29)"],
   "pronunciations": {
     "en": {
-      "Xin chào": "sin chow", "Xin chao": "sin chow",
-      "Cảm ơn": "kahm uhn", "Cam on": "kahm uhn",
+      "Xin chào": "seen chow", "Xin chao": "seen chow",
+      "Cảm ơn": "come urn", "Cam on": "come urn",
       "Bao nhiêu tiền": "bow nyew tyen", "Bao nhieu tien": "bow nyew tyen",
       "Tạm biệt": "tahm byet", "Tam biet": "tahm byet",
       "Tôi không hiểu": "toy kohng hugh",
