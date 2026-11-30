@@ -287,6 +287,22 @@ assert len(tts_calls) == n_tts and (src / f"canh_{pos + 1}.png").read_bytes() ==
     and (src / f"canh_{pos + 1}.jpg").read_bytes() == b"jpg"
 print("7c whitespace / png+jpg OK")
 
+# ---- 7e. clips and several files of one scene (DR-0016 D-18): swap 2<->3, delete 4 (png + mp4) and 5 (png + jpg)
+r = demo.run_topic({"name": "Clip theo cảnh", "outline": "a\nb\nc\nd\ne\nf"}, base)
+cl = Path(r["dir"])
+demo.continue_layout(cl)
+for name in ("canh_3.mp4", "canh_4.png", "canh_4.mp4", "canh_4.mov", "canh_5.png", "canh_5.jpg"):
+    (cl / name).write_bytes(name.encode())
+edit(cl, lambda s: s.__setitem__("segments", [s["segments"][i] for i in (0, 2, 1, 5)]))
+demo.continue_layout(cl)
+invariant(cl)
+assert sorted(p.name for p in cl.glob("canh_*")) == ["canh_2.mp4"] and (cl / "canh_2.mp4").read_bytes() == b"canh_3.mp4"
+assert sorted(p.read_bytes().decode() for p in cl.glob("_bo_canh_*")) == \
+    sorted(["canh_4.png", "canh_4.mp4", "canh_4.mov", "canh_5.png", "canh_5.jpg"])
+demo.approve(cl)
+assert not list(cl.glob("_bo_*"))
+print("7e clips / several extensions follow the scene OK")
+
 # ---- 7d. every scene replaced (no scene has a voice) and the voice fails: backup, audio and script.json stay
 r = demo.run_topic({"name": "Thay hết", "outline": "a\nb\nc"}, base)
 full = Path(r["dir"])
