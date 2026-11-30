@@ -921,6 +921,32 @@ def approve(folder: str):
     return _start_job("approve", path, ["--approve"], lambda: _not_staged_or_409(path))
 
 
+@router.delete("/videos/{folder}", dependencies=[Depends(require_studio)])
+def delete_video(folder: str):
+    """Move a video folder to VIDEO_ROOT/_trash (recoverable; never deletes files or touches Drive/TikTok/Sheet)."""
+    with _job_lock:
+        _no_job_or_409()
+        path = _folder_or_404(folder)
+        trash_dir = video_paths.video_root() / "_trash"
+        try:
+            trash_dir.mkdir(parents=True, exist_ok=True)
+            dst = trash_dir / path.name
+            if dst.exists() or dst.is_symlink():
+                stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+                dst = trash_dir / f"{path.name}_{stamp}"
+                n = 1
+                while dst.exists() or dst.is_symlink():
+                    dst = trash_dir / f"{path.name}_{stamp}_{n}"
+                    n += 1
+            shutil.move(str(path), str(dst))
+        except OSError as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Không chuyển được video vào thư mục _trash ({e}). Thư mục video vẫn giữ nguyên.",
+            )
+        return {"ok": True, "trash": str(dst)}
+
+
 
 # ---------------------------------------------------------------------------
 # Layout step (DR-0014): edit the scene list before any voice or render
