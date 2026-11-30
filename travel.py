@@ -533,7 +533,7 @@ def _groq_json(prompt: str, shorter: str, temperature: float = 0.4) -> dict:
             return demo._extract_json(r.choices[0].message.content or "")
         except Exception as e:
             last = e
-            if attempt == 2:
+            if attempt == 2 or getattr(e, "status_code", None) == 401:   # a wrong key stays wrong
                 break
             try:
                 wait = float(e.response.headers["retry-after"])
@@ -1338,6 +1338,94 @@ def write_and_check(topic: dict, facts: list, snap: dict):
             log(f"   ⚠️  Lời nghe như máy viết: {w}")
     return (None, errs) if errs else (script, [])
 
+
+# ---------------------------------------------------------------------------
+# 4b. Lines against their source quotes (DR-0017 addendum): an AI second reading. It only flags.
+# ---------------------------------------------------------------------------
+
+def _claim_items(script: dict, facts: list) -> list:
+    """(holder, key, id, fields, quotes) of every text that restates facts: answer scenes and the post caption."""
+    by_id = {f["id"]: f["quote"] for f in facts}
+    media, items, cited = script.get("media") or [], [], []
+    for n, s in enumerate(script.get("segments") or [], 1):
+        ids = [i for i in s.get("fact_ids") or [] if i in by_id]
+        if s.get("kind") != "answer" or not ids:
+            continue
+        cited += [i for i in ids if i not in cited]
+        k = s.get("media")
+        card = isinstance(k, int) and 0 <= k < len(media) and media[k].get("provider") == "card"
+        fields = {"line": s.get("line") or "", "text": s.get("text") or "",
+                  "card_text": (s.get("card_text") or "") if card else "",
+                  **{f"subtitle_{l}": v for l, v in (s.get("subs") or {}).items()}}
+        items.append((s, "claim_check", str(n), fields, [by_id[i] for i in ids]))
+    if script.get("caption") and cited:
+        items.append((script, "caption_check", "caption", {"caption": script["caption"]}, [by_id[i] for i in cited]))
+    return items
+
+
+def _claim_hash(fields: dict, quotes: list) -> str:
+    return hashlib.sha256(json.dumps([fields, quotes], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def check_claims(script: dict, facts: list, question: str) -> None:
+    """One Groq call for the texts that changed since they were last checked. Writes holder[key] = {hash, status:
+    ok | flag | unchecked, problems}. Never edits a text, never raises: a failed call leaves "unchecked"."""
+    todo = []
+    for holder, key, iid, fields, quotes in _claim_items(script, facts):
+        h = _claim_hash(fields, quotes)
+        old = holder.get(key) or {}
+        if old.get("hash") != h or old.get("status") == "unchecked":
+            todo.append((holder, key, iid, fields, quotes, h))
+    if not todo:
+        return
+    # sentence by sentence: given whole paragraphs the model skims and misses a short added second sentence
+    items = "\n".join(json.dumps({"id": iid, "QUOTE": " | ".join(quotes), **{
+        k: split_sentences(v) if k in ("line", "caption") else v for k, v in fields.items() if v}}, ensure_ascii=False)
+        for _h, _k, iid, fields, quotes, _x in todo)
+    prompt = f"""You are a strict fact checker. Each item below is text of a short travel video plus the QUOTE it must come from. Question of the video: {question}
+
+Compare every text field of an item ONLY with that item's QUOTE. Take each sentence on its own and find, for each of its nouns, verbs and adjectives, the words of the QUOTE that say it. Your own knowledge does not count: something true or obvious but absent from the QUOTE is still a problem.
+Report a problem when a field:
+1. adds anything the QUOTE does not say: an ingredient or object, an effect or purpose, a reason, a judgment, how popular or common something is;
+2. drops a limit or hedge of the QUOTE ("tends to", "may", "often", "usually", "up to", "at least") or drops who / where the statement is about (what the QUOTE says of people in one city becomes true of everyone);
+3. changes the meaning.
+Not a problem: rewording or translating with the same meaning; leaving details out; naming the subject of the question; "text" and "card_text" being short headline fragments.
+
+ITEMS:
+{items}
+
+Return only JSON, compact on one line, under 900 tokens, with one entry for EVERY item id; "problems" is [] when the item is fine:
+{{"results": [{{"id": "1", "problems": []}}, {{"id": "2", "problems": [{{"phrase": "the exact words copied from the item", "reason": "một câu tiếng Việt ngắn, tối đa 15 từ"}}]}}]}}"""
+    log(f"🔎 Soát lời với câu trích: {len(todo)} mục (1 lượt Groq)")
+    try:
+        if not os.environ.get("GROQ_API_KEY"):
+            raise RuntimeError("GROQ_API_KEY not set")
+        reply = _groq_json(prompt, "Reply much shorter: one problem per item.", temperature=0.0)
+        results = {str(r["id"]): r["problems"] for r in reply["results"]
+                   if isinstance(r, dict) and isinstance(r.get("problems"), list)}
+    except Exception as e:   # the check is advice: it must never lose a video
+        log(f"   ⚠️  Chưa soát được lời với câu trích: {str(e)[:150]}")
+        results = {}
+    for holder, key, iid, _fields, _quotes, h in todo:
+        if iid not in results:   # silence about an item is not a pass
+            holder[key] = {"hash": h, "status": "unchecked"}
+            continue
+        problems = [{"phrase": p} if isinstance(p, str) else p for p in results[iid]]
+        found = [{"phrase": str(p.get("phrase") or "")[:200], "reason": str(p.get("reason") or "")[:300]}
+                 for p in problems if isinstance(p, dict)][:3]
+        if problems and not found:   # something was reported in a shape nobody can read: not a pass
+            holder[key] = {"hash": h, "status": "unchecked"}
+            continue
+        holder[key] = {"hash": h, "status": "flag" if found else "ok", "problems": found}
+        where = "Chữ đăng kèm" if iid == "caption" else f"Cảnh {iid}"
+        for p in found:
+            log(f"   ⚠️  {where}: '{p['phrase']}': {p['reason']}")
+
+
+def pending_claims(script: dict, facts: list) -> list:
+    """Ids (scene number or "caption") flagged on their CURRENT words and not yet accepted by a person."""
+    return [iid for holder, key, iid, fields, quotes in _claim_items(script, facts)
+            if (holder.get(key) or {}).get("status") == "flag" and holder[key].get("hash") == _claim_hash(fields, quotes)]
 
 
 # ---------------------------------------------------------------------------
@@ -2568,6 +2656,7 @@ def render_only(d: Path, revoice_all: str = None) -> int:
     _write_json(d / "script.json", script)   # keep new audio metadata even if the render below fails
     (d / "post.txt").unlink(missing_ok=True)  # a new video needs a new approval
     build_media(script, topic, snap, d, facts=facts)   # picks up canh_N, searches again for scenes without a picture
+    check_claims(script, facts, topic["question"])
     _write_json(d / "script.json", script)
     write_prompts(d, script, snap)
     write_credits(d, script)
@@ -2598,6 +2687,11 @@ def approve(d: Path, keep_local: bool = False) -> int:
     if unseen:
         log(f"❌ Còn cảnh {', '.join(map(str, unseen))} chưa xác nhận hình, chưa duyệt được. Mở Studio để xem và xác "
             f"nhận hình từng cảnh (bấm Dùng hình này hoặc Hình sai, đổi hình khác).")
+        return EXIT_NOT_READY
+    flagged = pending_claims(script, facts)
+    if flagged:
+        where = ", ".join("chữ đăng kèm" if i == "caption" else f"cảnh {i}" for i in flagged)
+        log(f"❌ Còn cảnh báo soát lời chưa xử lý ({where}). Mở Studio: sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
         return EXIT_NOT_READY
     errs = check_script(script, facts, snap, topic["question"], strict=False)
     if errs:
@@ -2738,6 +2832,7 @@ def _run_row_body(topic: dict, snap: dict, out_dir: Path, args) -> dict:
     script["needs_render"] = True
     _write_json(out_dir / "script.json", script)
     build_media(script, topic, snap, out_dir, facts=facts)
+    check_claims(script, facts, topic["question"])
     _write_json(out_dir / "script.json", script)
     voice_segments(script, snap, out_dir, list(range(len(script["segments"]))))
     _write_json(out_dir / "script.json", script)

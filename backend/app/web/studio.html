@@ -49,7 +49,7 @@ aside h2 { font-size: var(--fs-note); text-transform: uppercase; letter-spacing:
 .badge { display: inline-block; font-size: var(--fs-caption); font-weight: 600; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
 .b-review { background: var(--warn-bg); color: var(--warn); }
 .b-needs_images { background: var(--bad-bg); color: var(--bad); }
-.b-needs_check { background: var(--info-bg); color: var(--info); }
+.b-needs_check, .b-needs_words { background: var(--info-bg); color: var(--info); }
 .b-approved { background: var(--ok-bg); color: var(--ok); }
 .b-view_only { background: var(--soft); color: var(--muted); }
 .b-voice { background: var(--info-bg); color: var(--info); }
@@ -443,6 +443,32 @@ function creditLine(c) {
   return `${safeLink(c.page, c.provider || "Nguồn")} · ${esc(c.author || "không rõ tác giả")} · ${esc(c.license || "không rõ giấy phép")}`;
 }
 
+// DR-0017 addendum: what the AI second reading found, beside the quote. All model text goes through esc().
+function claimMarkup(claim, index, factIds) {
+  if (!claim) return "";
+  if (claim.status === "unchecked") return '<div class="hint">Chưa soát được lời với câu trích. Tự đối chiếu trước khi duyệt, hoặc bấm Dựng lại video để máy soát lại.</div>';
+  if (claim.status === "kept") return '<div class="hint">Bạn đã xác nhận giữ nguyên lời này.</div>';
+  const quotes = current.facts.filter((f) => factIds.includes(f.id)).map((f) => `<div>Câu trích: “${esc(f.quote)}”</div>`).join("");
+  const found = claim.problems.map((p) => `<li><b>${esc(p.phrase)}</b>: ${esc(p.reason)}</li>`).join("");
+  return `<div class="banner warn">Máy thấy lời có thể không đúng với câu trích (máy có thể báo nhầm):<ul>${found}</ul>${quotes}
+    <div class="acts"><button type="button" class="btn small" data-keep="${index}">Đúng rồi, giữ nguyên</button></div></div>`;
+}
+
+async function keepClaim(index) {
+  if (jobBusy()) return;
+  if (dirty) { showBanner("bad", "Bạn có thay đổi chưa lưu. Bấm Dựng lại video trước."); window.scrollTo(0, 0); return; }
+  try {
+    const seen = (index < 0 ? current.caption_claim : current.segments[index].claim).hash;
+    const res = await api(`/videos/${encodeURIComponent(current.folder)}/claim`, { method: "POST", json: { index, seen } });
+    const y = window.scrollY;
+    current = res;
+    render();
+    window.scrollTo(0, y);
+    say("Đã giữ nguyên lời");
+    loadList();
+  } catch (e) { showBanner("bad", e.message); window.scrollTo(0, 0); }
+}
+
 function travelSceneMarkup(s) {
   const subs = current.subtitle_langs.map((lang) => `
     <label class="f" for="sub-${s.index}-${esc(lang)}">Phụ đề ${esc(langName(lang))}</label>
@@ -464,7 +490,7 @@ function travelSceneMarkup(s) {
     <label class="f" for="text-${s.index}">Chữ trên màn hình (ngắn, tối đa ${s.kind === "hook" ? 10 : 6} từ)</label>
     <input type="text" id="text-${s.index}" data-text="${s.index}" value="${esc(s.text)}">
     ${s.kind === "bridge" || s.kind === "teaser" ? '<div class="hint">Câu này không mang dữ kiện: tối đa 12 từ, không có số, không so sánh hay khen.</div>' : ""}
-    ${subs}${hint}${travelVisualMarkup(s)}${clips}</div>`;
+    ${subs}${hint}${claimMarkup(s.claim, s.index, s.fact_ids)}${travelVisualMarkup(s)}${clips}</div>`;
 }
 
 document.addEventListener("click", (e) => {
@@ -524,7 +550,7 @@ function travelErrorHtml(job) {
 <script>
 "use strict";
 const API = "/api/studio";
-const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình",approved: "Đã duyệt", view_only: "Chỉ xem" };
+const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", view_only: "Chỉ xem" };
 const SPEAKERS = { narrator: "Người dẫn", con_gai: "Con gái", con_trai: "Con trai", me: "Mẹ", bo: "Bố", ba: "Bà", ong: "Ông" };
 const KINDS = { story: "Tiểu phẩm", product: "Sản phẩm", cta: "Kêu gọi mua", topic: "Nội dung", outro: "Kết" };
 const VOICE_BADGES = { free: "Giọng miễn phí", backup: "Gemini phụ" };
@@ -810,7 +836,7 @@ async function loadList() {
   const ul = $("#list");
   const n = (l) => videos.filter((v) => v.label === l).length;
   $("#counts").textContent = videos.length
-    ? `${n("layout")} đang soạn bố cục · ${n("review") + n("needs_images") + n("needs_check")} chờ duyệt đăng · ${n("approved")} đã duyệt` : "";
+    ? `${n("layout")} đang soạn bố cục · ${n("review") + n("needs_images") + n("needs_check") + n("needs_words")} chờ duyệt đăng · ${n("approved")} đã duyệt` : "";
   if (!videos.length) { ul.innerHTML = '<li class="empty">Chưa có video nào trên máy.</li>'; return; }
   ul.innerHTML = videos.map((v) => `
     <li><button data-folder="${esc(v.folder)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
@@ -1452,9 +1478,10 @@ function render() {
     <div id="voicenote"></div>
     <div class="card">
       <h3>Chữ đăng kèm video</h3>
-      <p class="sub">Dán vào TikTok khi đăng. Sửa phần này không cần dựng lại video.</p>
+      <p class="sub">Dán vào TikTok khi đăng. ${v.kind === "travel" ? "Sửa lời giới thiệu xong cần bấm <b>Dựng lại video</b> để máy soát lại." : "Sửa phần này không cần dựng lại video."}</p>
       <label class="f" for="caption">Lời giới thiệu</label>
       <textarea id="caption" rows="3">${esc(v.caption)}</textarea>
+      ${v.kind === "travel" ? claimMarkup(v.caption_claim, -1, v.segments.flatMap((s) => s.fact_ids)) : ""}
       <label class="f" for="hashtags">Hashtag</label>
       <input type="text" id="hashtags" value="${esc(v.hashtags)}">
       <div class="hint">Cách nhau bằng dấu cách, ví dụ: #botmeden #tiktokshop</div>
@@ -1553,6 +1580,8 @@ function bindCommon() {
     b.addEventListener("click", () => zoomPicture(+b.dataset.zoom)));
   $("#main").querySelectorAll("[data-visual]").forEach((b) =>
     b.addEventListener("click", () => checkVisual(+b.dataset.index, b.dataset.visual)));
+  $("#main").querySelectorAll("[data-keep]").forEach((b) =>
+    b.addEventListener("click", () => keepClaim(+b.dataset.keep)));
 }
 
 async function copy(text, btn) {
@@ -1587,6 +1616,7 @@ function changedLines() {
 function formNeedsRender() {
   const f = formValues(), v = current;
   if (norm(f.hook) !== norm(v.hook) || f.price !== v.price) return true;
+  if (v.kind === "travel" && f.caption.trim() !== v.caption) return true;
   return v.segments.some((s, i) => norm(f.segments[i].line) !== norm(s.line) || f.segments[i].text.trim() !== (s.text || "")
     || (v.kind === "travel" && (travelSubsChanged(s, f.segments[i].subs) || travelSubjectChanged(s) || travelCardChanged(s))));
 }
@@ -1642,10 +1672,11 @@ function updateBar() {
   else if (v.label === "approved") why = "Video này đã duyệt trước đó.";
   else if (v.legacy_pictures) why = "Video này tạo bằng bản cũ, hình chưa được kiểm. Tạo lại video từ Sheet.";
   else if (v.label === "needs_check") why = `Còn cảnh ${(v.unconfirmed || []).join(", ")} chưa xác nhận hình. Xem từng hình rồi bấm Dùng hình này hoặc Hình sai, đổi hình khác.`;
+  else if (v.label === "needs_words") why = `Còn cảnh báo soát lời (${v.claim_flags.map((i) => i === "caption" ? "chữ đăng kèm" : "cảnh " + i).join(", ")}). Sửa lời hoặc bấm Đúng rồi, giữ nguyên.`;
   else why ="Xem hết video. Đạt thì bấm Duyệt & lưu.";
   const stale = v.kind === "travel" && (v.stale_ids || []).length > 0;
   if (stale && !busy && !dirty && !v.needs_render) why = "Cần làm mới nguồn trước khi duyệt (xem khung vàng ở đầu trang).";
-  const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && !v.legacy_pictures && !stale;
+  const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && v.label !== "needs_words" && !v.legacy_pictures && !stale;
   bar.hidden = false;
   bar.innerHTML = `<span class="why">${esc(why)}</span>
     <button class="btn" id="b-save" ${!dirty || busy || priceInvalid ? "disabled" : ""}>Lưu thay đổi</button>

@@ -467,13 +467,23 @@ E-visa is valid for up to 90 days | The e-visa is valid for up to 90 days. | htt
 
 **Video visa người Mỹ (hàng đầu tiên của `seed-questions.csv`):** hai trang vietnam.travel không có câu nào nói thẳng "người Mỹ cần visa". Làm như sau: mở trang Vietnam trên `travel.state.gov` bằng Chrome, tìm câu về visa, chép **nguyên văn** vào `facts_manual` theo dạng trên, rồi chạy lệnh tạo video. Thiếu bước này thì kết quả đúng là `needs_sources`.
 
+### Máy soát lời với câu trích (nhãn "Cần xem lời")
+
+Sau khi viết kịch bản và mỗi lần dựng có chữ đổi, máy nhờ AI (Groq, miễn phí) đọc lời cảnh trả lời và caption, so với câu trích. Máy **chỉ báo, không tự sửa**.
+
+- Video có nhãn **"Cần xem lời"**: cạnh "Câu trích" có dòng cảnh báo (cụm từ + lý do). Nút **Duyệt** bị chặn tới khi bạn xử lý từng cảnh báo:
+  - Lời sai: sửa lời (hoặc caption), bấm **Lưu**, rồi **Dựng lại video**. Sửa caption cũng phải dựng lại thì mới Duyệt được.
+  - Đã đối chiếu, lời đúng với câu trích: bấm **Đúng rồi, giữ nguyên**. Nếu báo "Cảnh báo đã đổi, tải lại trang" thì tải lại trang và xem lại.
+- Dòng **"Chưa soát được lời với câu trích"**: AI không trả lời được. Không chặn Duyệt, nhưng bạn phải tự đối chiếu, hoặc bấm **Dựng lại video** để máy soát lại.
+- AI có thể **sót** (nhất là khi lời bỏ mất "often", "typically", "may") và có thể báo nhầm. Không có cảnh báo không có nghĩa là lời đúng: vẫn làm bước (c) bên dưới.
+
 ### Checklist trên Studio trước khi bấm Duyệt
 
 Video du lịch **chưa kiểm hết thì chưa Duyệt**. Trên Studio xem mục **Dữ kiện và nguồn** và **Hình và bản quyền**.
 
 - [ ] **(a) Nguồn:** bấm từng link nguồn, so câu trích với trang thật. Đặc biệt kỹ với **visa, phí, sức khoẻ, luật**.
 - [ ] **(b) Ngày kiểm:** "kiểm ngày" không quá 30 ngày, không có nhãn **"Quá 30 ngày"**.
-- [ ] **(c) Con số và tên món:** mọi con số, tên món, nguyên liệu trong lời đọc, phụ đề, thẻ chữ và caption đều có trong câu trích (mục "Đọc đối chiếu" ở trên).
+- [ ] **(c) Con số và tên món:** mọi con số, tên món, nguyên liệu trong lời đọc, phụ đề, thẻ chữ và caption đều có trong câu trích (mục "Đọc đối chiếu" ở trên). Từ rào đón của câu trích ("often", "may", "up to") còn giữ. Không còn cảnh báo **"Cần xem lời"**.
 - [ ] **(d) Hình và bản quyền:** đã bấm **Dùng hình này** (hoặc **Dùng thẻ chữ này**) cho mọi cảnh (mục "Hình từng cảnh"); credits đủ tác giả và giấy phép; **xem video** để chắc hình đúng món, đúng địa điểm.
 - [ ] **(e) Nghe tên Việt:** Studio liệt kê các từ máy đọc theo cách riêng (vd `Pho → fuh`). Nghe đúng các cảnh đó: chữ Pho phải nghe giống "phở". Nghe cả Hội An, Huế… Nếu sai, gửi người phụ trách kỹ thuật tên từ và tên video. Người đó sẽ thêm cách đọc đúng vào `content/travel/destinations/vn.json`, mục `pronunciations`.
 - [ ] **(f) Caption:** không có hashtag bán hàng, không kêu gọi mua.

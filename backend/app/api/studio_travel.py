@@ -318,6 +318,24 @@ def _respelled(script: dict) -> list:
     return out[:50]
 
 
+def _claim(record) -> Optional[dict]:
+    """Result of travel.check_claims shown to the operator (model text: the page escapes it)."""
+    if not isinstance(record, dict) or record.get("status") not in ("flag", "unchecked", "kept"):
+        return None
+    problems = record.get("problems") if isinstance(record.get("problems"), list) else []
+    return {"status": record["status"], "hash": _s(record.get("hash"), 64),
+            "problems": [{"phrase": _s(p.get("phrase"), 200), "reason": _s(p.get("reason"), 300)}
+                         for p in problems[:3] if isinstance(p, dict)]}
+
+
+def claim_flags(script: dict) -> list:
+    """Scene numbers / "caption" still flagged. An edit made on Studio drops the record, so none is out of date."""
+    def flagged(record) -> bool:
+        return isinstance(record, dict) and record.get("status") == "flag"
+    out = [n for n, s in enumerate(script.get("segments") or [], 1) if flagged(s.get("claim_check"))]
+    return out + (["caption"] if flagged(script.get("caption_check")) else [])
+
+
 def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
     """Extra fields merged into the Studio detail of a travel folder."""
     script = script if script is not None else _read_json(folder / "script.json")
@@ -338,6 +356,7 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
             "text": seg.get("text", ""),
             "subs": _subs(seg, langs),
             "fact_ids": [_s(x, 40) for x in ids[:20]],
+            "claim": _claim(seg.get("claim_check")),
             "image_url": None,   # filled by studio.py from media_file / the uploaded canh_N
             "media_file": _media_name(script, seg),
             "image_prompt": _s(seg.get("paste_prompt"), 900) if seg.get("ai_ok") is True else "",
@@ -363,6 +382,8 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
         "ai_pillar": bool(isinstance(ai_pillar, dict) and ai_pillar.get("ai_images")),
         "respelled": _respelled(script),
         "legacy_pictures": not has_checked_pictures(script),
+        "claim_flags": claim_flags(script),
+        "caption_claim": _claim(script.get("caption_check")),
         "unconfirmed": unconfirmed(folder, script) if has_checked_pictures(script) else [],
         "question": _s(topic.get("question")),
         "subtitle_langs": langs,
@@ -433,6 +454,7 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
 
     for seg, card in cards:   # travel.py checks the numbers again when it draws the card
         seg["card_text"] = card
+        seg.pop("claim_check", None)   # new words: the next build reads them again
         needs_render = True
     for seg, line, text, new_subs, subject in staged:
         if subject is not None:
@@ -444,11 +466,13 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
             if seg is segments[0] and line != seg.get("line"):
                 script["hook"] = line  # script.hook is a copy of the first line (check_script validates it)
             seg["line"], seg["text"] = line, text
+            seg.pop("claim_check", None)
             needs_render = True
         if new_subs:
             cur = seg.get("subs") if isinstance(seg.get("subs"), dict) else {}
             merged = {**cur, **new_subs}
             if merged != cur:
                 seg["subs"] = merged
+                seg.pop("claim_check", None)
                 needs_render = True
     return needs_render
