@@ -222,7 +222,8 @@ def fetch_tiktok_product(url: str) -> dict:
 # ---------------------------------------------------------------------------
 
 TRAVEL_SHEET_COLUMNS = ["question", "destination", "audience", "pillar", "source_urls", "notes",
-                        "facts_manual", "status"]
+                        "facts_manual", "status", "series"]
+TRAVEL_OPTIONAL_COLUMNS = {"series"}   # older tabs have no such column
 
 
 class TravelSheet:
@@ -233,7 +234,7 @@ class TravelSheet:
         self.ws = book.worksheet(tab)
         values = self.ws.get_all_values()
         self.header = [h.strip() for h in values[0]] if values else []
-        missing = [c for c in TRAVEL_SHEET_COLUMNS if c not in self.header]
+        missing = [c for c in TRAVEL_SHEET_COLUMNS if c not in self.header and c not in TRAVEL_OPTIONAL_COLUMNS]
         if missing:
             raise ValueError(f"Sheet '{tab}' row 1 is missing columns: {', '.join(missing)}")
         width = len(self.header)

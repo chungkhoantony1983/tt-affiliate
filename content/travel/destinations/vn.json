@@ -80,11 +80,11 @@
 
   "_pronunciations_doc": "Chỉ đổi chữ gửi TTS, chữ trên màn hình và phụ đề giữ nguyên (D-10). Khoá theo ngôn ngữ giọng đọc (en = mọi giọng tiếng Anh). Khớp nguyên từ, không phân biệt hoa thường, cụm dài thay trước (vd 'Bún bò Huế' trước 'Huế'). Mỗi tên có cả bản có dấu và không dấu vì Groq có thể viết kiểu nào cũng được. Nguồn: các cụm chào hỏi lấy đúng cách đọc vietnam.travel ghi (FAQ 'I'd like to learn some Vietnamese', trang Vietnamese Phrases, trang Vietnamese etiquette). Phở = 'fuh', Hội An = 'hoy an' theo DR-0002. Các tên còn lại là phiên âm ước lượng cho giọng Mỹ, CHƯA có nguồn: nghe thử ở V-2 rồi sửa ở đây, ghi lại vào '_pronunciations_heard'.",
   "_pronunciations_sourced": ["Xin chào", "Cảm ơn", "Bao nhiêu tiền", "Tạm biệt", "Tôi không hiểu", "Đắt quá", "Bạn ơi", "Em ơi", "Anh ơi", "Chị ơi", "Cô ơi", "Chú ơi", "Bà ơi", "Ông ơi", "dô", "Phở", "Hội An"],
-  "_pronunciations_heard": [],
+  "_pronunciations_heard": ["Xin chào = 'seen chow' (operator, 2026-11-30)", "Phở = 'fuh' (operator, 2026-11-29)"],
   "pronunciations": {
     "en": {
-      "Xin chào": "sin chow", "Xin chao": "sin chow",
-      "Cảm ơn": "kahm uhn", "Cam on": "kahm uhn",
+      "Xin chào": "seen chow", "Xin chao": "seen chow",
+      "Cảm ơn": "come urn", "Cam on": "come urn",
       "Bao nhiêu tiền": "bow nyew tyen", "Bao nhieu tien": "bow nyew tyen",
       "Tạm biệt": "tahm byet", "Tam biet": "tahm byet",
       "Tôi không hiểu": "toy kohng hugh",
@@ -116,13 +116,28 @@
       "Phong Nha": "fong nyah",
       "Ninh Bình": "ning bing", "Ninh Binh": "ning bing",
       "Nha Trang": "nyah trahng",
-      "Sài Gòn": "sigh gone", "Saigon": "sigh gone"
+      "Sài Gòn": "sigh gone", "Saigon": "sigh gone", "Sai Gon": "sigh gone"
     }
   },
 
-  "_media_doc": "Từ khoá tìm clip/ảnh (Pixabay, Pexels, Wikimedia Commons). default: luôn thêm vào truy vấn. places: tên địa danh trong câu hỏi/lời đọc → truy vấn riêng. required_tags_any: hit Pixabay/Pexels phải có ít nhất 1 tag (hoặc mô tả) chứa một trong các chữ này, nếu không thì bỏ (R-4). So khớp không dấu, không phân biệt hoa thường.",
+  "_ai_doc": "DR-0015. media_keywords.local_subjects = món/vật chỉ có ở điểm đến (stock không cần thẻ nơi, và không bị coi là địa danh dù tên có chữ địa danh). deny_tags = stock có thẻ này bị loại. foreign_places = stock mà thẻ / mô tả / category nêu nước hay nơi khác bị loại. homographs = từ hoặc cụm (so đúng dấu) chỉ giống tên món khi bỏ dấu (phố khác phở, tên file không dấu về phố xá); region_words = từ chỉ vùng, bỏ khỏi chủ đề hình khi đứng cạnh tên món; other_dishes = món khác có tên chứa tên món đang tìm; filler_words = bỏ khỏi chủ đề hình; serving_words = bỏ khi phần còn lại là một món trong local_subjects. country_words = không được dùng một mình làm chủ đề hình. ai_forbidden_subjects = chủ đề hình chứa một trong các chữ này (hoặc tên nơi trong places) thì không dùng ảnh AI.",
+  "ai_forbidden_subjects": ["landmark", "temple", "pagoda", "bay", "lake", "citadel", "museum", "shop", "restaurant", "sign", "signboard", "brand", "celebrity", "passport", "visa", "map", "document", "police",
+    "person", "people", "man", "men", "woman", "women", "vendor", "chef", "face", "portrait", "uncle ho", "driver", "grandmother", "grandma", "child", "children", "kid", "farmer",
+    "hoan kiem", "west lake", "old quarter", "long bien", "dong xuan", "ben thanh", "notre dame", "imperial city", "ha long", "halong", "cat ba", "tam coc", "trang an", "phong nha", "ba na", "mekong", "sa pa", "sapa", "phu quoc", "ninh binh", "da nang", "da lat", "nha trang",
+    "pho thin", "pho 24", "pho hoa", "banh mi phuong", "bun cha huong lien", "highlands", "cong caphe", "cong ca phe", "starbucks"],
+
+  "_media_doc":"Từ khoá tìm clip/ảnh (Pixabay, Pexels, Wikimedia Commons). default: luôn thêm vào truy vấn. places: tên địa danh trong câu hỏi/lời đọc → truy vấn riêng. required_tags_any: hit Pixabay/Pexels phải có ít nhất 1 tag (hoặc mô tả) chứa một trong các chữ này, nếu không thì bỏ (R-4). So khớp không dấu, không phân biệt hoa thường.",
   "media_keywords": {
     "default": ["vietnam"],
+    "country_words": ["vietnam", "viet nam", "vietnamese"],
+    "homographs": ["phố", "phó", "phô", "phơ", "pho ha noi", "tren pho", "duong pho", "pho di bo", "pho co", "pho ban dem", "pho hang"],
+    "region_words": ["bac", "nam", "mien bac", "mien nam", "north", "south", "northern", "southern"],
+    "other_dishes": ["bun cha ca", "nam pho", "pho cuon", "pho yen"],
+    "filler_words":["a", "an", "the", "vietnamese", "vietnam", "traditional", "authentic"],
+    "serving_words": ["bowl", "bowls", "plate", "plates", "dish", "dishes", "cup", "glass", "serving"],
+    "foreign_places": ["thailand", "rotterdam", "bangkok", "rayong", "pattaya", "hong kong", "kowloon", "sham shui po", "macau", "china", "chinese", "beijing", "shanghai", "guangzhou", "taiwan", "taipei", "japan", "japanese", "tokyo", "osaka", "korea", "korean", "seoul", "singapore", "malaysia", "kuala lumpur", "indonesia", "jakarta", "bali", "philippines", "manila", "cambodia", "phnom penh", "laos", "vientiane", "myanmar", "india", "australia", "sydney", "melbourne", "new zealand", "united states", "usa", "california", "new york", "san francisco", "los angeles", "seattle", "houston", "texas", "canada", "toronto", "vancouver", "montreal", "united kingdom", "england", "london", "paris", "germany", "berlin", "netherlands", "amsterdam", "czech", "prague", "poland", "warsaw", "russia", "moscow"],
+    "local_subjects": ["pho", "banh mi", "bun cha", "bun bo hue", "mi quang", "cao lau", "banh xeo", "com tam", "ao dai", "non la"],
+    "deny_tags": ["windmill", "cartoon", "animation", "green screen"],
     "places": {
       "Hà Nội": ["hanoi", "hanoi old quarter", "hoan kiem lake"],
       "Hồ Chí Minh": ["ho chi minh city", "saigon"],

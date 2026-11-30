@@ -11,10 +11,11 @@ Folder data format assumed:
   facts.json  [{id, claim, quote, url, source_name, tier, checked_on "YYYY-MM-DD", volatile}]
               (a {"facts": [...]} wrapper is accepted too)
   script.json {hook, caption, hashtags, needs_render, tts_provider,
-               segments: [{kind: hook|answer|outro, line, audio_line, text, subs: {lang: str},
-                           fact_ids: [...], media: <index into media[]>}],
+               segments: [{kind: hook|bridge|answer|teaser|outro, line, audio_line, text, subs: {lang: str},
+                           fact_ids: [...], media: <index into media[]>, shares: <owner scene index>}],
                media: [{provider, id, page, author, license}]}
 """
+import hashlib
 import json
 import re
 import unicodedata
@@ -28,9 +29,17 @@ from fastapi import HTTPException
 MAX_LINE = 220        # travel line cap (T-18)
 MAX_SUB = 220         # one subtitle per scene, per language
 MAX_TEXT_WORDS = {"hook": 10, "default": 6}  # on-screen words per scene kind (travel.py: MAX_HOOK_WORDS / MAX_TEXT_WORDS)
+END_KINDS = ("outro", "teaser")   # travel.END_KINDS: closing scenes show the hook's picture
+MAX_BRIDGE_WORDS = 12             # travel.MAX_BRIDGE_WORDS (C-0010-4); travel.py checks the words themselves
 FACT_ID = re.compile(r"^[A-Za-z0-9_-]{1,20}$")  # ids end up in a pasted shell command
 STALE_DAYS = 30
 MAX_FACTS = 50
+MAX_AI_IMAGES = 4   # DR-0015, same number as travel.MAX_AI_IMAGES
+REJECT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")   # same shape as travel.rejected_stock accepts
+MAX_REJECTED = 200
+# DR-0015: same rule as travel.SUBJECT_RE (this module never imports travel.py); travel.py re-checks on every build
+SUBJECT_RE = re.compile(r"^[^\W_]+(?:[ -][^\W_]+){0,2}$")
+SCENE_MEDIA = re.compile(r"^(clip_\d+\.mp4|(?:canh|img)_\d+\.(?:png|jpg|jpeg|webp)|_the_\d{1,3}\.png)$")
 REPO_ROOT = Path(__file__).resolve().parents[3]
 KEEP_SYMBOLS = "°©®™"  # symbols that render fine and appear in real text (25°C)
 MAX_FIELD = 600       # cap for any string shown back to the page
@@ -187,7 +196,7 @@ def _credits(script: dict) -> list:
             scenes.setdefault(k, []).append(n)
     out = []
     for k, m in enumerate(script.get("media") or []):
-        if not isinstance(m, dict):
+        if not isinstance(m, dict) or m.get("provider") == "card":
             continue
         provider = str(m.get("provider") or "").lower()
         hosts = PROVIDER_HOSTS.get(provider)
@@ -208,6 +217,107 @@ def _subs(seg: dict, langs: List[str]) -> dict:
     return {l: _s(raw.get(l), 400) for l in langs}
 
 
+def _media_name(script: dict, seg: dict) -> str:
+    """File name of the picture this scene was built with ("" when none or not a plain scene file)."""
+    media = script.get("media") or []
+    for k in _seg_media(seg)[:1]:
+        if 0 <= k < len(media) and isinstance(media[k], dict):
+            entry = media[k]
+            stock = seg.get("stock") if isinstance(seg.get("stock"), dict) else {}
+            if entry.get("provider") == "ai" and isinstance(stock.get("media"), dict):
+                entry = stock["media"]   # shown once the operator's picture is removed, before the next build
+            name = str(entry.get("file") or "")
+            return name if SCENE_MEDIA.match(name) else ""
+    return ""
+
+
+def scene_media(script: dict, seg: dict) -> Optional[dict]:
+    """media[] entry the scene was built with, None when missing."""
+    media = script.get("media") or []
+    k = seg.get("media")
+    if seg.get("media_flag") or not (isinstance(k, int) and not isinstance(k, bool) and 0 <= k < len(media)):
+        return None
+    return media[k] if isinstance(media[k], dict) else None
+
+
+_HASHES = {}   # (path, size, mtime_ns) -> sha256: the list and detail pages ask for the same files again and again
+
+
+def file_sha256(path: Path) -> str:
+    st = path.stat()
+    key = (str(path), st.st_size, st.st_mtime_ns)
+    if key not in _HASHES:
+        digest = hashlib.sha256()
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                digest.update(chunk)
+        if len(_HASHES) >= 1000:
+            _HASHES.clear()
+        _HASHES[key] = digest.hexdigest()
+    return _HASHES[key]
+
+
+def picture_accepted(folder: Path, script: dict, seg: dict) -> bool:
+    """Same rule as travel.unconfirmed_scenes (never imported, C-0001-2): the confirmation names the scene's
+    current media file and its current bytes."""
+    m, ok = scene_media(script, seg), seg.get("visual_ok")
+    if not m or not isinstance(ok, dict):
+        return False
+    name = str(m.get("file") or "")
+    return bool(ok.get("file") == name and SCENE_MEDIA.match(name) and (folder / name).is_file()
+                and ok.get("sha256") == file_sha256(folder / name))
+
+
+def has_checked_pictures(script: dict) -> bool:
+    """False for folders made before DR-0015: they can be re-rendered but never approved."""
+    return any("subject" in s for s in script.get("segments") or [])
+
+
+def owner_of(segs: list, i: int) -> Optional[int]:
+    """Scene whose picture scene i shows (written by travel.build_media), None when it has its own."""
+    if segs[i].get("kind") in END_KINDS:
+        return 0 if i else None
+    j = segs[i].get("shares")
+    ok = isinstance(j, int) and not isinstance(j, bool) and 0 <= j < len(segs) and j != i
+    return j if ok and segs[j].get("shares") is None and segs[j].get("kind") not in END_KINDS else None
+
+
+def accepted_media(folder: Path, script: dict) -> set:
+    """media[] indexes a person accepted: one yes covers every scene showing that very file."""
+    return {s["media"] for s in script.get("segments") or [] if picture_accepted(folder, script, s)}
+
+
+def unconfirmed(folder: Path, script: dict) -> list:
+    """Same rule as travel.unconfirmed_scenes (never imported, C-0001-2)."""
+    segs = script.get("segments") or []
+    yes = accepted_media(folder, script)
+    out = []
+    for n, s in enumerate(segs, 1):
+        if s.get("media") in yes:
+            continue
+        j = owner_of(segs, n - 1)
+        if j is not None and s.get("media") == segs[j].get("media"):
+            continue   # listed under its owner
+        out.append(n)
+    return out
+
+
+def _has_stock(folder: Path, seg: dict) -> bool:
+    stock = seg.get("stock")
+    media = stock.get("media") if isinstance(stock, dict) else None
+    name = str(media.get("file") or "") if isinstance(media, dict) else ""
+    return bool(SCENE_MEDIA.match(name) and (folder / name).is_file())
+
+
+def _respelled(script: dict) -> list:
+    out = []
+    for r in script.get("respelled") or []:
+        if isinstance(r, dict) and isinstance(r.get("scenes"), list):
+            out.append({"word": _s(r.get("word"), 60), "say": _s(r.get("say"), 60),
+                        "scenes": [n for n in r["scenes"] if isinstance(n, int)]})
+    return out[:50]
+
+
 def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
     """Extra fields merged into the Studio detail of a travel folder."""
     script = script if script is not None else _read_json(folder / "script.json")
@@ -215,7 +325,9 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
     langs = subtitle_langs(topic)
     facts, dropped, stale_ids, confirm_ids, stale_labels = _facts(folder, topic)
     segments = []
-    for i, seg in enumerate(script.get("segments") or []):
+    all_segs = script.get("segments") or []
+    yes = accepted_media(folder, script)
+    for i, seg in enumerate(all_segs):
         ids = seg.get("fact_ids") if isinstance(seg.get("fact_ids"), list) else []
         segments.append({
             "index": i,
@@ -226,11 +338,32 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
             "text": seg.get("text", ""),
             "subs": _subs(seg, langs),
             "fact_ids": [_s(x, 40) for x in ids[:20]],
-            "image_url": None,
-            "image_prompt": "",
+            "image_url": None,   # filled by studio.py from media_file / the uploaded canh_N
+            "media_file": _media_name(script, seg),
+            "image_prompt": _s(seg.get("paste_prompt"), 900) if seg.get("ai_ok") is True else "",
+            # None = folder made before DR-0015: no subject box, no upload
+            "subject": ([_s(x, 60) for x in seg["subject"][:3]]
+                        if isinstance(seg.get("subject"), list) else None),
+            "ai_ok": seg.get("ai_ok") is True,
+            "ai_first": seg.get("ai_first") is True,
+            # the subject was changed after the last build: nothing is known about it until the next one
+            "subject_pending": "ai_ok" in seg and seg["ai_ok"] is None,
+            "media_flag": seg.get("media_flag") == "missing",
+            "has_media": scene_media(script, seg) is not None,
+            "ai_image": (scene_media(script, seg) or {}).get("provider") == "ai",
+            "visual_ok": scene_media(script, seg) is not None and seg.get("media") in yes,
+            "shares": owner_of(all_segs, i),
+            "card": (scene_media(script, seg) or {}).get("provider") == "card",
+            "card_text": _s(seg.get("card_text"), 120),
+            "has_stock": _has_stock(folder, seg),   # removing an upload can bring a found picture back
         })
+    ai_pillar = _snapshot(topic).get("pillar")
     return {
         "kind": "travel",
+        "ai_pillar": bool(isinstance(ai_pillar, dict) and ai_pillar.get("ai_images")),
+        "respelled": _respelled(script),
+        "legacy_pictures": not has_checked_pictures(script),
+        "unconfirmed": unconfirmed(folder, script) if has_checked_pictures(script) else [],
         "question": _s(topic.get("question")),
         "subtitle_langs": langs,
         "facts": facts,
@@ -255,7 +388,7 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
     if len(edits) != len(segments):
         raise HTTPException(status_code=400, detail="Số cảnh không khớp, hãy tải lại trang")
     langs = subtitle_langs(topic)
-    staged, needs_render = [], False
+    staged, cards, needs_render = [], [], False
     for i, (seg, new) in enumerate(zip(segments, edits)):
         n = i + 1
         line = re.sub(r"\s+", " ", new.line).strip()
@@ -267,6 +400,8 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
             raise HTTPException(status_code=400, detail=f"Cảnh {n}: lời đọc quá dài (tối đa {MAX_LINE} ký tự)")
         text = re.sub(r"\s+", " ", new.text or "").strip()
         max_words = MAX_TEXT_WORDS.get(seg.get("kind"), MAX_TEXT_WORDS["default"])
+        if seg.get("kind") in ("bridge", "teaser") and len(line.split()) > MAX_BRIDGE_WORDS:
+            raise HTTPException(status_code=400, detail=f"Cảnh {n}: câu chuyển hoặc câu hẹn tối đa {MAX_BRIDGE_WORDS} từ")
         if len(text.split()) > max_words:
             raise HTTPException(status_code=400, detail=f"Cảnh {n}: chữ trên màn hình tối đa {max_words} từ")
         new_subs = {}
@@ -278,9 +413,32 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
             if len(val) > MAX_SUB:
                 raise HTTPException(status_code=400, detail=f"Cảnh {n}: phụ đề {lang.upper()} quá dài (tối đa {MAX_SUB} ký tự)")
             new_subs[lang] = val
-        staged.append((seg, line, text, new_subs))
+        subject = None
+        sent = getattr(new, "subject", None)
+        if sent is not None and seg.get("kind") not in END_KINDS and isinstance(seg.get("subject"), list):
+            sent = [" ".join(unicodedata.normalize("NFC", x).split()) for x in sent]
+            sent = [x for x in sent if x]
+            if sent != seg["subject"]:
+                if not 1 <= len(sent) <= 3 or not all(len(x) <= 60 and SUBJECT_RE.match(x) for x in sent):
+                    raise HTTPException(status_code=400, detail=f"Cảnh {n}: Chủ đề hình cần 1 đến 3 cụm tiếng Anh, "
+                                        "cách nhau bằng dấu phẩy, mỗi cụm tối đa 3 từ (chỉ chữ, số, gạch nối)")
+                subject = sent
+        card = getattr(new, "card_text", None)
+        if card is not None and seg.get("kind") == "answer":
+            card = re.sub(r"\s+", " ", card).strip()
+            check_chars(card, f"Cảnh {n}: chữ trên thẻ")
+            if card != (seg.get("card_text") or ""):
+                cards.append((seg, card))
+        staged.append((seg, line, text, new_subs, subject))
 
-    for seg, line, text, new_subs in staged:
+    for seg, card in cards:   # travel.py checks the numbers again when it draws the card
+        seg["card_text"] = card
+        needs_render = True
+    for seg, line, text, new_subs, subject in staged:
+        if subject is not None:
+            seg["subject"] = subject
+            seg["ai_ok"] = None   # no upload until travel.py has judged the new subject
+            needs_render = True
         if line != seg.get("line") or text != (seg.get("text") or ""):
             seg.setdefault("audio_line", seg.get("line", ""))
             if seg is segments[0] and line != seg.get("line"):

@@ -12,46 +12,52 @@
            "drugs", "police", "driving licence", "driver's license", "driving permit"]
   },
 
-  "_pillars_doc": "volatile: mặc định mọi fact của chủ đề này là volatile (≤ 30 ngày). min_tier: tier tệ nhất được chấp nhận cho chủ đề (1 = chỉ cơ quan nhà nước / tổ chức quốc tế). answer_segments: số đoạn 'answer' Groq phải viết (min..max), cộng với 1 hook + 1 outro. hashtags: gợi ý theo ngôn ngữ caption, chưa đo hiệu quả (đo ở P2).",
+  "_pillars_doc": "ai_images: cảnh của chủ đề này có được dùng ảnh AI không (DR-0015). outro_line (tuỳ chọn): lời cảnh cuối thay câu xem trang chính thức khi video không dùng dữ kiện cần nguồn hạng 1.volatile: mặc định mọi fact của chủ đề này là volatile (≤ 30 ngày). min_tier: tier tệ nhất được chấp nhận cho chủ đề (1 = chỉ cơ quan nhà nước / tổ chức quốc tế). answer_segments: số cảnh 'answer' tối đa của kịch bản câu chuyện (DR-0015 § 4.7); ít dữ kiện thì ít cảnh, không độn. Ảnh được dùng chung trong một nhịp nên số ảnh không tăng theo số cảnh. hashtags: gợi ý theo ngôn ngữ caption, chưa đo hiệu quả (đo ở P2).",
   "pillars": {
     "prep": {
       "name": {"en": "Before you go", "vi": "Chuẩn bị trước chuyến đi"},
       "examples": "visa, e-visa, hộ chiếu, vaccine, thời điểm đẹp, tiền mặt hay thẻ",
+      "ai_images": false,
       "volatile": true,
       "min_tier": 1,
-      "answer_segments": {"min": 2, "max": 3},
+      "answer_segments": {"min": 2, "max": 6},
       "hashtags": {"en": ["#traveltips", "#travelprep"], "vi": ["#kinhnghiemdulich"]}
     },
     "getting-around": {
       "name": {"en": "Getting around", "vi": "Đi lại"},
       "examples": "taxi / xe công nghệ, tàu, máy bay nội địa, xe máy, lừa đảo thường gặp",
+      "ai_images": false,
       "volatile": false,
       "min_tier": 2,
-      "answer_segments": {"min": 2, "max": 3},
+      "answer_segments": {"min": 2, "max": 6},
       "hashtags": {"en": ["#traveltips", "#transport"], "vi": ["#kinhnghiemdulich"]}
     },
     "culture": {
       "name": {"en": "Culture & etiquette", "vi": "Văn hoá & phép lịch sự"},
       "examples": "trang phục vào chùa, tiền tip, Tết, cách chào, cử chỉ nên tránh",
+      "ai_images": true,
       "volatile": false,
       "min_tier": 2,
-      "answer_segments": {"min": 2, "max": 4},
+      "answer_segments": {"min": 2, "max": 6},
       "hashtags": {"en": ["#culture", "#traveletiquette"], "vi": ["#vanhoa"]}
     },
     "food": {
       "name": {"en": "Food & drink", "vi": "Ẩm thực"},
       "examples": "món nổi tiếng, khác biệt vùng miền, ăn chay, giá món, vệ sinh ăn uống",
+      "ai_images": true,
+      "outro_line": {"en": "Follow along for the next bite", "vi": "Theo dõi để xem món tiếp theo nhé"},
       "volatile": false,
       "min_tier": 2,
-      "answer_segments": {"min": 2, "max": 4},
+      "answer_segments": {"min": 2, "max": 6},
       "hashtags": {"en": ["#foodie", "#streetfood"], "vi": ["#amthuc"]}
     },
     "places": {
       "name": {"en": "Places to go", "vi": "Điểm đến"},
       "examples": "địa danh, thời điểm đẹp của từng nơi, việc nên làm, lịch trình",
+      "ai_images": false,
       "volatile": false,
       "min_tier": 2,
-      "answer_segments": {"min": 2, "max": 4},
+      "answer_segments": {"min": 2, "max": 6},
       "hashtags": {"en": ["#travel", "#bucketlist"], "vi": ["#dulich"]}
     }
   }

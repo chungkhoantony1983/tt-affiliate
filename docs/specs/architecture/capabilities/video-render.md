@@ -220,6 +220,13 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 - Thư mục không có `product.json` hoặc `segments` (video bài tập làm ngoài repo) → `view_only`, API ghi trả 409.
 - `api/studio.py` không xử lý video (C-0001-2): chỉ đọc/ghi JSON, ảnh và chạy `demo.py` bằng `sys.executable`, cwd = repo root.
 
+### Hình từng cảnh của video du lịch — DR-0015
+
+- `POST /videos/{f}/image?target=scene&index=N` nhận ảnh AI tự tạo cho cảnh `ai_ok` (lưu `canh_{N+1}.*`, tối đa 4 ảnh/video). `DELETE` cùng đường dẫn là nút "Bỏ ảnh này". Cảnh không `ai_ok` hoặc outro → 400.
+- `POST /videos/{f}/visual {index, action: "ok" | "reject"}` (`X-Studio: 1`, `_job_lock`). `ok` ghi `segments[i].visual_ok = {file, sha256, at}`, `sha256` do server băm từ file trên đĩa. `reject` ghi `[provider, id]` vào `rejected_media` (chỉ thêm), đặt `needs_render`, chạy `demo.py --render-only`; Studio không tải mạng, không ghi `media[]`. Trả 409 khi `needs_render`, đang có job, hình đã đổi (tab cũ), hoặc thư mục cũ; 400 với outro, ảnh AI + `reject`, mục sai dạng.
+- Nhãn `needs_check` ("Cần xem hình"): đủ hình nhưng còn cảnh chưa xác nhận; nút Duyệt khoá. Thư mục travel cũ không có `subject`: nút "Chỉ xem lại".
+- Phục vụ thêm `clip_N.mp4` (chỉ GET) để xem clip trong khung 9:16.
+
 ### Soạn bố cục trước khi dựng & video chủ đề — DR-0014
 
 > Quyết định, luật đầy đủ và kết quả test: `docs/decision-records/DR-0014-studio-chu-de-khac-va-bo-cuc.md`. Làm phần cổng kịch bản (`script_review`) của DR-0011 cho video **tạo từ Studio**; CLI (`--sheet`, `--csv`, `--product`, `--exercise`, `--travel`) chạy như cũ.

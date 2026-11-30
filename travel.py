@@ -17,6 +17,7 @@ Exit codes (read by the Studio service):
 """
 import asyncio
 import csv
+import hashlib
 import html
 import json
 import os
@@ -57,6 +58,17 @@ MAX_TEXT_WORDS = 6
 STALE_DAYS = 30                                   # C-0002-2
 MEDIA_UA = {"User-Agent": "tt-affiliate-video/1.0"}   # generic, no contact details (T-9)
 MAX_FACTS = 12
+GROQ_MAX_OUTPUT = 1000      # free tier output tokens per minute: a larger request is refused (429)
+MAX_AI_IMAGES = 4                                 # DR-0015 Q-5: AI images the operator makes per video (warning only)
+END_KINDS = ("outro", "teaser")                   # closing scenes: they show the hook's picture (C-0015-3)
+MAX_CARDS = 2                                     # DR-0017: text cards per video (C-0017-1)
+MAX_CARD_WORDS = 8
+CARD_BG = (11, 74, 90)
+MAX_BRIDGE_WORDS = 12                             # C-0010-4
+STORY_SECONDS = (30, 60)                          # DR-0015 Q8: outside this only a warning
+STORY_SUB_WORDS = 6                               # on-screen phrases of 3-6 words
+AI_UPLOAD_RE = re.compile(r"^canh_\d{1,3}\.(png|jpg|jpeg|webp)$")                      # C-0015-7
+SUBJECT_RE = re.compile(r"^[^\W_]+(?:[ -][^\W_]+)*$")                                  # C-0015-1
 
 LICENSE_OK = [                                    # C-0002-3
     r"^pixabay (content )?licen[sc]e$", r"^pexels licen[sc]e$", r"^cc0\b", r"^pd\b", r"^public domain\b",
@@ -167,7 +179,7 @@ def _missing_glyphs(chars: str, bold: bool) -> list:
     return [c for c in dict.fromkeys(chars) if not c.isspace() and shape(c) in (notdef, blank)]
 
 
-def load_profiles(destination: str, audience: str, pillar: str) -> dict:
+def load_profiles(destination: str, audience: str, pillar: str, series: str = "") -> dict:
     """Load and validate the three profiles. Returns the snapshot stored in topic.json.
     Raises ProfileError (Vietnamese message listing every problem) before any AI call."""
     for kind, code in (("điểm đến", destination), ("đối tượng", audience), ("chủ đề", pillar)):
@@ -226,7 +238,7 @@ def load_profiles(destination: str, audience: str, pillar: str) -> dict:
     wa = f"audiences/{audience}.json"
     for key, typ in (("script_lang", str), ("voice_lang", str), ("caption_lang", str), ("subtitle_langs", list),
                      ("markets", list), ("voices", dict), ("tone", str), ("base_hashtags", list),
-                     ("labels", dict), ("month_names", list)):
+                     ("labels", dict), ("month_names", list), ("ai_prompt_suffix", str)):
         _need(errors, wa, aud, key, typ, nonempty=key != "subtitle_langs")
     voices = aud.get("voices") if isinstance(aud.get("voices"), dict) else {}
     edge = voices.get("edge") if isinstance(voices.get("edge"), dict) else {}
@@ -236,7 +248,7 @@ def load_profiles(destination: str, audience: str, pillar: str) -> dict:
         for key in ("voice", "rate", "pitch"):
             _need(errors, f"{wa} → voices.edge.{gender}", v, key, str)
     labels = aud.get("labels") if isinstance(aud.get("labels"), dict) else {}
-    for key in ("info_as_of", "source", "follow", "photo_credit"):
+    for key in ("info_as_of", "source", "follow", "photo_credit", "ai_image"):
         _need(errors, f"{wa} → labels", labels, key, str)
     if isinstance(aud.get("month_names"), list) and len(aud["month_names"]) != 12:
         errors.append(f"{wa}: 'month_names' cần đúng 12 tên tháng")
@@ -273,10 +285,21 @@ def load_profiles(destination: str, audience: str, pillar: str) -> dict:
                 if bad:
                     errors.append(f"{wa}: font phụ đề {'đậm' if bold else 'thường'} thiếu chữ của ngôn ngữ '{l}': "
                                   f"{''.join(bad[:12])}")
+    for key, typ in (("spoken_style", str), ("banned_words", list), ("ai_smell_words", list), ("name_words", list)):
+        _need(errors, wa, aud, key, typ)
+    ser = None
+    if series:
+        _check_code("series", series)
+        ser = _load_profile_file(base / "series" / f"{series}.json", f"series '{series}'")
+        ws = f"series/{series}.json"
+        sl0 = aud.get("script_lang")
+        for key in ("hook_text", "next_teaser", "teaser_text"):
+            if key in ser and not (isinstance(ser[key], dict) and str(ser[key].get(sl0) or "").strip()):
+                errors.append(f"{ws}: '{key}' chưa có ngôn ngữ '{sl0}'")
     if errors:
         raise ProfileError("Hồ sơ travel có lỗi, dừng trước khi gọi AI:\n- " + "\n- ".join(dict.fromkeys(errors)))
     return {
-        "destination": dest, "audience": aud, "pillar": {"code": pillar, **pil}, "rules": rules,
+        "destination": dest, "audience": aud, "pillar": {"code": pillar, **pil}, "rules": rules, "series": ser,
         "script_lang": sl, "caption_lang": cl, "subtitle_langs": list(aud["subtitle_langs"]),
         "sources": dest["sources"],   # Studio reads allowed link domains from here
         "loaded_on": _today().isoformat(),
@@ -486,21 +509,39 @@ def select_text(text: str, question: str, budget: int) -> str:
 
 
 
-def _groq_json(prompt: str, max_tokens: int = 4000, temperature: float = 0.4) -> dict:
-    """One Groq call returning parsed JSON (3 attempts). Tests replace this function."""
+def _groq_json(prompt: str, shorter: str, temperature: float = 0.4) -> dict:
+    """One Groq call returning parsed JSON (3 attempts); `shorter` is added when a reply hits the output limit.
+    The model returns no reasoning tokens (checked 2026-11-30), so there is nothing to switch off. Tests replace
+    this function."""
     from groq import Groq
 
     client = Groq(api_key=os.environ["GROQ_API_KEY"])
     model = os.environ.get("GROQ_MODEL", "qwen/qwen3.8-27b")
-    last = None
+    last, ask = None, prompt
     for attempt in range(3):
+        cut = False
         try:
-            r = client.chat.completions.create(model=model, messages=[{"role": "user", "content": prompt}],
-                                               temperature=temperature, max_tokens=max_tokens)
+            r = client.chat.completions.create(model=model, messages=[{"role": "user", "content": ask}],
+                                               temperature=temperature, max_tokens=GROQ_MAX_OUTPUT)
+            usage = getattr(r, "usage", None)
+            if usage:
+                log(f"   Groq tokens: {usage.prompt_tokens} in, {usage.completion_tokens} out "
+                    f"({r.choices[0].finish_reason})")
+            if r.choices[0].finish_reason == "length":
+                cut, ask = True, f"{prompt}\n\nYour previous reply was cut off. {shorter}"
+                raise RuntimeError("reply cut off at the output token limit")
             return demo._extract_json(r.choices[0].message.content or "")
         except Exception as e:
             last = e
-            log(f"   Retry {attempt + 1}/2 after error: {str(e)[:120]}")
+            if attempt == 2:
+                break
+            try:
+                wait = float(e.response.headers["retry-after"])
+            except Exception:
+                wait = 60 if cut else (5, 60)[attempt]   # the free tier counts tokens per minute
+            wait = min(max(wait, 1), 60)
+            log(f"   Retry {attempt + 1}/2 in {wait:.0f}s after error: {str(e)[:120]}")
+            time.sleep(wait)
     raise RuntimeError(f"Groq failed: {last}")
 
 
@@ -616,13 +657,13 @@ Topic: {snap['pillar']['code']}
 Rules:
 - Return only facts that help answer the question and are stated in the text above.
 - "quote": copy ONE or TWO sentences from the text EXACTLY, character for character (at least {MIN_QUOTE_CHARS} characters), including every number the claim uses. Never paraphrase the quote.
-- "claim": one short plain sentence, in the language with code '{snap['script_lang']}', saying what the quote says. No numbers that are not in the quote.
+- "claim": one short plain sentence, in the language with code '{snap['script_lang']}', saying what the quote says, with the same strength and conditions ("rarely", "tends to", "when requested"). No numbers that are not in the quote. Copy quoted foreign words (e.g. Vietnamese) letter for letter.
 - "source": the SOURCE number the quote comes from.
 - "category": one of: {cats}.
 - At most {MAX_FACTS} facts. If the text does not answer the question, return an empty list.
 
 Return only JSON: {{"facts": [{{"claim": "...", "quote": "...", "source": 1, "category": "..."}}]}}"""
-    raw = _groq_json(prompt, max_tokens=4000, temperature=0.1)
+    raw = _groq_json(prompt, "Return at most 5 facts, the most useful ones, each quote ONE sentence.", temperature=0.1)
     return validate_facts(raw.get("facts", []), pages, snap)
 
 
@@ -879,13 +920,22 @@ def _hashtags(snap: dict) -> list:
     return out[:8]
 
 
-def _outro(snap: dict) -> dict:
+def _outro(snap: dict, used_facts: list = None) -> dict:
+    """The "check the official site" line is kept whenever a cited fact needs a tier 1 source (C-0002-4) or the
+    pillar has no outro_line of its own (DR-0015 Q7b)."""
     sl = snap["script_lang"]
     official = snap["destination"]["official_check_line"]
+    own = snap["pillar"].get("outro_line") or {}
+    if used_facts and own.get(sl) and not any(
+            tier_needed(f.get("claim", ""), f.get("quote", ""), f.get("category", ""), snap) == 1 for f in used_facts):
+        official = own
     labels = snap["audience"]["labels"]
+    # the pillar's own line is also the big text when short enough: no second "Follow" on screen
+    text = (official[sl] if official is own and len(official[sl].split()) <= MAX_TEXT_WORDS
+            else labels["follow"].format(destination=_dest_name(snap)))
     return {"kind": "outro", "line": official[sl],
             "subs": {l: official[l] for l in snap["subtitle_langs"] if l in official},
-            "text": labels["follow"].format(destination=_dest_name(snap)), "fact_ids": []}
+            "text": text, "fact_ids": []}
 
 
 def _voice(snap: dict) -> dict:
@@ -898,17 +948,26 @@ MAX_SENTENCE_WORDS = 15     # spoken sentences of answer scenes
 
 
 def write_script(topic: dict, facts: list, snap: dict, problems: list = None, previous: dict = None) -> dict:
-    """Ask Groq for hook + answer segments + caption; the outro is built from the profile (C-0002-4)."""
+    """Ask Groq for the story (hook, bridges, answers, caption); the ending is built by code (C-0002-4, DR-0015)."""
     aud, pil = snap["audience"], snap["pillar"]
     sl, subs = snap["script_lang"], snap["subtitle_langs"]
     fact_lines = "\n".join(f"- {f['id']}: CLAIM: {f['claim']}\n  QUOTE: {f['quote']}" for f in facts)
     sub_rules = "\n".join(f"- subs.{l}: {aud['subtitle_tone'][l]}" for l in subs)
-    seg = pil["answer_segments"]
+    top = pil["answer_segments"]["max"]
+    banned = ", ".join(aud["banned_words"])
+    no_bridge = ", ".join(aud["banned_words"] + aud.get("bridge_banned_words", []))
+    # steer the choice of subject only; what may be an AI image or accepted stock is still decided by code
+    where = ("Prefer an object, food or piece of clothing over a building, landmark, person or document."
+             if pil.get("ai_images") else
+             "Pictures come ONLY from free stock libraries: name a common thing or place the lines are really about, "
+             "in one word when possible (a named place is just its name, without 'town' or 'city'), never a document, "
+             "stamp, sticker, form or screen.")
     again = ""
     if problems:
         again = ("\nYour previous attempt had these problems, fix all of them:\n" + "\n".join(f"- {p}" for p in problems)
                  + "\nPrevious attempt:\n" + json.dumps(previous, ensure_ascii=False)[:5000] + "\n")
-    prompt = f"""You write a short vertical video script that answers one traveller question using ONLY the facts below.
+    sub_json = "{" + ", ".join(f'"{l}": "..."' for l in subs) + "}"
+    prompt = f"""You write a short vertical video that answers one traveller question as a small story, using ONLY the facts below.
 
 Question: {topic['question']}
 Destination: {_dest_name(snap, sl)}
@@ -918,22 +977,48 @@ Operator notes: {topic.get('notes') or '-'}
 FACTS (id, claim, exact quote):
 {fact_lines}
 
-Structure (JSON "segments"): first one "hook", then {seg['min']} to {seg['max']} "answer" segments. No outro (added by code).
-- hook: "line" is the question above, word for word (do not change the place or any name in it); "fact_ids" is []. "text" is that question shortened to at most {MAX_HOOK_WORDS} words, using only words from the question.
-- answer: each states ONE idea taken from the facts it cites; "fact_ids" lists the fact ids it uses (at least one).
-- An answer may say ONLY what its cited facts say. No personal recommendation, opinion, praise, tip or remark about anything else, even if true ("worth a visit", "lovers will enjoy"...).
-- "line": spoken, language code '{sl}', at most {MAX_LINE_CHARS} characters, 1 to 3 short sentences, EACH SENTENCE AT MOST {MAX_SENTENCE_WORDS} WORDS. Tone: {aud['tone']}
-- Every number in line / text / subs / caption must appear in the QUOTE of a fact the segment cites, with the same meaning (money, days, percent...). Write numbers as digits, never as words. Do not add any fact, number, price, date or advice that is not in the facts.
-- "text" of an answer: big on-screen words, at most {MAX_TEXT_WORDS} words, no sentence punctuation.
-- "subs": object with one key per subtitle language {json.dumps(subs)}. Each value translates "line" faithfully and has EXACTLY the same number of sentences as "line" (sentences end with . ! or ?). {sub_rules}
-- "visual": 2 to 4 English words describing stock footage that fits the idea (for example "street food market"). No people's names.
-- "caption": one or two sentences for the post in the language with code '{snap['caption_lang']}', made ONLY of the question and the cited facts (no generalisation such as "many travelers", no extra advice). No hashtags, no emoji.
+STORY, in this order (JSON "segments"), each with "kind" and "beat":
+1. one "hook" (beat "hook"): the question.
+2. one "bridge" (beat "hook"): why the viewer should care or what is coming.
+3. beat "a": the first half of the answer, as "answer" segments. For a question comparing two things, beat "a" is the first one.
+4. beat "b": the rest of the answer (the second thing), optionally opened by one "bridge" (beat "b").
+No ending: code adds it.
 
-Return only JSON:
-{{"caption": "...", "segments": [{{"kind": "hook", "line": "...", "text": "...", "subs": {{{', '.join(f'"{l}": "..."' for l in subs)}}}, "fact_ids": [], "visual": "..."}}, {{"kind": "answer", "line": "...", "text": "...", "subs": {{...}}, "fact_ids": ["f1"], "visual": "..."}}]}}
+LENGTH comes from the facts, never from padding:
+- One "answer" per DISTINCT idea, at most {top} answers, in total. Aim for 2 or more in each of beat "a" and beat "b" ONLY when the facts contain that many different ideas (one long quote can hold several).
+- Never say the same idea twice, never stretch, never split one idea over two segments (put its 2 or 3 sentences in one). With little material write 1 or 2 answers and a single bridge.
+- Only include facts that help answer the question.
+
+"answer" rules:
+- Says ONLY what its cited facts say; keep every limit, hedge and condition ("up to", "at least", "may", "tends to", "often", "when requested") and never strengthen or change the meaning ("rarely use" is not "avoid", "above the knees" is not "short shorts"). The same applies to subs, card_text and caption. "fact_ids" lists them (at least one). No recommendation, opinion, praise, tip or comparison that the quote does not contain.
+- 1 to 3 short sentences, EACH AT MOST {MAX_SENTENCE_WORDS} WORDS, "line" at most {MAX_LINE_CHARS} characters.
+- These words are allowed only when the cited quote itself uses them: {banned}.
+
+"bridge" rules (a transition, NOT information):
+- At most {MAX_BRIDGE_WORDS} words in total. "fact_ids" is [].
+- States no fact about the subject. No digits and no number words. No comparison, ranking or praise. Never these words: {no_bridge}.
+- No proper names except {_dest_name(snap, sl)} and names written in the question.
+- Examples of the shape only: "Planning a trip? Here's what to know." / "So, let's start in the north."
+
+For every segment:
+- "line": spoken, language code '{sl}'. Tone: {aud['tone']} {aud['spoken_style']}
+- Every number in line / text / subs / caption must appear in the QUOTE of a fact the segment cites, with the same meaning (money, days, percent...). Write numbers as digits, never as words. EXCEPTION: words a quote cites in another language (e.g. a Vietnamese phrase, including spoken counting) are copied letter for letter, as words, in every field including subs and caption: never turn them into digits or English. If a quote also translates spoken counting into English number words, LEAVE THAT TRANSLATION OUT of line, text, card_text, subs and caption (neither words nor digits): give the original phrase and say it is a count before the action. Do not count things yourself ("two ways"). Do not add any fact, number, price, date or advice that is not in the facts.
+- "text": big on-screen words, at most {MAX_TEXT_WORDS} words, no sentence punctuation.
+- "subs": object with one key per subtitle language {json.dumps(subs)}. Each value translates "line" faithfully and has EXACTLY the same number of sentences as "line" (sentences end with . ! or ?). {sub_rules}
+- "subject": list of 1 to 3 CONCRETE nouns the picture must show (a dish, an object, a place), in English, each at most 3 words. The FIRST one is the main thing: the exact name of the dish / object / place, as people would title a photo of it ("banh mi", "bun cha", "egg coffee"), never an ingredient, never with "bowl", "plate", "dish" or "Vietnamese". Never the country name, never abstract words ("difference", "taste"). Put a place name in "subject" only when the picture must show that place itself.
+- "subject" is never empty. {where}
+- All segments of one beat share ONE picture: split ideas into beats so that one picture suits the whole beat. Give "subject" and "image_prompt" ONLY on the hook and on the first answer of each beat; leave both out everywhere else.
+- "card_text" (every answer): at most {MAX_CARD_WORDS} words, the key fact as a headline (shape only: "E-visa: 25 USD"). Same rules as "line": only what the cited quote says, numbers as digits.
+- "image_prompt": one English sentence describing a photo of "subject", showing ONLY details stated in the facts of that beat. No digits, no aspect ratio or size, no text, signs, logos, faces or named places.
+- "compare" (hook only): true when the question compares two versions of the same thing, else false. When true, the hook "image_prompt" shows both versions side by side, each exactly as the facts describe it.
+
+"caption": one or two sentences for the post in the language with code '{snap['caption_lang']}', made ONLY of the question and the cited facts (no generalisation such as "many travelers", no extra advice), in your own short words: never paste a quote into it, and never write number words such as "one, two, three". No hashtags, no emoji.
+
+Return only JSON, compact on one line (no indentation). The whole reply must stay under 900 tokens: leave out any key whose value would be empty or false.
+{{"caption": "...", "segments": [{{"kind": "hook", "beat": "hook", "line": "...", "text": "...", "subs": {sub_json}, "fact_ids": [], "subject": ["..."], "image_prompt": "...", "compare": false}}, {{"kind": "bridge", "beat": "hook", "line": "...", "text": "", "subs": {sub_json}, "fact_ids": []}}, {{"kind": "answer", "beat": "a", "line": "...", "text": "...", "subs": {sub_json}, "fact_ids": ["f1"], "card_text": "...", "subject": ["..."], "image_prompt": "..."}}]}}
 {again}"""
-    raw = _groq_json(prompt, max_tokens=4000, temperature=0.5)
-    return build_script(raw, topic, snap)
+    raw = _groq_json(prompt, "Reply much shorter: at most 4 answers of one sentence each.", temperature=0.5)
+    return build_script(raw, topic, snap, facts)
 
 
 def hook_text(question: str, proposed: str) -> str:
@@ -952,36 +1037,151 @@ def hook_text(question: str, proposed: str) -> str:
     return " ".join(words[:MAX_HOOK_WORDS]) + "…"
 
 
-def build_script(raw: dict, topic: dict, snap: dict) -> dict:
-    """Normalise Groq's JSON into script.json (adds the outro, voice, hashtags)."""
+def _shape_story(segs: list) -> list:
+    """Beats and bridges as DR-0015 § 4.7 allows them: hook first, beats only move forward (a, b), a bridge only
+    right after the hook or in front of an answer, never two in a row for the same beat, and only one bridge when
+    there are 2 answers or fewer (a short video is not padded). Every scene of a beat shows the same subject."""
+    hooks = [s for s in segs if s["kind"] == "hook"]
+    body = [s for s in segs if s["kind"] != "hook"]
+    answers = [s for s in body if s["kind"] == "answer"]
+    beat = "a"
+    for s in answers:
+        beat = "b" if "b" in (beat, s["beat"]) else "a"
+        s["beat"] = beat
+    out = [{**s, "beat": "hook"} for s in hooks]
+    pending, used = None, set()
+    for s in body:
+        if s["kind"] == "bridge":
+            if s["beat"] == "hook" and out and out[-1]["kind"] == "hook" and "hook" not in used:
+                out.append(s)
+                used.add("hook")
+            else:
+                pending = s
+            continue
+        if pending and s["beat"] not in used:
+            pending["beat"] = s["beat"]
+            out.append(pending)
+            used.add(s["beat"])
+        pending = None
+        out.append(s)
+    if len(answers) <= 2:
+        first = next((s for s in out if s["kind"] == "bridge"), None)
+        out = [s for s in out if s["kind"] != "bridge" or s is first]
+    lead = {}
+    for s in out:   # the picture of a beat is described by its first answer (the hook beat by the hook)
+        if s["kind"] in ("hook", "answer"):
+            lead.setdefault(s["beat"], s)
+    previous = []
+    for s in out:   # a lead without a subject could never get a picture: it keeps the one before it
+        if s is lead.get(s["beat"]):
+            s["subject"] = previous = s["subject"] or previous
+    for s in out:   # second pass: a bridge stands in front of its beat's first answer
+        first = lead.get(s["beat"])
+        if first and first is not s:
+            for key in ("subject", "image_prompt"):
+                s[key] = list(first[key]) if key == "subject" else first[key]
+    return out
+
+
+def _series_teaser(snap: dict):
+    ser = snap.get("series") or {}
+    line = ser.get("next_teaser") or {}
+    sl = snap["script_lang"]
+    if not line.get(sl):
+        return None
+    return {"kind": "teaser", "beat": "teaser", "line": line[sl], "text": (ser.get("teaser_text") or {}).get(sl, ""),
+            "subs": {l: line.get(l, "") for l in snap["subtitle_langs"]}, "fact_ids": []}
+
+
+def build_script(raw: dict, topic: dict, snap: dict, facts: list = None) -> dict:
+    """Normalise Groq's JSON into the story script.json (adds the ending, voice, hashtags)."""
     segs = []
     for s in raw.get("segments", []) if isinstance(raw, dict) else []:
-        if not isinstance(s, dict) or s.get("kind") not in ("hook", "answer") or not str(s.get("line") or "").strip():
+        if not isinstance(s, dict) or s.get("kind") not in ("hook", "bridge", "answer") or not str(s.get("line") or "").strip():
             continue
         if s["kind"] == "hook" and any(x["kind"] == "hook" for x in segs):
             continue
         sub = s.get("subs") if isinstance(s.get("subs"), dict) else {}
         seg = {
-            "kind": s["kind"], "speaker": "narrator", "line": re.sub(r"\s+", " ", str(s["line"])).strip(),
+            "kind": s["kind"], "beat": str(s.get("beat") or "").strip().lower(), "speaker": "narrator",
+            "line": re.sub(r"\s+", " ", str(s["line"])).strip(),
             "subs": {l: re.sub(r"\s+", " ", str(sub.get(l) or "")).strip() for l in snap["subtitle_langs"]},
             "text": re.sub(r"\s+", " ", str(s.get("text") or "")).strip().rstrip(".!?"),
             "fact_ids": [str(i) for i in (s.get("fact_ids") or [])] if s["kind"] == "answer" else [],
-            "visual": str(s.get("visual") or "").strip()[:60],
+            "subject": clean_subjects(s.get("subject"), snap),
+            "image_prompt": re.sub(r"\s+", " ", str(s.get("image_prompt") or "")).strip()[:400],
         }
         if seg["kind"] == "hook":
             q = topic.get("question") or seg["line"]
             seg["line"] = re.sub(r"\s+", " ", q).strip()   # the question itself, never reworded
-            seg["text"] = hook_text(q, seg["text"])
+            own = ((snap.get("series") or {}).get("hook_text") or {}).get(snap["script_lang"])
+            seg["text"] = own or hook_text(q, seg["text"])
+            seg["compare"] = s.get("compare") is True
+        if seg["kind"] == "answer":
+            seg["card_text"] = re.sub(r"\s+", " ", str(s.get("card_text") or "")).strip()[:120]
         segs.append(seg)
-    segs.append({**_outro(snap), "speaker": "narrator", "visual": ""})
+    segs = _shape_story(segs)
+    for seg in segs:
+        seg["prompt_subject"] = seg["subject"]   # image_prompt describes this subject
+        seg["original_prompt"] = {"subject": seg["subject"], "prompt": seg["image_prompt"]}
+    cited = {i for s in segs for i in s["fact_ids"]}
+    used = [f for f in facts or [] if f["id"] in cited]
+    ending = []
+    teaser = _series_teaser(snap)
+    if teaser:
+        ending.append(teaser)
+    # a series may drop the outro, but never the "check the official site" line (C-0002-4)
+    if (not teaser or (snap.get("series") or {}).get("outro") is not False
+            or any(tier_needed(f.get("claim", ""), f.get("quote", ""), f.get("category", ""), snap) == 1 for f in used)):
+        ending.append({**_outro(snap, used), "beat": "teaser"})
+    segs += [{**s, "speaker": "narrator", "subject": []} for s in ending]
     v = _voice(snap)
     return {
-        "kind": "travel", "lang": snap["script_lang"], "destination": topic["destination"],
+        "kind": "travel", "format": "story", "series": topic.get("series") or "",
+        "lang": snap["script_lang"], "destination": topic["destination"],
         "audience": topic["audience"], "pillar": topic["pillar"], "voice": v["voice"],
         "tts_provider": "edge", "hook": segs[0]["line"] if segs[0]["kind"] == "hook" else "",
         "caption": re.sub(r"\s+", " ", str(raw.get("caption") or "")).strip() if isinstance(raw, dict) else "",
         "hashtags": _hashtags(snap), "segments": segs, "media": [],
     }
+
+
+def banned_in(text: str, snap: dict, bridge: bool = False) -> list:
+    aud = snap["audience"]
+    hay = (text or "").replace("’", "'")
+    for phrase in aud.get("plain_phrases", []):   # "to the top of the peak" ranks nothing
+        hay = re.sub(re.escape(phrase), " ", hay, flags=re.I)
+    return [w for w in aud.get("banned_words", []) + (aud.get("bridge_banned_words", []) if bridge else [])
+            if re.search(rf"(?<![\w]){re.escape(w)}(?![\w])", hay, re.I)]
+
+
+def unknown_names(line: str, snap: dict, question: str) -> list:
+    """Capitalised words inside a sentence that are neither the destination, nor a word of the question or series
+    (C-0010-4). The first word of a sentence cannot be judged this way: the operator reads every bridge."""
+    dest = snap["destination"]
+    known = [question, *dest["name"].values(), *snap["audience"].get("name_words", []),
+             *snap["audience"].get("month_names", []), "Vietnamese"]
+    for key in ("hook_text", "next_teaser"):
+        known += list(((snap.get("series") or {}).get(key) or {}).values())
+    ok = set(_norm(" ".join(known).replace("'s", "")).split())
+    out = []
+    for sent in re.split(r"(?<=[.!?:…])\s+", (line or "").replace("’", "'")):
+        for word in re.findall(r"[^\W\d_][\w'-]*", sent)[1:]:
+            plain = _norm(re.sub(r"'(s|ll|re|ve|d|m)$", "", word)).split()
+            if word[0].isupper() and word not in snap["audience"].get("name_words", []) and any(p not in ok for p in plain):
+                out.append(word)
+    return out
+
+
+def style_warnings(script: dict, snap: dict) -> list:
+    """DR-0010 § 6.4: things that sound machine-written. Only warnings, a person decides by ear."""
+    lines = [s.get("line", "") for s in script.get("segments", []) if s.get("kind") in ("bridge", "answer")]
+    sents = [x for line in lines for x in split_sentences(line)]
+    out = [f"two sentences in a row start with '{a.split()[0]}'" for a, b in zip(sents, sents[1:])
+           if a.split()[0].casefold() == b.split()[0].casefold()]
+    text = " ".join(lines).casefold().replace("’", "'")
+    out += [f"machine-sounding phrase '{w}'" for w in snap["audience"].get("ai_smell_words", []) if w in text]
+    return list(dict.fromkeys(out))
 
 
 def split_sentences(text: str) -> list:
@@ -1007,13 +1207,17 @@ def check_script(script: dict, facts: list, snap: dict, question: str, strict: b
     by_id = {f["id"]: f for f in facts}
     segs = script.get("segments", [])
     sl, cl, subs = snap["script_lang"], snap["caption_lang"], snap["subtitle_langs"]
-    if not segs or segs[0].get("kind") != "hook" or segs[-1].get("kind") != "outro":
+    story = script.get("format") == "story"
+    if not segs or segs[0].get("kind") != "hook" or segs[-1].get("kind") not in (END_KINDS if story else ("outro",)):
         errs.append(_fc("Kịch bản phải bắt đầu bằng cảnh mở đầu (hook) và kết thúc bằng cảnh cuối (outro). "
                         "Tạo lại video từ Sheet."))
     answers = [s for s in segs if s.get("kind") == "answer"]
     seg = snap["pillar"]["answer_segments"]
-    if strict and not seg["min"] <= len(answers) <= seg["max"]:
-        errs.append(_fc(f"Cần {seg['min']}-{seg['max']} cảnh trả lời, hiện có {len(answers)}."))
+    low = 1 if story else seg["min"]   # a story is as long as its facts, never padded
+    if strict and not low <= len(answers) <= seg["max"]:
+        errs.append(_fc(f"Cần {low}-{seg['max']} cảnh trả lời, hiện có {len(answers)}."))
+    kinds = ("hook", "bridge", "answer", "teaser", "outro") if story else ("hook", "answer", "outro")
+    spoken = ("hook", "answer", "bridge", "teaser")   # scenes with their own subtitles
     all_quotes = " ".join(f["quote"] for f in facts) + " " + question
 
     def number_problems(where: str, val: str, quotes: str):
@@ -1038,8 +1242,8 @@ def check_script(script: dict, facts: list, snap: dict, question: str, strict: b
     for n, s in enumerate(segs, 1):
         kind, line, text = s.get("kind"), (s.get("line") or "").strip(), (s.get("text") or "").strip()
         cảnh = f"Cảnh {n}"
-        if kind not in ("hook", "answer", "outro"):
-            errs.append(_fc(f"{cảnh}: loại cảnh '{kind}' không hợp lệ (chỉ hook, answer, outro). Tạo lại video từ Sheet."))
+        if kind not in kinds:
+            errs.append(_fc(f"{cảnh}: loại cảnh '{kind}' không hợp lệ (chỉ {', '.join(kinds)}). Tạo lại video từ Sheet."))
             continue
         if not line:
             errs.append(_fc(f"{cảnh}: lời đọc đang trống. Nhập lời đọc rồi Dựng lại."))
@@ -1055,8 +1259,21 @@ def check_script(script: dict, facts: list, snap: dict, question: str, strict: b
                 if len(sent.split()) > MAX_SENTENCE_WORDS:
                     errs.append(_fc(f"{cảnh}: có câu dài quá {MAX_SENTENCE_WORDS} từ ({sent[:40]!r}...). "
                                     f"Chia thành câu ngắn hơn."))
+        if kind in ("bridge", "teaser"):   # C-0010-4: carries no fact, so it may not sound like one (Studio edits too)
+            if len(line.split()) > MAX_BRIDGE_WORDS:
+                errs.append(_fc(f"{cảnh}: câu chuyển/hẹn dài quá {MAX_BRIDGE_WORDS} từ. Rút ngắn rồi Dựng lại."))
+            if s.get("fact_ids"):
+                errs.append(_fc(f"{cảnh}: câu chuyển/hẹn không được gắn dữ kiện."))
+            for val in (line, text):
+                if banned_in(val, snap, bridge=True):
+                    errs.append(_fc(f"{cảnh}: câu chuyển/hẹn không được so sánh, xếp hạng hay khen (từ "
+                                    f"'{banned_in(val, snap, bridge=True)[0]}'). Đổi câu rồi Dựng lại."))
+            names = unknown_names(line, snap, question)
+            if names:
+                errs.append(_fc(f"{cảnh}: câu chuyển/hẹn có tên riêng '{names[0]}' không thuộc câu hỏi hay điểm đến. "
+                                f"Đổi câu rồi Dựng lại."))
         sd = s.get("subs") or {}
-        if kind in ("hook", "answer"):
+        if kind in spoken:
             for l in subs:
                 if not str(sd.get(l) or "").strip():
                     errs.append(_fc(f"{cảnh}: thiếu phụ đề {l.upper()}. Nhập phụ đề rồi Dựng lại."))
@@ -1075,11 +1292,19 @@ def check_script(script: dict, facts: list, snap: dict, question: str, strict: b
                                     f"(visa, phí, y tế, an toàn, luật…) cần nguồn chính thức hạng 1. "
                                     f"Bỏ dữ kiện này hoặc thêm nguồn chính thức."))
             quotes = " ".join(by_id[i]["quote"] for i in ids if i in by_id)
+            for word in banned_in(f"{line} {text}", snap) if story else []:
+                if not re.search(rf"(?<![\w]){re.escape(word)}(?![\w])", quotes, re.I):
+                    errs.append(_fc(f"{cảnh}: từ '{word}' là so sánh/đánh giá mà câu trích của dữ kiện không có. "
+                                    f"Đổi câu rồi Dựng lại."))
+        elif kind in ("bridge", "teaser"):
+            quotes = ""
         elif kind == "hook":
             quotes = all_quotes
         else:
             quotes = all_quotes + " " + " ".join(str(v) for v in sd.values())
-        fields = [("Lời đọc", line, sl, True), ("Chữ lớn", text, sl, True)]
+        if strict and kind in ("hook", "answer"):   # strict only: Studio cannot edit image_prompt
+            number_problems(f"{cảnh}, ô Gợi ý ảnh", str(s.get("image_prompt") or ""), quotes)
+        fields =[("Lời đọc", line, sl, True), ("Chữ lớn", text, sl, True)]
         fields += [(f"Phụ đề {l.upper()}", str(sd.get(l) or ""), l, False) for l in subs]
         for label, val, lang, bold in fields:
             where = f"{cảnh}, ô {label}"
@@ -1103,6 +1328,14 @@ def write_and_check(topic: dict, facts: list, snap: dict):
         log("   ⚠️  Kiểm tra lần 1 có lỗi, hỏi lại AI 1 lần:\n      " + "\n      ".join(errs))
         script = write_script(topic, facts, snap, errs, script)
         errs = check_script(script, facts, snap, topic["question"])
+    if errs:   # bridges carry no information: dropping them is better than losing the video
+        short = {**script, "segments": [s for s in script["segments"] if s["kind"] != "bridge"]}
+        if len(short["segments"]) < len(script["segments"]) and not check_script(short, facts, snap, topic["question"]):
+            log("   ⚠️  Bỏ các câu chuyển không đạt kiểm tra:\n      " + "\n      ".join(errs))
+            script, errs = short, []
+    if not errs:
+        for w in style_warnings(script, snap):
+            log(f"   ⚠️  Lời nghe như máy viết: {w}")
     return (None, errs) if errs else (script, [])
 
 
@@ -1193,7 +1426,8 @@ def search_wikimedia(query: str) -> list:
         out.append({"provider": "wikimedia", "id": str(p.get("pageid")), "type": "image",
                     "page": info.get("descriptionurl", ""), "author": val("Artist") or "unknown",
                     "license": val("LicenseShortName"), "mime": mime,
-                    "tags": f"{p.get('title', '')} {val('Categories')} {val('ImageDescription')}",
+                    "tags": f"{p.get('title', '')} | {val('Categories')} | {val('ImageDescription')}",
+                    "match": re.sub(r"^File:|\.\w{3,4}$", "", p.get("title", "")),
                     "duration": 0.0,
                     "variants": [{"url": info["thumburl"], "w": info.get("thumbwidth", 0),
                                   "h": info.get("thumbheight", 0)}]})
@@ -1222,14 +1456,115 @@ def media_problem(m: dict):
     return None
 
 
-def candidate_ok(c: dict, snap: dict) -> bool:
+def _singular(word: str) -> str:
+    if len(word) > 3 and word.endswith("es") and word[:-2].endswith(("s", "x", "z", "ch", "sh", "o")):
+        return word[:-2]
+    if len(word) > 2 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def _norm(text: str) -> str:
+    """" word word " without diacritics, punctuation or plural endings, so `a in b` is a whole-phrase match."""
+    return " " + " ".join(_singular(w) for w in re.sub(r"[\W_]+", " ", _plain(text)).split()) + " "
+
+
+def _strip_place(s: str, mk: dict) -> str:
+    """"pho Ha Noi" / "pho Nam" -> "pho": a local dish plus only place / region names is just the dish (a search for
+    the longer phrase finds streets). Anything else beside the dish ("pho thin") is kept."""
+    text = _norm(s)
+    if any(_norm(x) == text for x in mk.get("other_dishes", [])):
+        return s
+    names = list(mk.get("region_words", []))
+    for place, words in mk.get("places", {}).items():
+        names += [place, *words]
+    names = sorted({_norm(x) for x in names}, key=len, reverse=True)
+    for dish in sorted(mk.get("local_subjects", []), key=len, reverse=True):
+        if _norm(dish) in text:
+            rest = text.replace(_norm(dish), " ", 1)
+            for name in names:
+                rest = rest.replace(name, " ")
+            if not rest.strip():
+                return dish
+    return s
+
+
+def _strip_filler(s: str, mk: dict) -> str:
+    """"Vietnamese banh mi" -> "banh mi", "bun cha bowl" -> "bun cha". Filler words always go; serving words
+    ("bowl", "plate") only when a local dish is left, so "lacquer bowl" keeps its meaning."""
+    local = {_norm(x) for x in mk.get("local_subjects", [])}
+    if _norm(s) in local:
+        return s
+    filler = {_plain(x) for x in mk.get("filler_words", [])}
+    words = [w for w in s.split() if _plain(w) not in filler]
+    serving = {_plain(x) for x in mk.get("serving_words", [])}
+    core = _strip_place(" ".join(w for w in words if _plain(w) not in serving and _plain(w) != "of"), mk)
+    return core if _norm(core) in local else _strip_place(" ".join(words), mk)
+
+
+def clean_subjects(raw, snap: dict) -> list:
+    """Usable subjects: 1-3 entries of at most 3 words, never the destination itself (C-0015-1). The first one is
+    the main subject: only it may accept stock."""
+    mk = snap["destination"]["media_keywords"]
+    country = {_norm(x) for x in [*snap["destination"]["name"].values(), *mk.get("default", []),
+                                  *mk.get("country_words", [])]}
+    out = []
+    for s in raw if isinstance(raw, list) else []:
+        s = _strip_filler(" ".join(unicodedata.normalize("NFC", str(s)).split()), mk)
+        if SUBJECT_RE.match(s) and len(s.split()) <= 3 and _norm(s) not in country and s not in out:
+            out.append(s)
+    return out[:3]
+
+
+def ai_ok(subject, snap: dict) -> bool:
+    """May this scene use an AI image? Looks at the subject only, never at the spoken line (C-0015-4).
+    A subject listed in local_subjects is a dish / object even when it contains a place name."""
+    if not snap["pillar"].get("ai_images") or not clean_subjects(subject, snap):
+        return False
+    mk = snap["destination"]["media_keywords"]
+    forbidden = list(snap["destination"].get("ai_forbidden_subjects", []))
+    for place, words in mk.get("places", {}).items():
+        forbidden += [place, *words]
+    local = {_norm(x) for x in mk.get("local_subjects", [])}
+    judged = [_strip_filler(" ".join(unicodedata.normalize("NFC", str(s)).split()), mk) for s in subject]
+    return not any(_norm(s) not in local and any(_norm(f) in _norm(s) for f in forbidden) for s in judged)
+
+
+def subject_match(c: dict, subjects: list, homographs: list = ()) -> list:
+    """Subjects found as a whole phrase inside one tag or the title / file name: "match" when the provider also
+    sends long descriptions and categories (those are never proof of what the picture shows). `homographs` are
+    accented words that only look like a subject once the diacritics are gone (a street is not a soup)."""
+    text = unicodedata.normalize("NFC", c.get("match", c.get("tags", ""))).lower()
+    for word in homographs:
+        text = re.sub(rf"(?<!\w){re.escape(unicodedata.normalize('NFC', word))}(?!\w)", "#", text)
+    chunks = [_norm(x) for x in re.split(r"[,;|.]", text)]
+    return [s for s in subjects if any(_norm(s) in ch for ch in chunks)]
+
+
+def candidate_ok(c: dict, snap: dict, subjects: list) -> bool:
     tags = _plain(c.get("tags", ""))
     if any(a in tags for a in AI_TAGS) or re.search(r"(?<![a-z])ai(?![a-z])", tags.replace(",", " ")):
         return False   # D-8
     if media_problem(c):
         return False
-    req = [_plain(t) for t in snap["destination"]["media_keywords"]["required_tags_any"]]
-    if req and not any(re.search(rf"(?<![a-z0-9]){re.escape(r)}(?![a-z0-9])", tags) for r in req):
+    mk = snap["destination"]["media_keywords"]
+    everything = _norm(c.get("tags", ""))   # all metadata: any hint against the picture rejects it
+    if any(_norm(d) in everything for d in [*mk.get("deny_tags", []), *mk.get("foreign_places", [])]):
+        return False
+    matched = subject_match(c, subjects[:1], mk.get("homographs", []))
+    if not matched:
+        return False   # C-0015-2: the MAIN subject only; an ingredient such as cilantro proves nothing
+    if any(_norm(d) in everything and _norm(d) not in _norm(matched[0]) for d in mk.get("other_dishes", [])):
+        return False   # "bun cha ca" is not "bun cha"
+    places = {words[0] for place, words in mk.get("places", {}).items()
+              if any(_norm(n) in everything for n in [place, *words])}
+    if len(places) > 2:
+        return False   # tag stuffing: a promo clip that lists half the country shows none of it reliably
+    req = [_plain(t) for t in mk["required_tags_any"]]
+    local = {_norm(x) for x in mk.get("local_subjects", [])}
+    named = _plain(c.get("match", c.get("tags", "")))
+    if (req and not any(re.search(rf"(?<![a-z0-9]){re.escape(r)}(?![a-z0-9])", named) for r in req)
+            and not any(_norm(s) in local for s in matched)):
         return False   # R-4: footage must be tagged with the destination or a place in it
     return bool(c.get("variants"))
 
@@ -1311,75 +1646,350 @@ def download_media(url: str, dest: Path, provider: str, opener=None) -> None:
 
 
 def _queries(seg: dict, question: str, snap: dict) -> list:
-    mk = snap["destination"]["media_keywords"]
-    visual = seg.get("visual") or ""
-    hay = _plain(f"{question} {seg.get('line', '')}")
+    """"<main subject>" and "<place> <main subject>" only, never the country name on its own (C-0015-1)."""
+    hay = _norm(f"{question} {seg.get('line', '')}")
+    places = [words[0] for place, words in snap["destination"]["media_keywords"].get("places", {}).items()
+              if any(_norm(n) in hay for n in [place, *words])]
     qs = []
-    for place, words in mk.get("places", {}).items():
-        if re.search(rf"(?<![a-z0-9]){re.escape(_plain(place))}(?![a-z0-9])", hay):
-            qs += [f"{words[0]} {visual}".strip(), words[0]]
-    default = " ".join(mk["default"][:1])
-    qs += [f"{default} {visual}".strip(), default]
-    return list(dict.fromkeys(q for q in qs if q))
+    for s in clean_subjects(seg.get("subject"), snap)[:1]:
+        qs += [s] + [f"{p} {s}" for p in places]
+    return list(dict.fromkeys(qs))
+
+
+def uses_subjects(script: dict) -> bool:
+    """False for folders made before DR-0015: their media stays exactly as it is."""
+    return any("subject" in s for s in script.get("segments") or [])
+
+
+def _same_group(a: dict, b: dict) -> bool:
+    """Same beat and same main subject: one picture serves both (DR-0015 § 4.7, C-0015-3 relaxed inside a beat)."""
+    return bool(a.get("beat") and a.get("beat") == b.get("beat") and (a.get("subject") or [])[:3] ==
+                (b.get("subject") or [])[:3] and a.get("subject"))
+
+
+def _share_owner(segs: list, i: int):
+    """Index of the scene whose picture scene i shows, None when it has its own."""
+    if segs[i]["kind"] in END_KINDS:
+        return 0
+    group = [j for j, s in enumerate(segs) if s["kind"] not in END_KINDS and (j == i or _same_group(s, segs[i]))]
+    owner = next((j for j in group if segs[j]["kind"] in ("hook", "answer")), group[0])
+    return None if owner == i else owner
+
+
+def missing_scenes(script: dict) -> list:
+    """Scene numbers (1-based) the operator still has to give a picture; closing and sharing scenes follow
+    another scene."""
+    return [n for n, s in enumerate(script.get("segments") or [], 1)
+            if s.get("media_flag") and s.get("kind") not in END_KINDS and s.get("shares") is None]
+
+
+def refused_uploads(script: dict, snap: dict, out_dir: Path) -> list:
+    """canh_N files on scenes that may not use an AI image, whatever script.json says (C-0015-5)."""
+    if not uses_subjects(script):
+        return []
+    out = []
+    for i, s in enumerate(script["segments"]):
+        upload = demo._scene_image_file(out_dir, i)
+        if s["kind"] not in END_KINDS and upload and not ai_ok(s.get("subject"), snap):
+            out.append(f"Cảnh {i + 1}: ảnh {upload.name} không dùng ảnh AI được (địa danh, giấy tờ thật hoặc chủ đề "
+                       f"không cho phép). Mở Studio, bấm \"Bỏ ảnh này\" ở cảnh {i + 1} rồi Dựng lại video.")
+    return out
+
+
+def rejected_stock(script: dict) -> set:
+    """{(provider, id)} the operator marked as a wrong picture on Studio; malformed entries are ignored."""
+    return {(e[0], e[1]) for e in script.get("rejected_media") or []
+            if isinstance(e, list) and len(e) == 2 and e[0] in PROVIDER_DOMAIN
+            and isinstance(e[1], str) and re.fullmatch(r"[A-Za-z0-9_-]{1,40}", e[1])}
+
+
+def unconfirmed_scenes(script: dict, out_dir: Path) -> list:
+    """Scene numbers whose CURRENT picture file was not accepted by a person on Studio (C-0015-12). One yes covers
+    every scene showing that very media entry; a scene following another is not listed beside it."""
+    segs, media = script.get("segments") or [], script.get("media") or []
+
+    def accepted(seg: dict) -> bool:
+        k, ok = seg.get("media"), seg.get("visual_ok")
+        if not (isinstance(k, int) and 0 <= k < len(media) and isinstance(ok, dict)):
+            return False
+        name = str(media[k].get("file") or "")
+        path = out_dir / name
+        if ok.get("file") != name or Path(name).name != name or not path.is_file():
+            return False
+        digest = hashlib.sha256()   # in blocks: a clip can be tens of MB
+        with path.open("rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                digest.update(chunk)
+        return ok.get("sha256") == digest.hexdigest()
+
+    def own(j) -> bool:
+        return isinstance(j, int) and 0 <= j < len(segs) and segs[j].get("shares") is None \
+            and segs[j].get("kind") not in END_KINDS
+
+    yes = {s["media"] for s in segs if accepted(s)}
+    out = []
+    for n, s in enumerate(segs, 1):
+        if s.get("media") in yes:
+            continue
+        owner = 0 if s.get("kind") in END_KINDS else s.get("shares")
+        if own(owner) and owner != n - 1 and s.get("media") == segs[owner].get("media"):
+            continue   # listed under its owner
+        out.append(n)
+    return out
+
+
+def ai_media_problem(m: dict, out_dir: Path, seg: dict, snap: dict):
+    """Why an operator-made AI image may not be used on this scene (C-0015-7), or None."""
+    name = str(m.get("file") or "")
+    if m.get("provider") != "ai" or not AI_UPLOAD_RE.match(name) or Path(name).name != name or m.get("page"):
+        return f"ảnh AI '{name[:60]}' không hợp lệ"
+    if not (out_dir / name).is_file():
+        return f"thiếu file {name}"
+    if not ai_ok(seg.get("subject"), snap):
+        return "cảnh này không được dùng ảnh AI"
+    return None
+
+
+def _find_stock(seg: dict, question: str, snap: dict, out_dir: Path, used: set, searchers: dict, downloader):
+    """Best stock clip / image that shows the scene's subject, downloaded; None when nothing matches."""
+    subjects = clean_subjects(seg.get("subject"), snap)
+    est = max(3.0, len(seg["line"].split()) / 2.6 + 0.6)
+    found = {}
+    for order, provider in enumerate(("pixabay", "pexels", "wikimedia")):
+        for q in _queries(seg, question, snap):
+            try:
+                cands = searchers[provider](q)
+            except Exception as e:
+                log(f"   ⚠️  {provider} '{q}': {str(e)[:100]}")
+                continue
+            for c in cands:
+                key = (c["provider"], c["id"])
+                if key not in used and key not in found and candidate_ok(c, snap, subjects):
+                    fit = 0 if c["duration"] >= est else 1 if c["duration"] * 1.6 >= est else 2
+                    found[key] = ((fit, order), c)
+    for _rank, c in sorted(found.values(), key=lambda x: x[0])[:3]:
+        k = 0
+        while any((out_dir / f"{p}_{k}{e}").exists() for p in ("clip", "img") for e in (".mp4", ".jpg", ".png", ".webp")):
+            k += 1
+        ext = ".mp4" if c["type"] == "video" else {"image/png": ".png", "image/webp": ".webp"}.get(c.get("mime"), ".jpg")
+        name = f"clip_{k}{ext}" if c["type"] == "video" else f"img_{k}{ext}"
+        try:
+            downloader(pick_variant(c)["url"], out_dir / name, c["provider"])
+        except Exception as e:
+            log(f"   ⚠️  {c['provider']} {c['id']}: tải lỗi: {str(e)[:100]}")
+            continue
+        return {"file": name, "provider": c["provider"], "id": c["id"], "page": c["page"],
+                "author": c["author"], "license": c["license"], "type": c["type"]}
+    return None
+
+
+def card_allowed(seg: dict, snap: dict) -> bool:
+    """C-0017-1: only a hook or answer with its own picture slot that may not use an AI image (judged again here)."""
+    return seg.get("kind") in ("hook", "answer") and seg.get("shares") is None and not ai_ok(seg.get("subject"), snap)
+
+
+def card_words(n: int, seg: dict, facts: list, snap: dict) -> str:
+    """C-0017-2: card_text only when short, drawable and backed by the quotes of this scene's facts; else the line."""
+    text = re.sub(r"\s+", " ", str(seg.get("card_text") or "")).strip()
+    quotes = " ".join(f["quote"] for f in facts if f["id"] in (seg.get("fact_ids") or []))
+    ok = (text and len(text.split()) <= MAX_CARD_WORDS and not numbers_missing(text, quotes, snap["audience"])
+          and not number_words_in(text, snap) and not unsupported_chars(text)
+          and all(re.search(rf"(?<![\w]){re.escape(w)}(?![\w])", quotes, re.I) for w in banned_in(text, snap)))
+    if text and not ok:
+        log(f"   ⚠️  Cảnh {n}: chữ trên thẻ '{text[:60]}' không đạt (quá {MAX_CARD_WORDS} từ, hoặc có số/từ mà câu "
+            f"trích không có), thẻ dùng lời đọc")
+    return text if ok else seg["line"]
+
+
+def draw_card(path: Path, text: str, seg: dict, facts: list, snap: dict) -> None:
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", (W, H), CARD_BG)
+    d = ImageDraw.Draw(img)
+    labels, one = snap["audience"]["labels"], {"segments": [seg]}
+    scratch = ImageDraw.Draw(Image.new("L", (1, 1)))
+    # card_text always fits at 88 px or more; only a long spoken line (the fallback) has to shrink
+    for size in (120, 104, 88, 76, 64, 56):
+        font = demo._font(size)
+        height = demo._text_block(scratch, text, 0, font, max_w=W - 220, stroke=0, gap=24)
+        if height <= 660:
+            break
+    y = 710 - height // 2
+    d.rounded_rectangle([W // 2 - 90, y - 70, W // 2 + 90, y - 56], radius=7, fill="#FFD166")
+    y = demo._text_block(d, text, y, font, max_w=W - 220, stroke=0, gap=24) + 56
+    names = "; ".join(source_names(one, facts))
+    if names:   # a question card states no fact, so it cites nothing
+        y = demo._text_block(d, labels["source"].format(source=names), y, demo._font(38, bold=False), color="#D7EEF2",
+                             max_w=W - 240, stroke=0)
+        demo._text_block(d, labels["info_as_of"].format(month_year=info_month_year(one, facts, snap)), y + 6,
+                         demo._font(38, bold=False), color="#D7EEF2", stroke=0)
+    img.save(path)
 
 
 def build_media(script: dict, topic: dict, snap: dict, out_dir: Path, searchers: dict = None,
-                downloader=None) -> None:
-    """Pick one clip/image per scene (the outro reuses the hook's), download, fill script['media'] + segment['media']."""
+                downloader=None, facts: list = None) -> None:
+    """Give every scene its picture, on every build: the operator's canh_N wins, else the stock already chosen for
+    the same subject, else a new search. Nothing is borrowed from another scene (only the outro follows the hook);
+    a scene without a picture gets media_flag "missing" (C-0015-3)."""
+    if not uses_subjects(script):
+        return
+    refused = refused_uploads(script, snap, out_dir)
+    if refused:
+        raise ValueError(" ".join(refused))
     searchers = searchers or {"pixabay": search_pixabay, "pexels": search_pexels, "wikimedia": search_wikimedia}
     downloader = downloader or download_media
-    segs, media, used = script["segments"], [], set()
+    segs = script["segments"]
+    suffix = snap["audience"].get("ai_prompt_suffix", "")
+    picked = [None] * len(segs)
+    rejected = rejected_stock(script)   # never chosen again, for any scene (C-0015-14)
+    for seg in segs:
+        old_stock = (seg.get("stock") or {}).get("media") or {}
+        if (old_stock.get("provider"), old_stock.get("id")) in rejected:
+            seg.pop("stock")
     log(f"🖼️  Tìm clip/ảnh cho {len(segs)} cảnh...")
-    for n, seg in enumerate(segs):
-        if seg["kind"] == "outro":
-            seg["media"] = segs[0]["media"]
+    for i, seg in enumerate(segs):
+        seg.pop("shares", None)
+        if seg["kind"] in END_KINDS:
             continue
-        est = max(3.0, len(seg["line"].split()) / 2.6 + 0.6)
-        chosen = None
-        for provider in ("pixabay", "pexels", "wikimedia"):
-            for q in _queries(seg, topic["question"], snap):
-                try:
-                    cands = searchers[provider](q)
-                except Exception as e:
-                    log(f"   ⚠️  {provider} '{q}': {str(e)[:100]}")
-                    continue
-                cands = [c for c in cands if (c["provider"], c["id"]) not in used and candidate_ok(c, snap)]
-                cands.sort(key=lambda c: 0 if c["duration"] >= est else 1 if c["duration"] * 1.6 >= est else 2)
-                for c in cands[:3]:
-                    k = len(media)
-                    var = pick_variant(c)
-                    ext = ".mp4" if c["type"] == "video" else {"image/png": ".png", "image/webp": ".webp"}.get(c.get("mime"), ".jpg")
-                    name = f"clip_{k}{ext}" if c["type"] == "video" else f"img_{k}{ext}"
-                    try:
-                        downloader(var["url"], out_dir / name, provider)
-                    except Exception as e:
-                        log(f"   ⚠️  {provider} {c['id']}: tải lỗi: {str(e)[:100]}")
-                        continue
-                    chosen = {"file": name, "provider": provider, "id": c["id"], "page": c["page"],
-                              "author": c["author"], "license": c["license"], "type": c["type"]}
-                    break
-                if chosen:
-                    break
-            if chosen:
-                break
-        if not chosen:
-            if not media:
-                raise RuntimeError(f"Không tìm được clip/ảnh hợp lệ cho cảnh {n + 1} "
-                                   f"(kiểm PIXABAY_API_KEY / từ khoá trong hồ sơ điểm đến)")
-            log(f"   ⚠️  Cảnh {n + 1}: không có clip mới, dùng lại clip của cảnh trước")
-            seg["media"] = segs[n - 1]["media"]
+        subjects = clean_subjects(seg.get("subject"), snap)
+        if seg.get("prompt_subject") != subjects:   # the operator changed the subject: the old prompt is stale
+            first = seg.get("original_prompt") or {}   # back to the first subject: its detailed prompt returns
+            seg["image_prompt"] = (first.get("prompt", "") if first.get("subject") == subjects
+                                   else f"Close-up photo of {', '.join(subjects)}" if subjects else "")
+            seg["prompt_subject"] = subjects
+        seg["ai_ok"] = ai_ok(seg.get("subject"), snap)
+        seg["ai_first"] = bool(segs[0].get("compare") and seg["ai_ok"])   # stock cannot tell the two versions apart
+        prompt = (seg.get("image_prompt") or "").rstrip(" .,")
+        seg["paste_prompt"] = f"{prompt}, {suffix}" if seg["ai_ok"] else ""
+        upload = demo._scene_image_file(out_dir, i)
+        if upload:   # seg["stock"] stays, so "remove this picture" brings back the very clip the operator saw
+            picked[i] = {"file": upload.name, "provider": "ai", "type": "image", "license": "AI-generated",
+                         "author": "AI-generated image (Gemini app), operator", "page": "", "id": upload.stem}
             continue
-        used.add((chosen["provider"], chosen["id"]))
-        media.append(chosen)
-        seg["media"] = len(media) - 1
-        log(f"   Cảnh {n + 1}: {chosen['provider']} {chosen['id']} ({chosen['license']})")
+        if _share_owner(segs, i) is not None:   # shows the picture of another scene of its beat
+            seg["shares"] = _share_owner(segs, i)
+            seg.pop("stock", None)
+            continue
+        kept = seg.get("stock") or {}
+        m = kept.get("media")
+        if (m and not seg["ai_first"] and kept.get("subject") == subjects
+                and (out_dir / str(m.get("file"))).is_file()):
+            picked[i] = m
+    for i, seg in enumerate(segs):
+        if (seg["kind"] in END_KINDS or seg.get("shares") is not None or picked[i] or seg["ai_first"]
+                or not clean_subjects(seg.get("subject"), snap)):
+            continue
+        # taken by other scenes, also hidden behind their uploads; this scene's own old clip may come back
+        taken = picked + [(s.get("stock") or {}).get("media") for j, s in enumerate(segs) if j != i]
+        used = rejected | {(m["provider"], m["id"]) for m in taken if m and m["provider"] != "ai"}
+        picked[i] = _find_stock(seg, topic["question"], snap, out_dir, used, searchers, downloader)
+    known, drawn = {f["id"] for f in facts or []}, {}   # drawn: scene index -> words on its card
+
+    def card(i: int, words: str) -> None:
+        name = f"_the_{i + 1}.png"   # "_": never uploaded to Drive (C-0014-4)
+        draw_card(out_dir / name, words, segs[i], facts or [], snap)
+        drawn[i] = words
+        picked[i] = {"file": name, "provider": "card", "type": "image", "id": f"the_{i + 1}", "license": "",
+                     "author": "", "page": ""}
+
+    for i, seg in enumerate(segs):   # DR-0017: a scene that can get no picture shows its words instead
+        if seg["kind"] == "hook":   # the question card: outside the MAX_CARDS limit
+            if facts is not None and not picked[i] and not seg.get("no_card") and card_allowed(seg, snap):
+                card(i, seg.get("text") or seg["line"])
+            continue
+        owner = seg.get("shares")
+        if seg["kind"] != "answer" or picked[i] or not known & set(seg.get("fact_ids") or []):
+            continue
+        if owner is not None and (owner not in drawn or segs[owner]["kind"] != "answer"):
+            continue
+        words = card_words(i + 1, seg, facts, snap)
+        if owner is not None:
+            if words == drawn[owner]:
+                continue
+            seg.pop("shares")   # never show another answer's card while this one is spoken
+        if seg.get("no_card") or not card_allowed(seg, snap):
+            continue
+        if sum(segs[k]["kind"] == "answer" for k in drawn) < MAX_CARDS:
+            card(i, words)
+    for i, seg in enumerate(segs):
+        if seg["kind"] in END_KINDS:
+            seg["shares"] = 0
+        elif seg.get("shares") is not None:
+            picked[i] = picked[seg["shares"]]
+    media = []
+    for i, seg in enumerate(segs):
+        m = picked[0 if seg["kind"] in END_KINDS else i]
+        seg.pop("media", None)
+        seg.pop("media_flag", None)
+        if not m:
+            seg["media_flag"] = "missing"
+            log(f"   ⚠️  Cảnh {i + 1}: chưa có hình đúng nội dung")
+            continue
+        if m not in media:
+            media.append(m)
+        seg["media"] = media.index(m)
+        if seg["kind"] not in END_KINDS and seg.get("shares") is None and m["provider"] not in ("ai", "card"):
+            seg["stock"] = {"media": m, "subject": clean_subjects(seg.get("subject"), snap)}
+        log(f"   Cảnh {i + 1}: {m['provider']} {m['id']} ({m['license']})")
     script["media"] = media
+    wanted = sum(1 for i, s in enumerate(segs) if s["kind"] not in END_KINDS and s.get("shares") is None
+                 and (picked[i]["provider"] == "ai" if picked[i] else s.get("ai_ok")))
+    if wanted > MAX_AI_IMAGES:
+        log(f"   ⚠️  Video này cần {wanted} ảnh AI, nhiều hơn mức {MAX_AI_IMAGES} ảnh mỗi video")
+
+
+def write_prompts(out_dir: Path, script: dict, snap: dict) -> None:
+    """prompts.txt lists EVERY scene still without a picture (Studio shows "Cần ảnh" while it exists)."""
+    if not uses_subjects(script):
+        return
+    path = out_dir / "prompts.txt"
+    missing = missing_scenes(script)
+    if not missing:
+        path.unlink(missing_ok=True)
+        return
+    lines = ["CẢNH CÒN THIẾU HÌNH",
+             "Cách làm: mở gemini.google.com, dán gợi ý của từng cảnh, tải ảnh về, vào Studio bấm "
+             "\"Tải ảnh AI cho cảnh này\" ở đúng cảnh đó.",
+             "Tải đủ ảnh cho mọi cảnh rồi mới bấm \"Dựng lại video\", chỉ bấm một lần.",
+             "Chỉ tải ảnh bạn tự tạo bằng Gemini, không tải ảnh lấy trên mạng.", "=" * 60]
+    for n in missing:
+        seg = script["segments"][n - 1]
+        if seg.get("ai_ok"):
+            body = seg.get("paste_prompt", "")
+        elif (seg.get("kind") == "answer" and card_allowed(seg, snap) and not seg.get("no_card")
+              and sum(m.get("provider") == "card" and m.get("file") != "_the_1.png"   # _the_1 is the hook's
+                      for m in script.get("media") or []) >= MAX_CARDS):
+            body = (f"Video đã có {MAX_CARDS} thẻ chữ nên cảnh {n} không được thêm thẻ. Đổi Chủ đề hình sang tên "
+                    f"tiếng Anh cụ thể hơn của thứ trong cảnh rồi bấm Dựng lại video. Vẫn không có thì video này "
+                    f"chưa đăng được.")
+        elif not clean_subjects(seg.get("subject"), snap):
+            body = (f"Cảnh {n} chưa có Chủ đề hình. Nhập Chủ đề hình (tiếng Anh, 1 đến 3 cụm) trên Studio rồi bấm "
+                    f"Dựng lại video.")
+        elif not snap["pillar"].get("ai_images"):
+            body = (f"Cảnh {n}: chủ đề của video này không dùng ảnh AI, và chưa tìm thấy ảnh thật khớp. Đổi Chủ đề "
+                    f"hình sang tên tiếng Anh cụ thể hơn của thứ trong cảnh rồi bấm Dựng lại video. Vẫn không có thì "
+                    f"video này chưa đăng được.")
+        else:
+            body = (f"Cảnh {n} vẽ địa danh/quán/người/giấy tờ thật nên không dùng ảnh AI được, và chưa tìm thấy ảnh "
+                    f"thật khớp. Đổi Chủ đề hình sang món ăn hoặc đồ vật trong cảnh hoặc sửa lời cảnh này, rồi bấm "
+                    f"Dựng lại video.")
+        also = [str(k) for k, s in enumerate(script["segments"], 1) if s.get("shares") == n - 1]
+        head = f"CẢNH {n} — {', '.join(seg.get('subject') or []) or '-'}"
+        head += f" (ảnh này dùng chung cho cảnh {', '.join(also)})" if also else ""
+        lines += [head, "-" * 60, body, "=" * 60]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
 
 
 def write_credits(out_dir: Path, script: dict) -> None:
     lines = ["Credits (media used in this video)", ""]
     for i, m in enumerate(script.get("media", [])):
         scenes = [str(n + 1) for n, s in enumerate(script["segments"]) if s.get("media") == i]
+        if m["provider"] == "card":   # drawn by this program: nobody to credit
+            continue
+        if m["provider"] == "ai":
+            lines.append(f"- AI-generated image {m['file']} (scene {', '.join(scenes) or '-'}): {m['author']}")
+            continue
         lines.append(f"- {m['provider'].capitalize()} {m['type']} {m['id']} (scene {', '.join(scenes) or '-'}): "
                      f"{m['author']}, {m['license']} - {m['page']}")
     (out_dir / "credits.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -1390,15 +2000,32 @@ def write_credits(out_dir: Path, script: dict) -> None:
 # 6. Voice: edge-tts only in P1 (T-12). The voice comes from the profile snapshot, never from TTS_VOICE.
 # ---------------------------------------------------------------------------
 
+def _pronunciation_re(mapping: dict):
+    keys = sorted(mapping, key=len, reverse=True)
+    return re.compile("(?<!\\w)(?:" + "|".join(re.escape(k) for k in keys) + ")(?!\\w)", re.I)
+
+
+def respelled_words(script: dict, snap: dict) -> list:
+    """[{"word", "say", "scenes"}] for every word tts_text() replaces, so a person can check it by ear (C-0015-10)."""
+    mapping = snap["destination"].get("pronunciations", {}).get(snap["script_lang"], {})
+    if not mapping:
+        return []
+    pat, keys, found = _pronunciation_re(mapping), {k.casefold(): k for k in mapping}, {}
+    for n, seg in enumerate(script["segments"], 1):
+        for m in pat.finditer(re.sub(r"\[[^\]]*\]", "", seg.get("line", ""))):
+            word = keys.get(m.group(0).casefold())
+            if word and n not in found.setdefault(word, []):
+                found[word].append(n)
+    return [{"word": w, "say": mapping[w], "scenes": scenes} for w, scenes in found.items()]
+
+
 def apply_pronunciations(text: str, mapping: dict) -> str:
     """Whole-word, case-insensitive replacement, longer phrases first, in a single pass (a replacement is never
     re-replaced). Only used for the text sent to TTS (D-10)."""
     if not mapping:
         return text
-    keys = sorted(mapping, key=len, reverse=True)
     lowered = {k.casefold(): v for k, v in mapping.items()}
-    pat = re.compile("(?<!\\w)(?:" + "|".join(re.escape(k) for k in keys) + ")(?!\\w)", re.I)
-    return pat.sub(lambda m: lowered.get(m.group(0).casefold(), m.group(0)), text)
+    return _pronunciation_re(mapping).sub(lambda m: lowered.get(m.group(0).casefold(), m.group(0)), text)
 
 
 def tts_text(line: str, snap: dict) -> str:
@@ -1448,7 +2075,9 @@ def voice_segments(script: dict, snap: dict, out_dir: Path, indexes: list, tts=N
     tmp = {i: out_dir / f"_new_audio_{i}.mp3" for i in indexes}
     try:
         for i in indexes:
-            asyncio.run(tts(tts_text(script["segments"][i]["line"], snap), v["voice"], v["rate"], v["pitch"], str(tmp[i])))
+            role = (snap["audience"]["voices"].get("edge_roles") or {}).get(script["segments"][i].get("kind"), {})
+            asyncio.run(tts(tts_text(script["segments"][i]["line"], snap), v["voice"], role.get("rate", v["rate"]),
+                            role.get("pitch", v["pitch"]), str(tmp[i])))
             MP3(str(tmp[i]))   # unreadable file -> error
     except Exception as e:
         for p in tmp.values():
@@ -1500,7 +2129,7 @@ def _parts_needed(text: str, font, draw) -> int:
     return max(k, 1)
 
 
-def subtitle_chunks(seg: dict, langs: list, fonts: dict, draw) -> list:
+def subtitle_chunks(seg: dict, langs: list, fonts: dict, draw, max_words: int = 0) -> list:
     """Cut one scene's text into pieces of at most 2 lines per language (T-18). Returns
     [{"main": str, "subs": {lang: str}, "weight": int}]; time is shared by `weight` (characters)."""
     line = seg["line"]
@@ -1511,7 +2140,8 @@ def subtitle_chunks(seg: dict, langs: list, fonts: dict, draw) -> list:
               for i in range(len(sents))] if aligned else [(line, {l: subs.get(l, "") for l in langs})])
     chunks = []
     for main, sd in units:
-        k = max([_parts_needed(main, fonts["main"], draw)] +
+        k = max([_parts_needed(main, fonts["main"], draw),
+                 -(-len(main.split()) // max_words) if max_words else 1] +
                 [_parts_needed(t, fonts["sub"], draw) for t in sd.values() if t])
         mp = _split_balanced(main.split(), k)
         sp = {l: _split_balanced(t.split(), k) if t else [] for l, t in sd.items()}
@@ -1541,6 +2171,8 @@ def _base_overlay(seg: dict, script: dict, facts: list, snap: dict, media: dict)
 
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
+    if media and media["provider"] == "card" and seg["kind"] not in END_KINDS:   # already text: no second headline
+        return img
     for y in range(0, 640):
         d.line([(0, y), (W, y)], fill=(0, 0, 0, int(165 * (1 - y / 640))))
     for y in range(1200, H):
@@ -1548,15 +2180,18 @@ def _base_overlay(seg: dict, script: dict, facts: list, snap: dict, media: dict)
     labels = snap["audience"]["labels"]
     if seg["text"]:
         demo._text_block(d, seg["text"], 230, demo._font(BIG_SIZE), max_w=W - 140, stroke=6, gap=18)
-    if seg["kind"] == "outro":
+    if seg["kind"] == "outro" or (seg["kind"] == "teaser" and script["segments"][-1] is seg):
         names = "; ".join(source_names(script, facts)) or "-"
         y = demo._text_block(d, labels["info_as_of"].format(month_year=info_month_year(script, facts, snap)), 820,
                              demo._font(52), stroke=5)
         demo._text_block(d, labels["source"].format(source=names), y + 24, demo._font(40, bold=False),
                          color="#EEEEEE", max_w=W - 200, stroke=4)
-    if media and media["license"].lower().startswith("cc"):   # just above the subtitles: clear of the bottom ~350 px TikTok UI
+    if media and media.get("license", "").lower().startswith("cc"):   # just above the subtitles: clear of the bottom ~350 px TikTok UI
         d.text((40, SUB_Y - 44), labels["photo_credit"].format(author=media["author"], license=media["license"]),
                font=demo._font(26, bold=False), fill="white", stroke_width=3, stroke_fill="black")
+    if media and media["provider"] == "ai":   # C-0015-6: top left, above the big text
+        d.text((40, 170), labels["ai_image"], font=demo._font(30, bold=False), fill="white", stroke_width=3,
+               stroke_fill="black")
     return img
 
 
@@ -1589,25 +2224,50 @@ def _ffmpeg(cmd: list) -> None:
         raise RuntimeError(f"FFmpeg failed with exit code {result.returncode}")
 
 
-def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, draw, dest, temp) -> tuple:
+# a picture shown again is framed differently: (zoom expression, vertical anchor) for its 2nd, 3rd... use
+_STILL_MOVES = [("min(1+0.0006*on,1.12)", "(ih-ih/zoom)/2"), ("max(1.14-0.0006*on,1.02)", "(ih-ih/zoom)*0.25"),
+                ("min(1.06+0.0006*on,1.18)", "(ih-ih/zoom)*0.75")]
+_VIDEO_ZOOMS = [1.0, 1.12, 1.22]
+
+
+def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, draw, dest, temp, use: int = 0) -> tuple:
     """One scene -> silent mp4 of exactly `dur` seconds: media covering the frame (scaled to 1080 first),
     dark gradients, big text, subtitle pieces switched on and off by time. Returns (note, subtitle pieces)."""
-    langs = snap["subtitle_langs"]
-    path = out_dir / m["file"]
+    from PIL import Image, ImageDraw
+
+    # subtitles_vi=false only keeps them off the video: the operator still reads them on Studio (DR-0015 § 4.9)
+    langs = [] if (snap.get("series") or {}).get("subtitles_vi") is False else snap["subtitle_langs"]
+    if m is None:   # no picture yet: a dark card that says so, never another scene's footage
+        path = out_dir / f"_scene_{i}_card.png"
+        card = Image.new("RGB", (W, H), (28, 28, 34))
+        owner = 0 if seg["kind"] in END_KINDS else seg.get("shares")
+        demo._text_block(ImageDraw.Draw(card), f"Thiếu hình cảnh {(i if owner is None else owner) + 1}", 640,
+                         demo._font(64))
+        card.save(path)
+        temp.append(path)
+    else:
+        path = out_dir / m["file"]
+        if m["provider"] == "card" and seg["kind"] in END_KINDS:   # closing text goes on the bare background
+            path = out_dir / f"_scene_{i}_card.png"
+            Image.new("RGB", (W, H), CARD_BG).save(path)
+            temp.append(path)
     inputs = []
-    if m["type"] == "video":
+    if m and m["type"] == "video":
         _, _, cdur = _clip_info(path)
         slow = 1.0 if cdur <= 0 or cdur >= dur else min(dur / cdur, MAX_SLOWDOWN)   # slower, never reversed
         pad = max(dur - (cdur * slow if cdur > 0 else 0), 0) + 0.1                  # then hold the last frame
         inputs += ["-threads", "2", "-i", str(path)]
-        chain = (f"[0:v]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,"
+        z = _VIDEO_ZOOMS[use % len(_VIDEO_ZOOMS)]
+        zw, zh = int(W * z) // 2 * 2, int(H * z) // 2 * 2
+        chain = (f"[0:v]scale={zw}:{zh}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1,"
                  f"setpts={slow:.4f}*PTS,fps={FPS},tpad=stop_mode=clone:stop_duration={pad:.3f},"
                  f"trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[c]")
         note = path.name + (f" (x{slow:.2f} slower)" if slow > 1.01 else "")
     else:
         inputs += ["-i", str(path)]   # one frame in; zoompan makes all frames (a looped input would queue 14 MB frames)
+        zoom, anchor = _STILL_MOVES[use % len(_STILL_MOVES)]
         chain = (f"[0:v]scale=1620:2880:force_original_aspect_ratio=increase,crop=1620:2880,"
-                 f"zoompan=z='min(1+0.0006*on,1.12)':d={int(dur * FPS) + 2}:x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':"
+                 f"zoompan=z='{zoom}':d={int(dur * FPS) + 2}:x='iw/2-(iw/zoom/2)':y='{anchor}':"
                  f"s={W}x{H}:fps={FPS},setsar=1,trim=duration={dur:.3f},setpts=PTS-STARTPTS,format=yuv420p[c]")
         note = path.name + " (still, zoom)"
     filters, k = [chain], 1
@@ -1618,7 +2278,7 @@ def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, d
     filters.append(f"[c][{k}:v]overlay=0:0:format=auto[o0]")
     k += 1
     cur = "o0"
-    chunks = subtitle_chunks(seg, langs, fonts, draw)
+    chunks = subtitle_chunks(seg, langs, fonts, draw, STORY_SUB_WORDS if script.get("format") == "story" else 0)
     total_w = sum(c["weight"] for c in chunks)
     acc = 0
     for j, c in enumerate(chunks):
@@ -1648,7 +2308,28 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
 
     segs, media = script["segments"], script["media"]
     n = len(segs)
-    for m in media:
+    for k, m in enumerate(media):
+        if m.get("provider") == "ai":   # never through the stock checks (C-0015-7)
+            users = [i for i, s in enumerate(segs) if s.get("media") == k]
+            src = next((i for i in users if Path(str(m.get("file"))).stem == f"canh_{i + 1}"), None)
+            why = ai_media_problem(m, out_dir, segs[src] if src is not None else {}, snap)
+            # others may show it only as a closing scene after the hook, or inside the same beat and subject
+            if not why and (src is None or any(
+                    u != src and not (segs[u]["kind"] in END_KINDS and src == 0) and not _same_group(segs[u], segs[src])
+                    for u in users)):
+                why = "ảnh của cảnh khác"
+            if why:
+                at = src if src is not None else (users or [0])[0]
+                raise ValueError(f"Cảnh {at + 1}: ảnh {m.get('file')} không được dùng (C-0015-7): {why}")
+            continue
+        if m.get("provider") == "card":   # C-0017-1: only on the scene it was drawn for, or sharing its picture
+            users = [i for i, s in enumerate(segs) if s.get("media") == k]
+            src = next((i for i in users if m.get("file") == f"_the_{i + 1}.png"), None)
+            if (src is None or not card_allowed(segs[src], snap) or not (out_dir / m["file"]).is_file()
+                    or any(u != src and not (segs[u]["kind"] in END_KINDS and src == 0)
+                           and not _same_group(segs[u], segs[src]) for u in users)):
+                raise ValueError(f"Thẻ chữ {m.get('file')} không được dùng (C-0017-1)")
+            continue
         why = media_problem(m)
         if why:
             raise ValueError(f"Media {m.get('file')} không được dùng (C-0002-3): {why}")
@@ -1670,10 +2351,12 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
             dur = (s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0)
             seg["scene_dur"], seg["speech_trim"] = round(dur, 3), [round(s0, 3), round(s1, 3)]
             plan.append((s0, s1))
-            m = media[seg["media"]]
+            m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
             scene_mp4 = out_dir / f"_scene_{i}.mp4"
             temp.append(scene_mp4)
-            note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw, scene_mp4, temp)
+            use = sum(1 for s in segs[:i] if m and s.get("media") == seg.get("media"))
+            note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw, scene_mp4,
+                                         temp, use)
             scene_files.append(scene_mp4)
             log(f"   Scene {i + 1} [{seg['kind']}]: {dur:.1f}s  {note}  ({pieces} subtitle piece(s))")
         # Join: video copied scene after scene (hard cuts, nothing buffered); audio joined in one filter so it has no gaps
@@ -1698,10 +2381,18 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
         _ffmpeg(cmd)
         video = out_dir / "video.mp4"
         os.replace(tmp_video, video)
+        script["respelled"] = respelled_words(script, snap)
     finally:
         for p in temp:
             p.unlink(missing_ok=True)
-    log(f"✅ Video: {video}  ({video.stat().st_size / 1e6:.1f} MB, {sum(s['scene_dur'] for s in segs):.1f}s)")
+    total = sum(s["scene_dur"] for s in segs)
+    log(f"✅ Video: {video}  ({video.stat().st_size / 1e6:.1f} MB, {total:.1f}s)")
+    if script.get("format") == "story" and not STORY_SECONDS[0] <= total <= STORY_SECONDS[1]:
+        if total < STORY_SECONDS[0]:
+            log(f"   ⚠️  Video ngắn hơn {STORY_SECONDS[0]} s ({total:.0f} s) vì ít dữ kiện; muốn dài hơn thì thêm nguồn "
+                f"(source_urls / facts_manual), không độn lời")
+        else:
+            log(f"   ⚠️  Video dài hơn {STORY_SECONDS[1]} s ({total:.0f} s)")
     return str(video)
 
 
@@ -1713,7 +2404,7 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
 EXIT_DRIVE_FAILED = 7   # Drive upload failed on --approve: nothing is marked done, the folder stays
 
 
-def _set_sheet_status(topic: dict, status: str, only_from=("", "review")) -> None:
+def _set_sheet_status(topic: dict, status: str, only_from=("", "review", "needs_images")) -> None:
     """Update the row of this video in the Travel tab (T-7). Quiet no-op when no sheet is set up. A status the
     operator typed by hand (skip, done...) is never overwritten: only rows whose status is in `only_from` change."""
     sheet_ref = os.environ.get("SPREADSHEET_ID", "")
@@ -1747,17 +2438,26 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
     cc = [m for m in script.get("media", []) if m["license"].lower().startswith("cc")]
     credits = "\n".join(f"- {m['author']}, {m['license']}: {m['page']}" for m in cc)
     pinned = (f"\n=== BÌNH LUẬN GHIM (credits ảnh CC) ===\n{credits}\n" if cc else "")
+    media = script.get("media", [])
+    ai_scenes = [str(n) for n, s in enumerate(script["segments"], 1)
+                 if isinstance(s.get("media"), int) and media[s["media"]]["provider"] == "ai"]
+    ai_label = (f"[ ] Giọng đọc máy và ảnh AI ở cảnh {', '.join(ai_scenes)}: BẮT BUỘC bật nhãn 'Nội dung do AI tạo' "
+                f"(Cài đặt khác)\n" if ai_scenes
+                else "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n")
+    said = "".join(f"- {r['word']} → {r['say']} (cảnh {', '.join(map(str, r['scenes']))})\n"
+                   for r in respelled_words(script, snap))
+    heard = f"\n=== NGHE KIỂM CÁCH ĐỌC ===\n{said}" if said else ""
     path = out_dir / "post.txt"
     path.write_text(
         "=== CAPTION (copy) ===\n"
         f"{caption}\n"
-        f"{pinned}\n"
+        f"{pinned}{heard}\n"
         "=== CHECKLIST ĐĂNG ===\n"
         "[ ] Lấy video.mp4 về điện thoại (app Google Drive hoặc AirDrop)\n"
         "[ ] TikTok → + → Tải lên → chọn video\n"
         "[ ] Dán caption ở trên\n"
         "[ ] KHÔNG gắn sản phẩm / giỏ hàng (video này không bán hàng)\n"
-        "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n"
+        + ai_label
         + ("[ ] Dán credits ở trên vào bình luận ghim (có ảnh CC BY / BY-SA)\n" if cc else "")
         + "[ ] Đăng → ghi lại số liệu 48 giờ sau vào TODO.md\n", encoding="utf-8")
     log(f"\n📦 Upload kit ready: {path}")
@@ -1845,6 +2545,11 @@ def render_only(d: Path, revoice_all: str = None) -> int:
     if stale:
         log(_stale_message(stale, d, snap).replace("[FACTS_STALE] ", "⚠️  (vẫn dựng, nhưng chưa duyệt được) ", 1))
     segs = script["segments"]
+    refused = refused_uploads(script, snap, d)   # before any audio is touched
+    if refused:
+        for line in refused:
+            log(f"❌ {line}")
+        return 1
     if revoice_all:
         if revoice_all != "edge":
             log("❌ Video du lịch chỉ dùng giọng edge-tts (--revoice-all edge)")
@@ -1862,12 +2567,16 @@ def render_only(d: Path, revoice_all: str = None) -> int:
             return EXIT_REVOICE_FAILED
     _write_json(d / "script.json", script)   # keep new audio metadata even if the render below fails
     (d / "post.txt").unlink(missing_ok=True)  # a new video needs a new approval
+    build_media(script, topic, snap, d, facts=facts)   # picks up canh_N, searches again for scenes without a picture
+    _write_json(d / "script.json", script)
+    write_prompts(d, script, snap)
     write_credits(d, script)
     render(script, facts, snap, d)
     script.pop("needs_render", None)
     _write_json(d / "script.json", script)
-    _set_sheet_status(topic, "review")   # only when the row is empty / review: never over a hand-set status
-    log(f"\n{'review':<24} {d}")
+    status = "needs_images" if missing_scenes(script) else "review"
+    _set_sheet_status(topic, status)   # never over a hand-set status
+    log(f"\n{status:<24} {d}")
     return 0
 
 
@@ -1876,6 +2585,19 @@ def approve(d: Path, keep_local: bool = False) -> int:
     snap = topic["profile_snapshot"]
     if script.get("needs_render") or not (d / "video.mp4").is_file():
         log("❌ The video is older than the latest edits — render it again before approving")
+        return EXIT_NOT_READY
+    missing = missing_scenes(script)
+    if missing or (d / "prompts.txt").is_file():
+        log(f"❌ Còn cảnh chưa có hình (cảnh {', '.join(map(str, missing)) or '?'}), chưa duyệt được. Tạo ảnh theo "
+            f"prompts.txt, tải lên Studio rồi bấm Dựng lại video.")
+        return EXIT_NOT_READY
+    if not uses_subjects(script):
+        log("❌ Video này tạo bằng bản cũ, hình chưa được kiểm. Tạo lại video từ Sheet.")
+        return EXIT_NOT_READY
+    unseen = unconfirmed_scenes(script, d)   # no flag or CLI path skips this (C-0015-15)
+    if unseen:
+        log(f"❌ Còn cảnh {', '.join(map(str, unseen))} chưa xác nhận hình, chưa duyệt được. Mở Studio để xem và xác "
+            f"nhận hình từng cảnh (bấm Dùng hình này hoặc Hình sai, đổi hình khác).")
         return EXIT_NOT_READY
     errs = check_script(script, facts, snap, topic["question"], strict=False)
     if errs:
@@ -1946,11 +2668,13 @@ def run_row(row: dict, args, base_dir: Path, tab: str) -> dict:
     try:
         dest = row.get("destination", "").strip() or _default("TRAVEL_DESTINATION", "destination", args.destination)
         aud = row.get("audience", "").strip() or _default("TRAVEL_AUDIENCE", "audience", args.audience)
-        snap = load_profiles(dest, aud, pillar)
+        series = row.get("series", "").strip()
+        snap = load_profiles(dest, aud, pillar, series)
     except ProfileError as e:
         log(f"❌ {question[:60]}: {e}")
         return {"status": "error", "error": str(e)}
     topic = {"kind": "travel", "question": question, "destination": dest, "audience": aud, "pillar": pillar,
+             "series": series,
              "source_urls": row.get("source_urls", "").strip(), "notes": row.get("notes", "").strip(),
              "facts_manual": row.get("facts_manual", "").strip(), "tab": tab,
              "created": datetime.now().isoformat(timespec="seconds"), "profile_snapshot": snap}
@@ -2013,15 +2737,21 @@ def _run_row_body(topic: dict, snap: dict, out_dir: Path, args) -> dict:
         return {"status": "needs_sources", "dir": str(out_dir), "error": "; ".join(errs[:3])}
     script["needs_render"] = True
     _write_json(out_dir / "script.json", script)
-    build_media(script, topic, snap, out_dir)
+    build_media(script, topic, snap, out_dir, facts=facts)
     _write_json(out_dir / "script.json", script)
     voice_segments(script, snap, out_dir, list(range(len(script["segments"]))))
     _write_json(out_dir / "script.json", script)
+    write_prompts(out_dir, script, snap)
     write_credits(out_dir, script)
     render(script, facts, snap, out_dir)
     script.pop("needs_render", None)
     _write_json(out_dir / "script.json", script)
 
+    if missing_scenes(script):
+        _set_sheet_status(topic, "needs_images")
+        log(f"\n🖼️  Còn cảnh chưa có hình. Xem {out_dir / 'prompts.txt'}, tải ảnh lên tại "
+            f"http://127.0.0.1:8000/studio rồi bấm Dựng lại video.")
+        return {"status": "needs_images", "dir": str(out_dir)}
     if args.skip_approval:
         return _approve_now(topic, out_dir, args)
     if demo.approval_mode() == "terminal":

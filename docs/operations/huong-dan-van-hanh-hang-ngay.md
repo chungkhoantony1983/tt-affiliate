@@ -346,14 +346,99 @@ Muốn chọn điểm đến hoặc đối tượng khác với mặc định (h
 ```bash
 .venv/bin/python demo.py --travel --sheet --destination vn --audience en-us
 ```
-Máy lấy hàng đầu tiên có `status` trống, tải trang nguồn, kiểm câu trích, viết kịch bản, tìm clip (chỉ Pixabay, Pexels, Wikimedia), đọc giọng miễn phí (edge-tts, không tốn lượt Gemini), dựng video rồi dừng ở trạng thái **review**. Mở Studio để duyệt (mục 4, bước 5).
+Máy lấy hàng đầu tiên có `status` trống, tải trang nguồn, kiểm câu trích, viết kịch bản, tìm hình đúng món cho từng cảnh (chỉ Pixabay, Pexels, Wikimedia), đọc giọng miễn phí (edge-tts, không tốn lượt Gemini), dựng video rồi dừng. Cảnh nào không tìm được hình đúng thì máy làm **thẻ chữ** (nếu cảnh đó không được dùng ảnh AI, xem "Thẻ chữ" bên dưới) hoặc hiện tấm thẻ tối **"Thiếu hình cảnh N"**: máy không lấy bừa. Mở Studio để làm tiếp (xem "Hình từng cảnh" bên dưới).
+
+Video nay kể như một câu chuyện ngắn. Trên Studio mỗi cảnh có nhãn: **Mở đầu** (câu hỏi), **Chuyển ý** (câu nối, không có dữ kiện), **Trả lời** (dữ kiện có nguồn), **Hẹn tập sau** (chỉ có ở video thuộc series), **Kết**.
+
+### Đọc đối chiếu lời với câu trích (bắt buộc, mọi video)
+
+Máy kiểm được **con số**, nhưng **không** kiểm được tên món, nguyên liệu, rau. Lần thử 2026-11-30 máy vẫn viết ra những thứ trang nguồn không nói ("sốt vang / beef" trong bánh mì, "meatballs" trong bún chả, "mint" trong phở). Vì vậy trước khi Duyệt:
+
+1. Mở từng cảnh **Trả lời** trên Studio, đặt lời đọc cạnh **câu trích** của dữ kiện cảnh đó.
+2. Mỗi tên món, nguyên liệu, con số, chữ "luôn / thường / hiếm khi" trong lời đọc phải có trong câu trích. **Không có thì sửa hoặc xoá chữ đó**, bấm **Lưu**, rồi **Dựng lại video**.
+3. Cảnh **Chuyển ý** và **Hẹn tập sau** không được có dữ kiện, con số hay lời khen ("ngon nhất", "chuẩn vị").
+4. Chữ trên màn hình phải cùng ý với lời đọc (cảnh cuối hay bị lệch). Câu mở đầu là câu hỏi thì phải có dấu **"?"**.
+
+Chưa đọc đối chiếu xong thì **chưa Duyệt**, kể cả khi mọi hình đã xác nhận.
+
+### Thẻ chữ (cảnh không có hình phù hợp)
+
+Với visa, hộ chiếu, giấy tờ… máy không được dùng ảnh AI và thường không có ảnh thư viện đúng. Khi đó máy làm **thẻ chữ**: chữ to trên nền đồ hoạ (vd "Single entry: $25"), dưới có tên nguồn và "Info as of <tháng năm>". Cảnh mở đầu thiếu hình thì thành **thẻ câu hỏi** (chỉ có câu hỏi, không có dòng nguồn).
+
+- Trên Studio cảnh đó có chip **Thẻ chữ**. Mỗi video có **tối đa 2 thẻ** cho cảnh Trả lời; cảnh thứ 3 trở đi vẫn "Thiếu hình".
+- Hỏi: **"Chữ và con số trên thẻ có đúng với câu trích bên dưới không?"** Đúng thì bấm **Dùng thẻ chữ này**.
+- Muốn sửa chữ: sửa ô **Chữ trên thẻ (tối đa 8 từ)**, **Lưu**, **Dựng lại video**, rồi bấm xác nhận lại. Chữ có con số không có trong câu trích thì máy tự dùng lời đọc thay.
+- Không muốn thẻ: bấm **Không dùng thẻ chữ** (có hộp hỏi lại). Cảnh quay về "Thiếu hình" và video không Duyệt được tới khi có hình khác. Chưa có nút bật lại thẻ.
+
+### Series (nhiều video nối nhau)
+
+- Video thuộc series có cảnh **Hẹn tập sau** (vd "Next time: …") ở cuối. Chọn series bằng cột `series` của tab Travel: điền mã, vd `pho-north-south` cho câu phở Bắc/Nam. Để trống = video lẻ.
+- Chỉ dùng series khi **video tập sau đã có lịch làm**. Đừng đăng video hẹn một tập chưa có.
+- Tạo series mới (lời hẹn, câu mở đầu): nhờ người phụ trách kỹ thuật thêm file trong `content/travel/series/`.
+- Tab Travel cũ chưa có cột `series` vẫn chạy bình thường. Muốn dùng series thì thêm cột tên `series` ở cuối hàng tiêu đề.
+
+### Quy trình 1 video mỗi ngày
+
+1. Chọn câu của ngày theo "Lịch tuần đầu" bên dưới. Máy lấy **hàng đầu tiên có `status` trống**, nên kéo hàng câu đó lên ngay dưới hàng tiêu đề (hoặc điền `status` cho các hàng đứng trước nó).
+2. Chạy `.venv/bin/python demo.py --travel --sheet`, chờ máy dừng.
+3. Mở Studio, xác nhận từng hình / thẻ chữ.
+4. **Đọc đối chiếu lời với câu trích** (mục trên).
+5. Làm checklist "Trước khi bấm Duyệt", rồi **Duyệt & lưu**, đăng như hướng dẫn cuối mục này.
+6. Máy báo lỗi giọng đọc (edge-tts chập chờn, `NoAudioReceived` hoặc hết giờ chờ): chờ vài phút rồi chạy lại lệnh, không tốn tiền.
+
+### Lịch tuần đầu
+
+| Ngày | Câu hỏi (cột `question`) | Ghi chú |
+|---|---|---|
+| 1 | What's inside a Vietnamese banh mi? | Đọc kỹ nhân bánh, máy từng bịa "sốt vang / beef" |
+| 2 | What is bun cha? | Máy từng bịa "meatballs" |
+| 3 | What should I wear to temples in Vietnam? | |
+| 4 | What's the difference between Northern and Southern pho? | Series `pho-north-south`. Lời hẹn tập sau nói tới video chưa có: xoá cột `series` hoặc đợi có video tập sau. Máy từng bịa "mint" |
+| 5 | Is it easy to find vegetarian food in Vietnam? | |
+| 6 | How do you say hello and thank you in Vietnamese? | Nghe kỹ "xin chào", "cảm ơn"; cách đọc đang chờ chốt |
+| 7 | Do you tip in Vietnam? | Chưa chạy thử. Lỗi hoặc thiếu nguồn thì làm câu dự phòng: **How do you call a waiter in Vietnam?** |
+
+Không làm trong tuần đầu: câu ăn hàng rong (đã bỏ), câu "cheers" (máy viết chưa ổn định).
+
+### Hình từng cảnh: tải ảnh AI và xác nhận hình
+
+Video du lịch chỉ **Duyệt** được khi bạn đã xem và xác nhận **từng hình**. Máy chỉ tìm theo tên món, nên vẫn có thể lấy nhầm ảnh: ly cà phê thay cho bánh mì, ảnh lộ tên quán.
+
+**Nhãn trên Studio:**
+
+| Nhãn | Nghĩa | Việc cần làm |
+|---|---|---|
+| **Cần ảnh** | Còn cảnh "Thiếu hình" | Tải ảnh AI (bước A) hoặc đổi **Chủ đề hình** |
+| **Cần xem hình** | Đủ hình, nhưng còn cảnh bạn chưa xác nhận | Xem từng hình (bước B) |
+| **Chờ duyệt đăng** | Đã xác nhận hết | Kiểm checklist bên dưới rồi Duyệt |
+
+**A. Tải ảnh AI cho cảnh thiếu hình** (miễn phí, làm bằng Gemini app):
+1. Ở cảnh có chip **Thiếu hình**, bấm **Chép gợi ý tạo ảnh**.
+2. Mở gemini.google.com, dán gợi ý, chờ ảnh, tải ảnh về máy.
+3. Quay lại Studio, ở **đúng cảnh đó** bấm **Tải ảnh AI cho cảnh này** và chọn ảnh vừa tải.
+4. Làm đủ mọi cảnh thiếu, rồi mới bấm **Dựng lại video**, chỉ bấm **một lần**.
+- Chỉ tải ảnh bạn tự tạo bằng Gemini. Không tải ảnh lấy trên mạng (bản quyền).
+- Mỗi video tối đa **4 ảnh AI**.
+- Có cảnh không cho tải ảnh AI. Đó là cảnh có Chủ đề hình là địa danh, quán, người hoặc giấy tờ (vd "Ha Noi"). Sửa ô **Chủ đề hình** thành tên món bằng tiếng Anh (vd `pho`), bấm **Lưu**, rồi **Dựng lại video**.
+- Tải nhầm ảnh: bấm **Bỏ ảnh này**.
+
+**B. Xác nhận từng hình** (mỗi cảnh, trừ cảnh cuối vì cảnh cuối dùng lại hình cảnh 1):
+1. Nhìn hình lớn và dòng **"Hình phải cho thấy: …"** bên cạnh. Bấm vào hình để xem to.
+2. Tự hỏi ba câu: **Món được nói tới có phải thứ chính trong hình không? Có tên quán, số điện thoại hay chữ lạ không? Có nhìn rõ mặt ai không?**
+3. Hình ổn thì bấm **Dùng hình này**.
+4. Hình sai thì bấm **Hình sai, đổi hình khác**. Máy lấy ảnh khác (miễn phí) và dựng lại cả video, mất vài phút; ảnh đã loại không bao giờ quay lại. Hết ảnh để đổi thì cảnh thành "Thiếu hình": làm như bước A.
+- Ảnh AI của bạn cũng phải bấm **Dùng hình này**, vì AI có thể vẽ sai (vd phở Bắc lại có giá đỗ).
+- Hình đổi (đổi ảnh, tải ảnh mới, đổi Chủ đề hình) thì phải xác nhận lại cảnh đó.
+- Không có cách xác nhận bằng lệnh Terminal: `--skip-approval` cũng không bỏ qua được bước này.
+- Video du lịch tạo bằng bản cũ, trước khi có Chủ đề hình (vd video phở có cối xay gió), **không Duyệt được**, nút ghi "Chỉ xem lại". Muốn đăng thì tạo lại từ Sheet. Lưu ý: trong danh sách, video này vẫn mang nhãn "Chờ duyệt đăng" (lỗi hiển thị nhỏ, đã ghi lại).
 
 ### Cột `status` của tab Travel
 
 | Giá trị | Nghĩa | Việc cần làm |
 |---|---|---|
 | trống | Cần làm | Chạy lệnh trên |
-| `review` | Video đã dựng, chờ duyệt | Duyệt trên Studio |
+| `needs_images` | Có cảnh thiếu hình | Tải ảnh AI hoặc đổi Chủ đề hình trên Studio (mục trên) |
+| `review` | Video đã dựng, chờ xem hình và duyệt | Xác nhận từng hình rồi Duyệt trên Studio |
 | `needs_sources` | Không đủ nguồn để trả lời có căn cứ | Xem bên dưới |
 | `done` | Đã duyệt và tải lên Drive | Không làm gì |
 | `skip` | Bỏ qua | Không làm gì |
@@ -388,15 +473,15 @@ Video du lịch **chưa kiểm hết thì chưa Duyệt**. Trên Studio xem mụ
 
 - [ ] **(a) Nguồn:** bấm từng link nguồn, so câu trích với trang thật. Đặc biệt kỹ với **visa, phí, sức khoẻ, luật**.
 - [ ] **(b) Ngày kiểm:** "kiểm ngày" không quá 30 ngày, không có nhãn **"Quá 30 ngày"**.
-- [ ] **(c) Con số:** mọi con số trong lời đọc, phụ đề và caption đều có trong mục Dữ kiện.
-- [ ] **(d) Hình và bản quyền:** credits đủ tác giả và giấy phép; **xem video** để chắc clip đúng địa điểm (không phải thành phố khác).
-- [ ] **(e) Nghe tên Việt:** Phở, Hội An, Huế… giọng Mỹ có đọc sai không. Nếu sai, gửi người phụ trách kỹ thuật tên từ và tên video. Người đó sẽ thêm cách đọc đúng vào `content/travel/destinations/vn.json`, mục `pronunciations`.
+- [ ] **(c) Con số và tên món:** mọi con số, tên món, nguyên liệu trong lời đọc, phụ đề, thẻ chữ và caption đều có trong câu trích (mục "Đọc đối chiếu" ở trên).
+- [ ] **(d) Hình và bản quyền:** đã bấm **Dùng hình này** (hoặc **Dùng thẻ chữ này**) cho mọi cảnh (mục "Hình từng cảnh"); credits đủ tác giả và giấy phép; **xem video** để chắc hình đúng món, đúng địa điểm.
+- [ ] **(e) Nghe tên Việt:** Studio liệt kê các từ máy đọc theo cách riêng (vd `Pho → fuh`). Nghe đúng các cảnh đó: chữ Pho phải nghe giống "phở". Nghe cả Hội An, Huế… Nếu sai, gửi người phụ trách kỹ thuật tên từ và tên video. Người đó sẽ thêm cách đọc đúng vào `content/travel/destinations/vn.json`, mục `pronunciations`.
 - [ ] **(f) Caption:** không có hashtag bán hàng, không kêu gọi mua.
 - [ ] **(g) Màn hình cuối:** có tên nguồn và dòng **"Info as of <tháng năm>"**. Video về visa, sức khoẻ, luật phải có dòng **"Check the official site before you go"**.
 
 Nếu Studio hiện khung cảnh báo có dữ kiện bị ẩn: **Nhờ người phụ trách kỹ thuật kiểm tra, hoặc xoá trạng thái trong tab Travel và tạo lại video.** Đừng duyệt khi chưa kiểm lại nguồn.
 
-Sửa chữ hoặc số thì bấm **Lưu**, rồi **Dựng lại video**, rồi mới **Duyệt & lưu**. Sau khi duyệt, đăng như mục 4 (bước 6, 7) nhưng **không gắn giỏ hàng** và vẫn bật nhãn "Nội dung do AI tạo". Nếu video có ảnh CC BY / CC BY-SA, dán phần credits trong `post.txt` vào bình luận ghim.
+Sửa chữ hoặc số thì bấm **Lưu**, rồi **Dựng lại video**, rồi mới **Duyệt & lưu**. Sau khi duyệt, đăng như mục 4 (bước 6, 7) nhưng **không gắn giỏ hàng** và vẫn bật nhãn "Nội dung do AI tạo" (bắt buộc: giọng máy, và ảnh AI nếu có; `post.txt` ghi rõ cảnh nào). Nếu video có ảnh CC BY / CC BY-SA, dán phần credits trong `post.txt` vào bình luận ghim.
 
 ### Giới hạn
 
@@ -484,5 +569,6 @@ Khác video sản phẩm: không có cảnh "bấm giỏ hàng", không có giá
 - Không gửi quá 5 video chờ đăng trong 24 giờ.
 - Video du lịch: không sửa con số cho khớp trí nhớ. Con số chỉ đúng khi có trong mục **Dữ kiện** và trên trang nguồn.
 - Video du lịch: không sửa ngày `checked_on` trong `facts.json` để tắt thông báo "Quá 30 ngày". Phải làm mới hoặc `--confirm` sau khi đã kiểm lại trang chính thức.
-- Video du lịch: không dùng clip ngoài Pixabay, Pexels, Wikimedia.
+- Video du lịch: không dùng clip ngoài Pixabay, Pexels, Wikimedia. Ảnh tự tải lên chỉ được là ảnh bạn tự tạo bằng Gemini.
+- Video du lịch: không bấm **Dùng hình này** khi chưa nhìn kỹ hình.
 - Video du lịch: không gắn giỏ hàng / sản phẩm.
