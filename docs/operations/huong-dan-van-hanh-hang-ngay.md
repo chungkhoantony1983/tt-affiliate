@@ -285,6 +285,8 @@ Video bài tập (nhãn **Chỉ xem**) làm bằng công cụ khác: chỉ xem v
 
 > Muốn duyệt kiểu cũ trên Terminal (gõ `y/n`): thêm dòng `APPROVAL_MODE=terminal` vào file `.env`.
 
+**Xoá video khỏi Studio:** mở video → bấm **Xoá video** → xác nhận. Thư mục được chuyển vào `~/Documents/tiktok_video/_trash/` (hoặc `_trash` trong `VIDEO_ROOT`), không xoá hẳn. Muốn lấy lại: kéo thư mục đó về `product/`, `sport/` hoặc `travel/` (nếu có đuôi ngày giờ do trùng tên thì xoá đuôi). Drive, TikTok, Google Sheet không đổi. Máy không tự dọn `_trash`, muốn giải phóng ổ đĩa thì xoá tay.
+
 ### Bước 6. Gửi video vào điện thoại
 
 1. Mở bằng **Google Chrome**: [chungkhoantony1983.github.io/tt-affiliate/app.html](https://chungkhoantony1983.github.io/tt-affiliate/app.html)

@@ -95,6 +95,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--accent); }
 .btn.small { min-height: 34px; padding: 5px 10px; font-size: var(--fs-small); }
+.btn.danger { color: var(--bad); border-color: var(--bad); }
+.btn.danger:hover:not(:disabled) { background: var(--bad-bg); }
+.title-row .danger { margin-left: auto; }
 .scene { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px; }
 .scene:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
 .scene-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
@@ -1487,7 +1490,8 @@ function render() {
   if (v.stage === "script_review") { renderLayout(); return; }
   const head = `
     <button class="btn small back" id="back">← Danh sách</button>
-    <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-${v.label}">${LABELS[v.label]}</span></div>
+    <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-${v.label}">${LABELS[v.label]}</span>
+      <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
     ${v.label !== "view_only" && v.kind !== "travel" ? stepsMarkup(v.label === "approved" ? 3 : 2) : ""}
     <div id="banner">${banner ? bannerMarkup() : ""}</div>${v.kind === "travel" ? travelStaleBanner(v) : ""}
     <div id="voiceline"></div>`;
@@ -1596,6 +1600,7 @@ function bindCommon() {
     $("#main").innerHTML = '<p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p>';
     loadList();
   });
+  $("#b-del")?.addEventListener("click", askDeleteVideo);
   $("#main").querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
     const text = current.label === "view_only" ? current.post_text
       : `${$("#caption").value.trim()} ${$("#hashtags").value.trim()}`.trim();
@@ -1657,6 +1662,7 @@ function jobBusy() { return !!polling; }
 
 function updateBar() {
   const v = current, bar = $("#bar");
+  if ($("#b-del")) $("#b-del").disabled = jobBusy();
   if (mode === "create") { updateCreateBar(); return; }
   if (!v || v.label === "view_only") { bar.hidden = true; return; }
   if (v.stage === "script_review") { updateLayoutBar(); return; }
@@ -1769,6 +1775,31 @@ async function startRender(revoiceAll) {
     await api(`/videos/${encodeURIComponent(current.folder)}/render`, { method: "POST", json: revoiceAll ? { revoice_all: revoiceAll } : {} });
     watchJob();
   } catch (e) { showBanner("bad", e.message); }
+}
+
+async function askDeleteVideo() {
+  if (!current || jobBusy()) return;
+  const ok = await ask({
+    title: "Xoá video này?",
+    text: "Thư mục video sẽ được chuyển vào thư mục _trash trong thư mục chứa video; bạn có thể khôi phục bằng cách kéo thư mục đó ra lại. Google Drive, TikTok và Google Sheet không thay đổi.",
+    yes: "Xoá video",
+  });
+  if (!ok) return;
+  try {
+    await api(`/videos/${encodeURIComponent(current.folder)}`, { method: "DELETE" });
+  } catch (e) {
+    showBanner("bad", e.message);
+    return;
+  }
+  current = null; mode = null; dirty = false; L = null;
+  history.replaceState(null, "", location.pathname);
+  document.body.classList.remove("has-detail");
+  $("#bar").hidden = true;
+  $("#main").classList.remove("busy");
+  $("#main").innerHTML = '<div id="banner"></div><p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p>';
+  showBanner("ok", "Đã chuyển video vào thư mục _trash.");
+  say("Đã xoá video");
+  loadList();
 }
 
 async function askApprove() {
@@ -2124,6 +2155,7 @@ function updateLayoutBar() {
   if (!L || !current || !current.stage) return;
   syncLayoutFromDom();
   const bar = $("#bar"), busy = jobBusy(), probs = layoutProblems(), cost = voiceCost(), locked = !!current.interrupted;
+  if ($("#b-del")) $("#b-del").disabled = busy;
   $("#main").classList.toggle("busy", busy || locked);   // an interrupted build: only "Dựng" may go on
   let why;
   if (busy) why = esc("Đang chạy, đợi một chút…");
@@ -2209,7 +2241,8 @@ function renderLayout() {
     : `<div class="player"><div class="noplayer">Chưa dựng video</div></div>`;
   main.innerHTML = `
     <button class="btn small back" id="back">← Danh sách</button>
-    <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-layout">${LABELS.layout}</span></div>
+    <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-layout">${LABELS.layout}</span>
+      <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
     ${stepsMarkup(1)}
     <div id="banner">${banner ? bannerMarkup() : ""}</div>
     ${v.interrupted ? '<div class="banner warn">Lần dựng trước bị ngắt giữa chừng nên chưa sửa bố cục được. Bấm <b>Dựng video theo bố cục này</b> để làm tiếp, rồi sửa sau.</div>' : ""}
@@ -2229,6 +2262,7 @@ function renderLayout() {
     </div></div>`;
   L.err = null;
   $("#back").addEventListener("click", goBackToList);
+  $("#b-del").addEventListener("click", askDeleteVideo);
   main.querySelectorAll("input, textarea").forEach((el) => el.addEventListener("input", () => {
     dirty = true; syncLayoutFromDom(); paintSceneFlags(); updateLayoutBar();
   }));
