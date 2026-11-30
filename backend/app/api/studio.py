@@ -360,19 +360,22 @@ def _start_job(action: str, folder: Path, args: list, before=None) -> dict:
         return job_status()
 
 
-def _start_create_job(spec: dict) -> dict:
+def _start_create_job(spec: Optional[dict], args: Optional[list] = None) -> dict:
+    """spec → demo.py --create-json; args (travel) → demo.py <args> as given."""
     global _proc
     with _job_lock:
         _no_job_or_409()
         _logs_root().mkdir(parents=True, exist_ok=True)
-        spec_path = _logs_root() / "create-input.json"
-        _write_json(spec_path, spec)
+        if args is None:
+            spec_path = _logs_root() / "create-input.json"
+            _write_json(spec_path, spec)
+            args = ["--create-json", str(spec_path)]
         log_path = _logs_root() / "create.log"
         log = open(log_path, "w", encoding="utf-8")
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         try:
             _proc = subprocess.Popen(
-                [sys.executable, str(DEMO), "--create-json", str(spec_path)],
+                [sys.executable, str(DEMO), *args],
                 cwd=str(REPO_ROOT),
                 stdout=log,
                 stderr=subprocess.STDOUT,
@@ -1140,6 +1143,44 @@ def list_sheet_rows(tab: str = "Tiktok"):
             "images_count": len(imgs),
         })
     return {"available": True, "rows": items}
+
+
+def _travel_pending() -> list:
+    """Pending questions of the Travel tab (empty status), as demo.py --travel --sheet sees them."""
+    import product_sources
+
+    sheet_ref = (os.environ.get("SPREADSHEET_ID") or settings.SPREADSHEET_ID or "").strip()
+    creds = Path(settings.GOOGLE_APPLICATION_CREDENTIALS or "google-credentials.json")
+    creds = creds if creds.is_absolute() else REPO_ROOT / creds
+    if not sheet_ref or not creds.is_file():
+        raise HTTPException(status_code=503, detail="Chưa nối Google Sheet (SPREADSHEET_ID / google-credentials.json).")
+    try:
+        sheet = product_sources.TravelSheet(sheet_ref, os.environ.get("TRAVEL_TAB", "Travel"), credentials=str(creds))
+    except Exception as e:
+        raise HTTPException(status_code=503, detail=f"Không đọc được tab Travel: {e}")
+    return sheet.pending()
+
+
+class TravelCreateRequest(BaseModel):
+    row: int = Field(..., ge=2)
+
+
+@router.get("/travel-rows")
+def list_travel_rows():
+    try:
+        rows = _travel_pending()
+    except HTTPException as e:
+        return {"available": False, "rows": [], "message": e.detail}
+    return {"available": True, "rows": [{"row": int(r["_row"]), "question": r["question"].strip(),
+                                         "series": (r.get("series") or "").strip()} for r in rows]}
+
+
+@router.post("/create-travel", dependencies=[Depends(require_studio)])
+def create_travel(req: TravelCreateRequest):
+    _no_job_or_409()
+    if not any(int(r["_row"]) == req.row for r in _travel_pending()):
+        raise HTTPException(status_code=400, detail=f"Dòng {req.row} không còn là câu hỏi chưa làm. Tải lại danh sách.")
+    return _start_create_job(None, ["--travel", "--sheet", "--sheet-row", str(req.row)])
 
 
 @router.post("/product-preview", dependencies=[Depends(require_studio)])

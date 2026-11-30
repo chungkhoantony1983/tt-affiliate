@@ -560,7 +560,7 @@ const VN_DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "b�
 let videos = [], drive = false, current = null, mode = null, dirty = false, polling = null, banner = null;
 
 function savedKind() {
-  try { return localStorage.getItem("studio.kind") === "topic" ? "topic" : "product"; } catch { return "product"; }
+  try { const k = localStorage.getItem("studio.kind"); return k === "topic" || k === "travel" ? k : "product"; } catch { return "product"; }
 }
 function emptyCreateState() {
   return {
@@ -1004,8 +1004,39 @@ function kindTilesMarkup() {
   return `<div class="tiles" role="group" aria-label="Loại video">
     ${t("product", "Sản phẩm TikTok Shop", "Video giới thiệu một sản phẩm, có kêu gọi bấm giỏ hàng.")}
     ${t("topic", "Bài tập, mẹo, kiến thức", "Không bán hàng. Bạn viết sườn, AI viết lời đọc.")}
-    <button type="button" class="tile" disabled><b>Du lịch Việt Nam</b><span>Nói tiếng Anh, có nguồn. Sắp có trên Studio.</span></button>
+    ${t("travel", "Du lịch Việt Nam", "Nói tiếng Anh, có nguồn. Chọn một câu hỏi trong tab Travel.")}
   </div>`;
+}
+
+// Travel (issue #63): pick a pending question of the Travel tab; demo.py --travel does the rest (no layout step)
+function travelFormMarkup() {
+  const rows = createState.travelRows;
+  if (!rows) {
+    api("/travel-rows").then((d) => { createState.travelRows = d.rows || []; createState.travelMsg = d.message || ""; })
+      .catch((e) => { createState.travelRows = []; createState.travelMsg = e.message; })
+      .finally(() => { if (mode === "create" && createState.kind === "travel") renderCreate(); });
+    return '<div class="card"><p class="sub">Đang đọc tab Travel…</p></div>';
+  }
+  const body = rows.length
+    ? `<label class="f" for="tr-row">Câu hỏi (dòng còn trống ô status)</label>
+       <select id="tr-row">${rows.map((r) => `<option value="${r.row}">Dòng ${r.row}: ${esc(r.question)}${r.series ? ` (series ${esc(r.series)})` : ""}</option>`).join("")}</select>
+       <div class="hint">Máy viết kịch bản tiếng Anh có nguồn, tìm hình, đọc giọng miễn phí và dựng luôn (vài phút). Xong, video vào mục Chờ duyệt; bạn xác nhận từng hình rồi mới duyệt được.</div>`
+    : `<p class="sub">${esc(createState.travelMsg || "Không còn câu hỏi nào chưa làm. Thêm dòng mới vào tab Travel trên Google Sheet.")}</p>`;
+  return `<div class="card"><h3>Chọn câu hỏi</h3>${body}</div>`;
+}
+
+function updateTravelBar() {
+  const bar = $("#bar"), busy = jobBusy(), has = (createState.travelRows || []).length > 0;
+  bar.hidden = false;
+  bar.innerHTML = `<span class="why">${esc(busy ? "Đang xử lý, đợi một chút…" : has ? "Chỉ dùng AI viết chữ và giọng miễn phí, không tốn lượt Gemini." : "Chưa có câu hỏi để làm.")}</span>
+    <button class="btn primary" id="b-create" ${!busy && has ? "" : "disabled"}>Tạo video du lịch</button>`;
+  $("#b-create").onclick = async () => {
+    try {
+      await api("/create-travel", { method: "POST", json: { row: parseInt($("#tr-row").value, 10) } });
+      createState.travelRows = null;   // the row leaves the pending list once the job writes its status
+      watchJob();
+    } catch (e) { showBanner("bad", e.message); }
+  };
 }
 
 // Outline lines the way the server counts them (layout_rules.clean_outline)
@@ -1080,7 +1111,7 @@ function renderCreate() {
     <div id="banner">${banner ? bannerMarkup() : ""}</div>
     <div class="create-wrap">
       ${kindTilesMarkup()}
-      ${createState.kind === "topic" ? topicFormMarkup() : `
+      ${createState.kind === "travel" ? travelFormMarkup() : createState.kind === "topic" ? topicFormMarkup() : `
       <div class="card">
         <h3>Bước 1: Chọn sản phẩm</h3>
         <p class="sub">Dán link sản phẩm TikTok Shop hoặc chọn một dòng có sẵn trên Google Sheet.</p>
@@ -1373,6 +1404,7 @@ function updateTopicBar() {
 function updateCreateBar() {
   if (mode !== "create") return;
   if (createState.kind === "topic") { updateTopicBar(); return; }
+  if (createState.kind === "travel") { updateTravelBar(); return; }
   const bar = $("#bar");
   const busy = jobBusy() || createState.loadingPreview;
   const p = parsePriceRaw(createState.priceRaw);

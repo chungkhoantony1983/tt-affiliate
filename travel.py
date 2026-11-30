@@ -2896,11 +2896,18 @@ def main_new(args) -> int:
     else:
         log("❌ Dùng --travel --sheet (tab Travel) hoặc --travel --csv FILE")
         return 1
+    if getattr(args, "sheet_row", None):   # Studio picks one question (issue #63)
+        rows = [r for r in rows if r.get("_row") == args.sheet_row]
+        if not rows:
+            log(f"❌ Dòng {args.sheet_row} không phải câu hỏi chưa làm (ô status phải trống)")
+            return 1
     log(f"📄 {len(rows)} câu hỏi chưa làm (lần này làm câu đầu tiên)")
     if not rows:
         return 0
     try:
         r = run_row(rows[0], args, Path(args.output_dir), tab)
+        if r.get("dir"):
+            log(f"Studio folder: {Path(r['dir']).name}")
     except Exception as e:
         log(f"❌ {rows[0]['question'][:60]}: {e}")
         r = {"status": "error", "error": str(e)}
