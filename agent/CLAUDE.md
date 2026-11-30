@@ -42,6 +42,7 @@ cp .env.example .env                       # bắt buộc: GROQ_API_KEY
 .venv/bin/python demo.py --continue storage/videos/<thư mục> [--revoice-all edge]  # Studio (DR-0014): dựng theo bố cục đã soạn; chỉ đọc giọng cảnh mới/đổi lời
 .venv/bin/python demo.py --rewrite storage/videos/<thư mục>     # Studio (DR-0014): AI viết lại theo script.json → rewrite_request
 .venv/bin/python scripts/selfcheck_layout.py                    # tự kiểm luật bố cục + đổi tên file (Groq/TTS giả)
+.venv/bin/python scripts/selfcheck_motion.py                    # tự kiểm bộ dựng chuyển động (DR-0016)
 .venv/bin/python demo.py --approve storage/videos/<thư mục>     # Studio: post.txt → Drive → status=done
 .venv/bin/python demo.py --capcut storage/videos/<thư mục>       # xuất video sản phẩm sang dự án CapCut (không gọi AI; DR-0013)
 # --voice edge|gemini chọn giọng cho video mới (edge = miễn phí, không tốn lượt Gemini)
@@ -80,7 +81,9 @@ input (Sheet / CSV / CLI)
  → generate_script     Groq, JSON "segments" (kind: story | product | cta), style simple (mặc định, tự động hoàn toàn) | story (chỉ khi cần: cột `style`/`--style story`, cần ảnh nhân vật)
  → choose_persona + generate_voiceovers   Gemini TTS mặc định; hết quota → cả video chuyển edge-tts
  → generate_story_images   IMAGE_PROVIDER=manual (mặc định) → ghi prompts.txt, status=needs_images
- → render_video        1080×1920, 25fps
+ → render_video        1080×1920, 25fps; VIDEO_MOTION=1 (mặc định) → video_motion.py (DR-0016): cú máy ≤ 3,5 s,
+                       hoà tan giữa cảnh, phụ đề cụm, chữ phủ sau khi nối, clip canh_{i+1}.mp4/.mov;
+                       VIDEO_SFX=1 bật tiếng "vút" (mặc định tắt); VIDEO_MOTION=0 = kiểu ảnh tĩnh cũ
  → duyệt               APPROVAL_MODE=web (mặc định): dừng, status=review → duyệt trên Studio (demo.py --approve)
                        APPROVAL_MODE=terminal: approval_step mở video, hỏi y/n
  → publish_to_tiktok   STUB: chỉ ghi post.txt (caption + checklist đăng tay)
@@ -88,7 +91,7 @@ input (Sheet / CSV / CLI)
  → sheet status=done
 ```
 
-- **Thư mục output**: `VIDEO_ROOT/<product|sport|travel>/<YYYYmmdd_HHMMSS>_<slug>/` (mặc định `~/Documents/tiktok_video`, cấu hình qua biến `VIDEO_ROOT`; `storage/videos/` cũ vẫn được đọc fallback) gồm `video.mp4`, `post.txt`, `script.json`, `product.json`, `audio_N.mp3`, `prompts.txt`. `--rerender` dùng lại `script.json` + `product.json` + audio, nhận ảnh `canh_N.png`.
+- **Thư mục output**: `VIDEO_ROOT/<product|sport|travel>/<YYYYmmdd_HHMMSS>_<slug>/` (mặc định `~/Documents/tiktok_video`, cấu hình qua biến `VIDEO_ROOT`; `storage/videos/` cũ vẫn được đọc fallback) gồm `video.mp4`, `post.txt`, `script.json`, `product.json`, `audio_N.mp3`, `prompts.txt`. `--rerender` dùng lại `script.json` + `product.json` + audio, nhận ảnh `canh_N.png`. Clip `canh_{i+1}.mp4`/`.mov` ưu tiên hơn ảnh của cảnh đó; clip hỏng → dùng ảnh, `[CLIP_SKIPPED]` + `segments[i].clip_warning` (DR-0016).
 - **Cột `status`** (Sheet/CSV): trống = cần làm; `done`, `skip`, `needs_images`, `review` bị bỏ qua. Danh sách cột: `product_sources.SHEET_COLUMNS`.
 - **Lưu ý**: `api/creator.py` liệt kê thư mục có `video.mp4` từ cả `VIDEO_ROOT` (`product/`, `sport/`, `travel/`) và `storage/videos/` cũ. Khi bật Drive, thư mục đã duyệt bị xoá nên không còn hiện trên `app.html` (dùng `--keep-local` nếu cần).
 - **Prompt script** có ràng buộc chống bịa thông số, bịa trải nghiệm cá nhân. Ràng buộc riêng cho từng sản phẩm (vd sản phẩm sức khỏe) nằm ở cột `notes`.

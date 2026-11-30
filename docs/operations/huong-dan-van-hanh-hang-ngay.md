@@ -220,6 +220,35 @@ Studio nhận ảnh PNG, JPG, WEBP, tối đa 15 MB. Ảnh iPhone dạng HEIC th
 
 Không dùng hình người nổi tiếng hay nhân vật phim: TikTok có thể gỡ video hoặc khoá tính năng tiếp thị liên kết.
 
+### Bước 4a. Video có chuyển động, và thêm clip cho cảnh
+
+Từ nay video sản phẩm và video chủ đề tự có chuyển động, bạn không cần làm gì thêm:
+
+- Mỗi ảnh được máy "quay" chậm: phóng vào, kéo ra, lia ngang hoặc lên, đổi kiểu khoảng 3 giây một lần. Cảnh đầu đổi sớm (khoảng giây 1,5) để giữ chân người xem.
+- Các cảnh chuyển sang nhau bằng hiệu ứng hoà tan (hình cũ mờ dần vào hình mới).
+- Phụ đề hiện từng cụm theo lời đọc, nằm giữa phía dưới, không chạy theo ảnh.
+- Mặc định **không có** tiếng "vút" khi chuyển cảnh.
+- Video cũ bấm **Dựng lại video** sẽ ra kiểu mới, khác bản bạn đã xem. Xem lại trước khi duyệt.
+
+**Ảnh phải không có chữ.** Ảnh có sẵn chữ sẽ bị phụ đề đè lên. Khi tạo ảnh trong Gemini, luôn thêm câu: *"Ảnh không có chữ, phụ đề, logo."* Ảnh cũ có chữ thì tạo lại ảnh không chữ rồi tải lên thay. Không nhờ AI vẽ sản phẩm, người cầm hộp sản phẩm, hay da/cơ thể "trước và sau": chỉ dùng AI cho người, bối cảnh, vấn đề.
+
+**Muốn một cảnh dùng clip thay ảnh** (chưa có nút trên Studio, tạm làm bằng tay):
+
+1. Tạo clip dọc khoảng 8 giây trong Gemini trên máy tính (clip làm trên điện thoại thì chuyển sang máy tính trước). Clip cũng phải không có chữ, không vẽ sản phẩm.
+2. Đổi tên clip thành `canh_` + số cảnh trên Studio, vd cảnh 1 → `canh_1.mp4` (nhận `.mp4` hoặc `.mov`).
+3. Chép clip vào thư mục của video đó, trong `Tài liệu (Documents) › tiktok_video › product` (video chủ đề: `sport`). Tên thư mục là ngày giờ + tên sản phẩm, giống tên trên Studio.
+4. Trên Studio, mở video đó, bấm **Dựng lại video**.
+
+Clip dài hơn cảnh thì bị cắt bớt phần cuối; ngắn hơn thì chạy chậm lại một chút rồi chuyển sang ảnh của cảnh. Clip hỏng hoặc sai loại file thì video vẫn dựng xong, cảnh đó dùng ảnh như cũ: chép clip khác (MP4) rồi dựng lại.
+
+**Muốn cảnh đó dùng lại ảnh:** xoá file `canh_N.mp4` (hoặc `.mov`) trong thư mục video, rồi bấm **Dựng lại video**.
+
+Video có clip hoặc ảnh AI: khi đăng nhớ **bật nhãn "Nội dung do AI tạo"**.
+
+Nếu không thích kiểu mới: nhờ người hỗ trợ kỹ thuật thêm dòng `VIDEO_MOTION=0` vào file `.env`, khởi động lại Studio, rồi dựng lại (video về kiểu ảnh tĩnh cũ). Muốn có tiếng "vút": dòng `VIDEO_SFX=1`.
+
+Dự án xuất sang CapCut (nút **Xuất sang CapCut**) vẫn là kiểu cũ: không có chuyển động, không có clip.
+
 ### Bước 5. Duyệt video
 
 Làm xong video, máy **không hỏi gì trên Terminal** nữa mà dừng lại chờ bạn duyệt trên trang Studio (`http://127.0.0.1:8000/studio`, xem mục 3).

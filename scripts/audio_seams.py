@@ -165,7 +165,7 @@ def scene_layout(folder: Path, segments: list) -> list:
         else:                                          # demo.render_video
             audio = folder / f"audio_{i}.mp3"
             speech = len(decode(audio)) / RATE if audio.is_file() else float(seg.get("duration") or 0)
-            scene = speech + hold
+            scene = round((speech + hold) * demo.FPS) / demo.FPS   # whole frames (DR-0016)
         out.append((t, speech, scene))
         t += scene
     return out

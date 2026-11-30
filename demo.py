@@ -38,6 +38,7 @@ import urllib.parse
 import urllib.request
 import zlib
 import layout_rules
+import video_motion
 import video_paths
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -1051,7 +1052,7 @@ def _gemini_tts(text: str, speaker: str, kind: str, output_path: str, persona: s
         w.setframerate(GEMINI_TTS_RATE)
         w.writeframes(pcm)
     subprocess.run([_ffmpeg_bin(), "-loglevel", "error", "-y", "-i", wav_path, "-b:a", "160k", output_path],
-                   check=True)
+                   check=True, timeout=video_motion.SCENE_TIMEOUT_S)
     Path(wav_path).unlink()
 
 
@@ -1203,7 +1204,8 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
         if not path.exists():
             continue
         pcm = subprocess.run([_ffmpeg_bin(), "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1",
-                              "-ar", str(GEMINI_TTS_RATE), "-"], capture_output=True, check=True).stdout
+                              "-ar", str(GEMINI_TTS_RATE), "-"], capture_output=True, check=True,
+                             timeout=video_motion.SCENE_TIMEOUT_S).stdout
         trimmed = _trim_gemini_edges(pcm)
         if len(pcm) - len(trimmed) < GEMINI_TTS_RATE // 50 * 2:  # under one 20 ms window: nothing cut
             continue
@@ -1214,7 +1216,7 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
             w.setframerate(GEMINI_TTS_RATE)
             w.writeframes(trimmed)
         subprocess.run([_ffmpeg_bin(), "-loglevel", "error", "-y", "-i", str(wav), "-b:a", "160k", str(path)],
-                       check=True)
+                       check=True, timeout=video_motion.SCENE_TIMEOUT_S)
         wav.unlink()
         seg["duration"] = float(MP3(str(path)).info.length)
         changed.append(i)
@@ -1339,21 +1341,41 @@ def _image_gemini(prompt: str, seed: int) -> bytes:
 
 
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+CLIP_EXTS = (".mp4", ".mov")   # a scene clip wins over the scene image (DR-0016)
+SCENE_FILE_EXTS = IMAGE_EXTS + CLIP_EXTS   # every canh_N.* that follows its scene (C-0016-8)
+NO_TEXT_RULE = "Ảnh/clip KHÔNG có chữ, phụ đề, logo. Không vẽ sản phẩm, không vẽ da/cơ thể trước-sau."
+CLIP_PROMPT = "8-second vertical video, slow camera move, no talking, mouth closed, no product close-up, no text"
 
 
-def _scene_image_file(out_dir: Path, i: int):
-    """Manually supplied image for segment i: canh_{i+1}.(png|jpg|jpeg|webp)."""
-    for ext in IMAGE_EXTS:
+def motion_enabled() -> bool:
+    return os.environ.get("VIDEO_MOTION", "1").strip() != "0"
+
+
+def _scene_file(out_dir: Path, i: int, exts: tuple):
+    for ext in exts:
         p = out_dir / f"canh_{i + 1}{ext}"
-        if p.exists():
+        if p.is_file():
             return p
     return None
 
 
+def _scene_image_file(out_dir: Path, i: int):
+    """Manually supplied image for segment i: canh_{i+1}.(png|jpg|jpeg|webp)."""
+    return _scene_file(out_dir, i, IMAGE_EXTS)
+
+
+def _scene_clip_file(out_dir: Path, i: int):
+    """Manually supplied clip for segment i: canh_{i+1}.(mp4|mov)."""
+    return _scene_file(out_dir, i, CLIP_EXTS)
+
+
 def write_image_prompts(segments: list, out_dir: Path) -> list:
-    """Write prompts.txt for story scenes still missing an image; return missing scene numbers."""
-    missing = [(i, s) for i, s in enumerate(segments)
-               if s["kind"] == "story" and not s.get("image_path") and not _scene_image_file(out_dir, i)]
+    """Write prompts.txt for story scenes still missing an image or a usable clip; return their numbers."""
+    def has_picture(i, s):
+        return (s.get("image_path") or _scene_image_file(out_dir, i)
+                or (motion_enabled() and not s.get("clip_warning") and _scene_clip_file(out_dir, i)))
+
+    missing = [(i, s) for i, s in enumerate(segments) if s["kind"] == "story" and not has_picture(i, s)]
     path = out_dir / "prompts.txt"
     if not missing:
         path.unlink(missing_ok=True)
@@ -1375,8 +1397,21 @@ def write_image_prompts(segments: list, out_dir: Path) -> list:
         lines += [
             "=" * 70,
             f"CẢNH {i + 1} — Lưu thành: canh_{i + 1}.png   (lời thoại: \"{seg['line']}\")",
+            NO_TEXT_RULE,
             "-" * 70,
             f"Create a vertical 9:16 image. {seg['image_prompt']} {IMAGE_STYLE}",
+            "",
+        ]
+    no_clip = next(((i, s) for i, s in enumerate(segments) if s["kind"] == "story"
+                    and (s.get("clip_warning") or not _scene_clip_file(out_dir, i))), None)
+    if no_clip:
+        i, seg = no_clip
+        lines += [
+            "=" * 70,
+            f"GỢI Ý CLIP (không bắt buộc) cho CẢNH {i + 1} — Lưu thành: canh_{i + 1}.mp4 trong thư mục video",
+            NO_TEXT_RULE,
+            "-" * 70,
+            f"Create a video. {seg.get('image_prompt', '')} {CLIP_PROMPT}",
             "",
         ]
     path.write_text("\n".join(lines), encoding="utf-8")
@@ -1434,10 +1469,10 @@ def _wrap_px(draw, text: str, font, max_w: int) -> list:
     return lines
 
 
-def _text_block(draw, text: str, y: int, font, color="white", max_w: int = W - 140,
+def _text_block(draw, text, y: int, font, color="white", max_w: int = W - 140,
                 stroke: int = 6, gap: int = 14) -> int:
-    """Draw centered, outlined, wrapped text; return next y."""
-    for line in _wrap_px(draw, text, font, max_w):
+    """Draw centered, outlined, wrapped text (a list is taken as ready rows); return next y."""
+    for line in text if isinstance(text, list) else _wrap_px(draw, text, font, max_w):
         bb = draw.textbbox((0, 0), line, font=font, stroke_width=stroke)
         draw.text(((W - (bb[2] - bb[0])) / 2, y), line, font=font, fill=color,
                   stroke_width=stroke, stroke_fill="black")
@@ -1499,11 +1534,16 @@ def _scene_story(ai_img, product_img, line: str, hook: str = None):
         if product_img is not None:
             _paste_fit(canvas, product_img, (0, 380, W, 1300), radius=0)
     draw = ImageDraw.Draw(canvas)
-    if hook:
-        _text_block(draw, hook, 230, _font(84), color="#FFE14D", stroke=7)
+    _text_story_hook(draw, hook)
     # Subtitle sits above TikTok's bottom UI (caption + product anchor cover ~350px)
     _text_block(draw, line, 1330, _font(50), stroke=5, gap=10)
     return canvas
+
+
+def _text_story_hook(draw, hook: str):
+    """Returns the y below the hook (None without a hook)."""
+    if hook:
+        return _text_block(draw, hook, 230, _font(84), color="#FFE14D", stroke=7)
 
 
 def _scene_product(img, text: str, hook: str = None, price_text: str = None):
@@ -1512,14 +1552,20 @@ def _scene_product(img, text: str, hook: str = None, price_text: str = None):
     canvas = _background(img)
     if img is not None:
         _paste_fit(canvas, img, (0, 330, W, 1430), radius=0)
-    draw = ImageDraw.Draw(canvas)
+    _text_product(ImageDraw.Draw(canvas), text, hook, price_text)
+    return canvas
+
+
+def _text_product(draw, text: str, hook: str = None, price_text: str = None):
+    """Returns the y below the hook (None without a hook)."""
+    bottom = None
     if hook:
-        _text_block(draw, hook, 120, _font(78), color="#FFE14D", stroke=7)
+        bottom = _text_block(draw, hook, 120, _font(78), color="#FFE14D", stroke=7)
     elif text:
         _pill(draw, text, 170, _font(62), fill="#FFE14D", color="black")
     if price_text:
         _pill(draw, price_text, 1460, _font(70), fill=(225, 30, 60))
-    return canvas
+    return bottom
 
 
 def _scene_cta(img, price_text: str):
@@ -1527,7 +1573,11 @@ def _scene_cta(img, price_text: str):
     canvas = _background(img)
     if img is not None:
         _paste_fit(canvas, img, (60, 190, W - 60, 1130))
-    draw = ImageDraw.Draw(canvas)
+    _text_cta(ImageDraw.Draw(canvas), price_text)
+    return canvas
+
+
+def _text_cta(draw, price_text: str) -> None:
     _text_block(draw, "Video có gắn link tiếp thị liên kết", 110, _font(30, bold=False), stroke=3)
     y = 1170
     if price_text:
@@ -1536,7 +1586,90 @@ def _scene_cta(img, price_text: str):
     # Arrow pointing down to TikTok's product anchor area
     cx, ay = W // 2, y + 30
     draw.polygon([(cx - 60, ay), (cx + 60, ay), (cx, ay + 80)], fill="#FFC300")
-    return canvas
+
+
+# Motion renderer captions (DR-0016): centred, clear of TikTok's right button column (x <= 870)
+CAPTION_Y, CAPTION_W, CAPTION_SIZE = 1270, 660, 54
+BOX_BOTTOM = 1240    # a boxed picture ends above the caption block (C-0016-4)
+
+
+# Word pairs a caption never cuts between (common Vietnamese compounds in these videos)
+CAPTION_PAIRS = frozenset(unicodedata.normalize("NFC", p.strip()) for p in """
+an toàn, bàn tay, bên dưới, buổi sáng, buổi tối, chất lượng, chứng nhận, cô giáo, cơ thể, da mụn, dậy thì, dị ứng,
+dưỡng ẩm, đi chơi, động tác, gia đình, giảm mụn, giỏ hàng, hiệu quả, hỗ trợ, hơi thở, làm sạch, lên trời, mang lại,
+mồ hôi, mỗi ngày, mỗi sáng, nâng lên, sản phẩm, sinh dược, sử dụng, sức khỏe, thảo dược, thế nào, thiên nhiên,
+tin dùng, tự nhiên, tự tin, xà bông, xà phòng, yên tâm
+""".split(","))
+
+
+def caption_chunks(line: str) -> list:
+    """Cut the spoken line into captions of at most 2 screen rows (rows separated by a newline).
+    The cheapest cut wins: at punctuation, balanced, never inside CAPTION_PAIRS or after a number, and no
+    single word alone on a row, unless nothing else fits."""
+    from PIL import Image, ImageDraw
+    draw = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    font = _font(CAPTION_SIZE)
+    words = line.split()
+    n = len(words)
+    if not n:
+        return []
+
+    def width(a, b):
+        return draw.textlength(" ".join(words[a:b]), font=font)
+
+    def bare(word):
+        return unicodedata.normalize("NFC", word).lower().strip(".,;:!?…\"'()")
+
+    def cut(k):   # cost of ending a row or a caption before words[k]
+        last = words[k - 1]
+        if last[-1] in ".!?…":
+            return 0.0
+        if last[-1] in ",;:":
+            return 0.3
+        glued = f"{bare(last)} {bare(words[k])}" in CAPTION_PAIRS or last[-1].isdigit()
+        return 20.0 if glued else 1.5
+
+    def layout(a, b):   # (cost, text) of words[a:b] as one caption, or None if it does not fit
+        options = []
+        if b - a == 1 or width(a, b) <= CAPTION_W:
+            options.append((0.0, " ".join(words[a:b])))
+        for k in range(a + 1, b):
+            w1, w2 = width(a, k), width(k, b)
+            if (w1 <= CAPTION_W or k - a == 1) and (w2 <= CAPTION_W or b - k == 1):
+                lonely = 20.0 * ((k - a == 1) + (b - k == 1))
+                options.append((0.2 + cut(k) + ((w1 - w2) / CAPTION_W) ** 2 + lonely,
+                                " ".join(words[a:k]) + "\n" + " ".join(words[k:b])))
+        return min(options) if options else None
+
+    total = len(" ".join(words))
+    target = total / max((total + 35) // 36, 1)   # about 36 characters per caption
+    best = [(0.0, [])] + [None] * n               # best[b] = (cost, captions) of words[:b]
+    for b in range(1, n + 1):
+        for a in range(b - 1, -1, -1):
+            found = layout(a, b)
+            if not found:
+                break
+            length = len(" ".join(words[a:b]))
+            cost = (best[a][0] + found[0] + 1.0 + ((length - target) / target) ** 2
+                    + (2 * cut(b) if b < n else 0.0)   # between captions, punctuation matters more + (20.0 if b - a == 1 and n > 1 else 0.0)
+                    + sum(1.0 for w in words[a:b - 1] if w[-1] in ".!?…"))   # two sentences in one caption
+            if best[b] is None or cost < best[b][0]:
+                best[b] = (cost, best[a][1] + [found[1]])
+    return best[n][1]
+
+
+def _plain_background():
+    """Scene without any picture (topic videos): faint circles, so the camera moves can be seen
+    (blurred shapes moved too little and looked frozen)."""
+    from PIL import Image, ImageDraw
+    dots = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(dots)
+    for x, y, r in ((180, 360, 220), (900, 760, 300), (300, 1250, 260), (820, 1650, 200), (560, 1000, 90),
+                    (940, 200, 120), (120, 1780, 140), (620, 560, 60), (130, 880, 45), (930, 1300, 70)):
+        draw.ellipse([x - r, y - r, x + r, y + r], fill=(150, 110, 230, 45), outline=(200, 170, 255, 130), width=4)
+    bg = _background(None)
+    bg.paste(dots, (0, 0), dots)
+    return bg
 
 
 def _load_image(src: str, out_dir: Path, idx: int):
@@ -1556,41 +1689,128 @@ def _load_image(src: str, out_dir: Path, idx: int):
         return None
 
 
-def render_video(script: dict, product: dict, output_path: str) -> str:
-    """One scene per segment; each scene lasts exactly as long as its spoken line."""
-    out_dir = Path(output_path).parent
+def _scene_plan(script: dict, product: dict, out_dir: Path) -> list:
+    """What every scene shows, for both renderers: (segment, hook, product image, price, story image)."""
     images = [im for im in (_load_image(s, out_dir, i) for i, s in enumerate(product["images"][:MAX_PRODUCT_IMAGES])) if im]
     segments = script["segments"]
     print(f"🎬 Rendering video (1080x1920, {len(segments)} scenes, {len(images)} product image(s))...")
 
     price_text = f"{product['price']:,}đ".replace(",", ".") if product["price"] else None
     first_img = images[0] if images else None
-    hook = script.get("hook")
-    scenes, product_idx = [], 0
+    plan, product_idx = [], 0
     for i, seg in enumerate(segments):
-        seg_hook = hook if i == 0 else None
+        hook = script.get("hook") if i == 0 else None
+        img, price, ai = first_img, price_text, None
         if seg["kind"] == "story":
             src = _scene_image_file(out_dir, i) or seg.get("image_path")
             ai = _load_image(str(src), out_dir, 100 + i) if src else None
-            img = _scene_story(ai, first_img, seg["line"], hook=seg_hook)
-        elif seg["kind"] == "cta":
-            img = _scene_cta(first_img, price_text)
-        else:
+        elif seg["kind"] != "cta":
             slot = seg.get("image_slot")   # chosen in the layout step (DR-0014 2.3); None = rotate
-            pimg = (images[slot] if isinstance(slot, int) and 0 <= slot < len(images)
-                    else images[product_idx % len(images)] if images else None)
-            img = _scene_product(pimg, seg.get("text", ""), hook=seg_hook,
-                                 price_text=price_text if product_idx == 0 and not seg_hook else None)
+            img = (images[slot] if isinstance(slot, int) and 0 <= slot < len(images)
+                   else images[product_idx % len(images)] if images else None)
+            price = price_text if product_idx == 0 and not hook else None
             product_idx += 1
-        dur = seg["duration"] + GAP + (END_HOLD if i == len(segments) - 1 else 0)
-        scenes.append((img, dur))
+        plan.append((seg, hook, img, price, ai))
+    return plan
+
+
+def _motion_scene(i: int, seg: dict, hook, img, price, ai, out_dir: Path, frames: int) -> dict:
+    """One scene for video_motion.render: moving still / clip underneath, static text layers on top."""
+    from PIL import Image, ImageDraw
+    kind = seg["kind"]
+    has_text = bool(seg.get("image_has_text"))   # stopgap: the right fix is a picture without text
+    static = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(static)
+    fg = hook_bottom = None
+    if kind == "story":
+        group = "story"
+        if ai is None and img is not None:   # no story image → product hero, as the classic renderer
+            fg = (img, (0, 380, W, BOX_BOTTOM), 0)
+        hook_bottom = _text_story_hook(draw, hook)
+    elif kind == "cta":
+        group = "cta"
+        if img is not None:
+            fg = (img, (60, 190, W - 60, 1130), 28)
+        _text_cta(draw, price)
+    else:
+        group = "body"
+        if img is not None:
+            fg = (img, (0, 330, W, BOX_BOTTOM), 0)
+        hook_bottom = _text_product(draw, seg.get("text", ""), hook, price)
+    if i == 0 and fg and hook_bottom:   # opening picture as large as the room under the hook allows
+        fg = (fg[0], (0, hook_bottom + 10, W, BOX_BOTTOM), fg[2])
+    if ai is not None:
+        base = _cover(ai)
+    else:
+        base = _background(img) if img is not None else _plain_background()
+
+    chunks = [] if kind == "cta" or has_text else caption_chunks(seg["line"])
+    layers = []
+    if chunks:
+        for chunk, length in zip(chunks, video_motion.split_frames(frames, [len(c) for c in chunks])):
+            layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            _text_block(ImageDraw.Draw(layer), chunk.split("\n"), CAPTION_Y, _font(CAPTION_SIZE), stroke=5, gap=10)
+            layers.append((layer, length))
+    return {"frames": frames, "group": group, "base": base, "fg": fg, "has_text": has_text,
+            "clip": _scene_clip_file(out_dir, i), "fill_from_clip": kind == "story" and ai is None,
+            "static": static, "layers": layers, "audio": out_dir / Path(seg["audio_path"]).name}
+
+
+def render_video(script: dict, product: dict, output_path: str) -> str:
+    """One scene per segment; each scene lasts as long as its spoken line (whole frames).
+    VIDEO_MOTION=1 (default): video_motion.py; VIDEO_MOTION=0: the classic still renderer."""
+    if not motion_enabled():
+        _render_classic(script, product, output_path)
+        for seg in script["segments"]:   # clips are not used here: an old warning no longer applies
+            seg.pop("clip_warning", None)
+        return output_path
+    out_dir = Path(output_path).parent
+    ffmpeg = _ffmpeg_bin()
+    plan = _scene_plan(script, product, out_dir)
+    n = len(plan)
+    scenes = []
+    for i, (seg, hook, img, price, ai) in enumerate(plan):
+        audio = out_dir / Path(seg["audio_path"]).name
+        hold = GAP + (END_HOLD if i == n - 1 else 0)
+        frames = video_motion.scene_frames(len(video_motion.decode_audio(ffmpeg, audio)), hold)
+        scenes.append(_motion_scene(i, seg, hook, img, price, ai, out_dir, frames))
+        print(f"   Scene {i + 1} [{seg['kind']}/{seg['speaker']}]: {frames / FPS:.2f}s")
+    warnings = video_motion.render(ffmpeg, scenes, output_path,
+                                   sfx=os.environ.get("VIDEO_SFX", "0").strip() == "1")
+    for seg, warning in zip(script["segments"], warnings):
+        seg.pop("clip_warning", None)
+        if warning:
+            seg["clip_warning"] = warning
+    total = sum(s["frames"] for s in scenes) / FPS
+    size_mb = Path(output_path).stat().st_size / (1024 * 1024)
+    print(f"✅ Video: {output_path}  ({size_mb:.1f} MB, {total:.1f}s, {n} scenes)")
+    return output_path
+
+
+def _render_classic(script: dict, product: dict, output_path: str) -> str:
+    """The renderer before DR-0016 (one still per scene, slow zoom, hard cuts)."""
+    out_dir = Path(output_path).parent
+    plan = _scene_plan(script, product, out_dir)
+    segments = script["segments"]
+    n = len(plan)
+    scenes = []
+    for i, (seg, hook, img, price, ai) in enumerate(plan):
+        if seg["kind"] == "story":
+            still = _scene_story(ai, img, seg["line"], hook=hook)
+        elif seg["kind"] == "cta":
+            still = _scene_cta(img, price)
+        else:
+            still = _scene_product(img, seg.get("text", ""), hook=hook, price_text=price)
+        audio = out_dir / Path(seg["audio_path"]).name
+        samples = len(video_motion.decode_audio(_ffmpeg_bin(), audio))
+        scenes.append((still, video_motion.scene_frames(samples, GAP + (END_HOLD if i == n - 1 else 0)), samples))
 
     inputs, filters, frame_files = [], [], []
-    for i, (img, dur) in enumerate(scenes):
+    for i, (img, frames, _) in enumerate(scenes):
+        dur = frames / FPS
         fp = out_dir / f"_scene_{i}.png"
         img.save(fp)
         frame_files.append(fp)
-        frames = int(dur * FPS)
         inputs += ["-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(fp)]
         # Slow push-in / pull-out alternating, keeps the frame alive
         zoom = f"1+0.06*on/{frames}" if i % 2 == 0 else f"1.06-0.06*on/{frames}"
@@ -1599,18 +1819,13 @@ def render_video(script: dict, product: dict, output_path: str) -> str:
             f"x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s={W}x{H}:fps={FPS},setsar=1[v{i}]"
         )
         print(f"   Scene {i + 1} [{segments[i]['kind']}/{segments[i]['speaker']}]: {dur:.1f}s")
-    n = len(scenes)
     for i, seg in enumerate(segments):
         inputs += ["-i", str(out_dir / Path(seg["audio_path"]).name)]
-        pad = GAP + (END_HOLD if i == n - 1 else 0)
-        # Short fades at both ends so no segment starts or stops mid-waveform (heard as a click between lines).
-        fade_out_at = max(seg["duration"] - 0.03, 0)
-        filters.append(f"[{n + i}:a]aresample=44100,aformat=channel_layouts=mono,"
-                       f"afade=t=in:st=0:d=0.015,afade=t=out:st={fade_out_at:.3f}:d=0.03,"
-                       f"apad=pad_dur={pad}[a{i}]")
+        filters.append(video_motion.audio_filter(n + i, f"a{i}", scenes[i][2], scenes[i][1]))
     filters.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[vout]")
     filters.append("".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[aout]")
 
+    tmp = out_dir / video_motion.TMP_VIDEO
     cmd = [
         _ffmpeg_bin(), "-y", *inputs,
         "-filter_complex", ";".join(filters),
@@ -1618,16 +1833,16 @@ def render_video(script: dict, product: dict, output_path: str) -> str:
         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart",
-        output_path,
+        str(tmp),
     ]
-    result = subprocess.run(cmd, capture_output=True, text=True)
-    for fp in frame_files:
-        fp.unlink(missing_ok=True)
-    if result.returncode != 0:
-        print(f"❌ FFmpeg stderr:\n{result.stderr[-3000:]}")
-        raise RuntimeError(f"FFmpeg failed with exit code {result.returncode}")
+    try:
+        video_motion.run(cmd, video_motion.JOIN_TIMEOUT_S)
+        os.replace(tmp, output_path)
+    finally:
+        for fp in frame_files + [tmp]:
+            fp.unlink(missing_ok=True)
 
-    total = sum(d for _, d in scenes)
+    total = sum(f for _, f, _ in scenes) / FPS
     size_mb = Path(output_path).stat().st_size / (1024 * 1024)
     print(f"✅ Video: {output_path}  ({size_mb:.1f} MB, {total:.1f}s, {n} scenes)")
     return output_path
@@ -2234,7 +2449,7 @@ def approve(out_dir: Path) -> dict:
 # ---------------------------------------------------------------------------
 
 _AUDIO_RE = re.compile(r"^audio_(\d+)\.mp3$")
-_CANH_RE = re.compile(r"^canh_(\d+)\.(?:png|jpe?g|webp)$", re.I)
+_CANH_RE = re.compile(rf"^canh_(\d+)\.({'|'.join(e[1:] for e in SCENE_FILE_EXTS)})$", re.I)
 
 
 def stage_of(out_dir: Path):
@@ -2392,7 +2607,7 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
         elif old[i] != i:
             moves[sid] = [f"audio_{old[i]}.mp3", f"audio_{i}.mp3"]
         if old[i] is not None and old[i] != i:
-            for ext in IMAGE_EXTS:   # canh_N.png and canh_N.jpg may both exist: move every one
+            for ext in SCENE_FILE_EXTS:   # canh_N.png, .jpg, .mp4 may all exist: move every one
                 if (out_dir / f"canh_{old[i] + 1}{ext}").exists():
                     moves[f"{sid}:img:{ext[1:]}"] = [f"canh_{old[i] + 1}{ext}", f"canh_{i + 1}{ext}"]
     new_index = {old[i]: i for i in range(n) if old[i] is not None}
@@ -2402,7 +2617,7 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
             removed[f"a{m.group(1)}"] = [f.name, _backup_name(out_dir, f.name, taken)]
         m = _CANH_RE.match(f.name)
         if m and int(m.group(1)) - 1 not in new_index:
-            removed[f"i{m.group(1)}"] = [f.name, _backup_name(out_dir, f.name, taken)]
+            removed[f"i{m.group(1)}:{m.group(2).lower()}"] = [f.name, _backup_name(out_dir, f.name, taken)]
     plan = {"phase": 1, "moves": moves, "removed": removed, "meta": meta,
             "final": {seg["sid"]: i for i, seg in enumerate(segments)}, "tts_provider": provider if tmp else None}
     _write_json(plan_path, plan)

@@ -216,6 +216,16 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - ✅ Code hoàn tất: Module `video_paths.py` phân luồng lưu trữ; các tuỳ chọn DIR của `demo.py` và các script kiểm tra (`sandbox_render.py`, `audio_seams.py`, `transcript_check.py`, `review_frames.py`) chấp nhận tên thư mục ngắn hoặc đường dẫn cũ để tự tìm; `scripts/migrate_video_root.py` hỗ trợ dry run và `--yes`.
 - ⬜ [Bạn] chạy scripts/migrate_video_root.py --yes sau khi merge (8 video: 6 product, 1 sport, 1 travel), rồi khởi động lại Studio
 
+### M2h — Video có chuyển động (DR-0016, issue #50, 2026-11-30)
+
+- ✅ GĐ 1, nhánh `feat/issue-50-video-motion` (77eceeb, chưa PR): `video_motion.py` dựng theo lớp: mỗi ảnh đổi cú máy tối đa 3,5 s (cảnh đầu đổi ở ~1,5 s), mọi chuyển cảnh là hoà tan 0,3 s, phụ đề chia cụm bật theo giọng, chữ đứng yên phủ sau khi nối. Mỗi cảnh nhận clip `canh_{i+1}.mp4` / `.mov` (bỏ file vào thư mục video); clip hỏng thì dùng ảnh, `[CLIP_SKIPPED]` + `clip_warning`. `VIDEO_MOTION=0` quay về kiểu cũ; tiếng "vút" **mặc định tắt** (`VIDEO_SFX=1` để bật, người dùng chốt 2026-11-30). Chi phí $0, 0 Gemini. Tester vòng cuối PASS; người dùng xem video xà bông v2: "80% OK". Chi tiết: DR-0016 § 13
+- ✅ Sửa luôn 2 lỗi có sẵn trên `main`: tiếng ngắn dần so với hình (thời lượng lấy từ giải mã thật, cả kiểu cũ); xoá cảnh có cả `canh_N.png` và `canh_N.jpg` để sót một file gắn nhầm cảnh khác (khoá đổi tên có đuôi)
+- ⬜ GĐ 2: nút "Tải clip" / "Bỏ clip", ô "đã có chữ" trên Studio
+- ⬜ GĐ 3: áp cho video du lịch (dissolve DR-0015)
+- ⬜ **[Bạn]** nghe/xem chuyển động trên thêm vài video; thử 1 clip quay bằng điện thoại
+- ⬜ Lỗi #54: đọc lặp (nghe thấy ở giây 13 và 18 video xà bông v2), đi đường `/bug`
+- Nợ kỹ thuật: cặp từ không ngắt phụ đề (`CAPTION_PAIRS`, `demo.py`) là danh sách cố định; RAM dựng video 12 cảnh bằng imageio-ffmpeg > 2 GB (bộ cũ cũng vậy); gộp `video_motion.py` với `clipkit.py`; CapCut chưa nhận clip `canh_N.mp4` và thời lượng cảnh lệch nhẹ so với `video.mp4`
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

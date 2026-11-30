@@ -42,6 +42,11 @@ lưu. Khung này **không nằm trong git** (repo công khai). Tìm theo thứ t
 Đặt `TT_AFFILIATE_DIR` trong cấu hình MCP. Công cụ: `affiliate_list_videos`, `affiliate_export_to_capcut(folder)`, `affiliate_fetch_product(url)`.
 Chỉ đụng thư mục con trực tiếp của `storage/videos` (C-0013-3).
 
+## Khác với `video.mp4` kiểu mới (DR-0016)
+
+- Dự án CapCut **không mang** kiểu dựng mới: không có cú máy, hoà tan, phụ đề cụm; clip `canh_{i+1}.mp4` / `.mov` không được đưa sang, cảnh vẫn dùng ảnh (A-2, không sửa `capcut_export.py`).
+- Thời lượng cảnh lấy `segments[i].duration` (mutagen) + `GAP` 0,25 s (+ `END_HOLD` 0,8 s cảnh cuối), không làm tròn theo khung. `video.mp4` kiểu mới dùng thời lượng giải mã thật làm tròn theo khung (C-0016-2), nên tổng thời lượng dự án CapCut lệch `video.mp4` vài phần trăm giây mỗi cảnh. Không ảnh hưởng tiếng trong CapCut.
+
 ## Ràng buộc
 
 C-0013-1, C-0013-2, C-0013-3 (xem DR-0013).
