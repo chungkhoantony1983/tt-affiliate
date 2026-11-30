@@ -426,4 +426,83 @@ shaped = travel._shape_story([   # a bridge in front of an answer that left "sub
     {"kind": "answer", "beat": "b", "subject": [], "image_prompt": ""}])
 assert [s["subject"] for s in shaped] == [["bun cha"]] * 5, shaped
 
+# DR-0017 addendum: lines against quotes (fake Groq)
+import os  # noqa: E402
+
+calls = []
+
+
+def results(*problems):
+    return {"results": [{"id": 2, "problems": list(problems)}, {"id": "caption", "problems": []}]}
+
+
+reply = results({"phrase": "costs", "reason": "Lý do"})
+
+
+def fake_groq(prompt, shorter, temperature=0.4):
+    calls.append(prompt)
+    if reply is None:
+        raise RuntimeError("down")
+    return reply
+
+
+real_groq, travel._groq_json = travel._groq_json, fake_groq
+os.environ["GROQ_API_KEY"] = "fake"
+script = {"segments": [scene("hook", ["visa"]), answer("E-visa: 25 USD"), scene("outro", [], "Bye.")],
+          "caption": "Fee.", "media": []}
+travel.check_claims(script, FACTS, "Q?")
+assert len(calls) == 1 and "US$25" in calls[0] and "card_text" not in calls[0].split("ITEMS:")[1]   # not a card
+assert travel.pending_claims(script, FACTS) == ["2"] and script["caption_check"]["status"] == "ok"
+travel.check_claims(script, FACTS, "Q?")
+assert len(calls) == 1                                                       # unchanged words: no call
+script["segments"][1]["claim_check"]["status"] = "kept"
+travel.check_claims(script, FACTS, "Q?")
+assert len(calls) == 1 and not travel.pending_claims(script, FACTS)
+script["segments"][1]["line"] = "It costs 25 USD."
+reply = None
+travel.check_claims(script, FACTS, "Q?")
+assert script["segments"][1]["claim_check"]["status"] == "unchecked" and not travel.pending_claims(script, FACTS)
+for reply in ({"oops": 1}, {"results": []}):   # a malformed or silent reply is not a pass
+    travel.check_claims(script, FACTS, "Q?")
+    assert script["segments"][1]["claim_check"]["status"] == "unchecked"
+reply = results({"phrase": "x", "reason": "y"})
+travel.check_claims(script, FACTS, "Q?")
+assert travel.pending_claims(script, FACTS) == ["2"]
+for n, (problems, want) in enumerate(((["adds crunch"], "flag"), ([None], "unchecked"), ([7], "unchecked"))):
+    script["segments"][1]["line"] = f"Variant {n}."
+    reply = results(*problems)
+    travel.check_claims(script, FACTS, "Q?")
+    assert script["segments"][1]["claim_check"]["status"] == want, problems
+script["segments"][1]["line"] = "It costs 25 USD."
+reply = results({"phrase": "x", "reason": "y"})
+travel.check_claims(script, FACTS, "Q?")
+script["segments"][1]["line"] = "Changed."
+assert not travel.pending_claims(script, FACTS)                              # an old flag dies with the old words
+os.environ["GROQ_API_KEY"] = ""
+n = len(calls)
+travel.check_claims(script, FACTS, "Q?")
+assert len(calls) == n and script["segments"][1]["claim_check"]["status"] == "unchecked"
+travel._groq_json = real_groq
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from app.api import studio_travel  # noqa: E402
+
+flagged = {"segments": [{"claim_check": {"status": "flag"}}, {"claim_check": {"status": "kept"}}, {}],
+           "caption_check": {"status": "flag"}}
+assert studio_travel.claim_flags(flagged) == [1, "caption"] and studio_travel.claim_flags({}) == []
+
+from app.api import studio  # noqa: E402
+
+with tempfile.TemporaryDirectory() as tmp:   # a new caption must not slip past the check
+    folder = Path(tmp) / "travel" / "t1"
+    folder.mkdir(parents=True)
+    (folder / "video.mp4").write_bytes(b"x")
+    (folder / "topic.json").write_text("{}", encoding="utf-8")
+    (folder / "script.json").write_text(
+        '{"segments": [{"kind": "hook", "line": "x"}], "caption": "Fee.", "caption_check": {"status": "flag"}}',
+        encoding="utf-8")
+    os.environ["VIDEO_ROOT"] = tmp
+    assert not studio._save_video("t1", studio.VideoEdit(caption="Fee. "))["needs_render"]
+    assert studio._save_video("t1", studio.VideoEdit(caption="Fee!"))["needs_render"]
+
 print("selfcheck_travel_media: OK")

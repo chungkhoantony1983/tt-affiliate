@@ -216,6 +216,8 @@ def _label(folder: Path) -> str:
         script = _read_json(folder / "script.json")
         if studio_travel.has_checked_pictures(script) and studio_travel.unconfirmed(folder, script):
             return "needs_check"
+        if studio_travel.claim_flags(script):
+            return "needs_words"
     return "review"
 
 
@@ -615,6 +617,9 @@ def _save_video(folder: str, edit: VideoEdit):
     if travel and edit.caption is not None:
         studio_travel.check_chars(edit.caption, "Lời giới thiệu")
     if edit.caption is not None:
+        if travel and edit.caption.strip() != (script.get("caption") or "").strip():
+            script.pop("caption_check", None)
+            needs_render = True   # approval waits for the build that reads the new words again
         script["caption"] = edit.caption.strip()
     if edit.hashtags is not None:
         script["hashtags"] = _clean_hashtags(edit.hashtags)
@@ -830,6 +835,35 @@ def check_visual(folder: str, req: VisualCheck):
     return _start_job("render", path, ["--render-only"], reject)
 
 
+class ClaimKeep(BaseModel):
+    index: int                          # scene index, -1 = the post caption
+    seen: str = Field(max_length=64)    # hash of the warning on the operator's screen
+
+
+@router.post("/videos/{folder}/claim", dependencies=[Depends(require_studio)])
+def keep_claim(folder: str, req: ClaimKeep):
+    """DR-0017 addendum, travel only: a person read the warning next to the quote and keeps the words as they are."""
+    path = _folder_or_404(folder)
+    _editable_or_409(path)
+    if not studio_travel.is_travel(path):
+        raise HTTPException(status_code=400, detail="Chỉ video du lịch có soát lời")
+    with _job_lock:
+        _no_job_or_409()
+        _not_staged_or_409(path)
+        script = _read_json(path / "script.json")
+        segments = script.get("segments") or []
+        if req.index == -1:
+            record = script.get("caption_check")
+        else:
+            record = segments[req.index].get("claim_check") if 0 <= req.index < len(segments) else None
+        if not isinstance(record, dict) or record.get("status") != "flag" or record.get("hash") != req.seen:
+            raise HTTPException(status_code=409, detail="Cảnh báo đã đổi, tải lại trang")
+        record["status"] = "kept"
+        record["at"] = datetime.now().isoformat(timespec="seconds")
+        _write_json(path / "script.json", script)
+        return video_detail(folder)
+
+
 class RenderRequest(BaseModel):
     # Re-voice every line: "edge" = the free voice, "gemini" = Gemini (demo.py checks the quota first)
     revoice_all: Optional[str] = None
@@ -878,6 +912,9 @@ def approve(folder: str):
         if unseen:
             raise HTTPException(status_code=409, detail=f"Còn cảnh {', '.join(map(str, unseen))} chưa xác nhận hình. "
                                 "Xem từng hình rồi bấm Dùng hình này hoặc Hình sai, đổi hình khác.")
+        if studio_travel.claim_flags(script):
+            raise HTTPException(status_code=409, detail="Còn cảnh báo soát lời chưa xử lý. "
+                                "Sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
     return _start_job("approve", path, ["--approve"], lambda: _not_staged_or_409(path))
 
 

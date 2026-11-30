@@ -293,6 +293,18 @@ Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, count
 | Xác nhận | Cùng cổng `visual_ok` + `sha256` (C-0017-3). Studio: chip "Thẻ chữ", ô "Chữ trên thẻ (tối đa 8 từ)", nút "Dùng thẻ chữ này" / "Không dùng thẻ chữ" (`reject` → `no_card: true` → `--render-only`, cảnh về "Thiếu hình") |
 | Thư mục cũ | Có `subject`: Dựng lại là có thẻ (chữ = lời đọc, 0 Groq). Không có `subject`: vẫn không duyệt được (C-0015-15) |
 
+## Soát lời với nguồn (DR-0018)
+
+| Mục | Hành vi |
+|-----|---------|
+| Khi nào | `travel.check_claims`: sau `write_script` và trong `--render-only`; chỉ mục có `hash` đổi hoặc `unchecked`, gộp 1 lượt Groq (`temperature 0`). Không có mục cần soát → 0 lượt |
+| Soát gì | Cảnh `answer` có `fact_ids`: `line`, `text`, `card_text` (nếu là thẻ), `subs.*`; caption so với mọi quote đã dùng. Báo: thêm ý không có trong quote, bỏ rào đón / phạm vi, đổi nghĩa |
+| Lưu | `segments[i].claim_check`, `script.caption_check` = `{hash, status: ok \| flag \| unchecked \| kept, problems[≤3]{phrase, reason}}` |
+| Lỗi | Groq lỗi, thiếu id, `problems` sai khuôn → `unchecked`, không chặn (C-0018-1) |
+| Cổng | `--approve` exit 4 khi `pending_claims` (flag khớp hash chữ hiện tại); Studio Duyệt 409 (C-0018-2). Gỡ: sửa lời (Studio xoá bản ghi; caption đổi → phải dựng lại) hoặc `POST /videos/{f}/claim {index (-1 = caption), seen: hash}` → `kept` |
+| Studio | Nhãn "Cần xem lời", cảnh báo cạnh "Câu trích", nút "Đúng rồi, giữ nguyên" |
+| Giới hạn | Đo 3 kịch bản cũ: 5/5 câu sai bắt được, 1 báo nhầm, sót khi bỏ "typically"/"often" (prompt chỉnh trên chính mẫu đó). Người vẫn đọc đối chiếu |
+
 ## Tạo từ Studio và soạn bố cục (DR-0014, chưa làm)
 
 DR-0014 đã duyệt phần du lịch (tạo từ Studio với câu hỏi, nguồn, các ý trả lời; dừng sau `write_and_check` ở `script_review`; luật bố cục hook đầu / outro cuối cố định, số cảnh trả lời theo `answer_segments`), nhưng **để PR sau** (người dùng chốt Q-5, 2026-11-25). Hiện tại: trên Studio ô "Du lịch Việt Nam" mờ, ghi "Sắp có trên Studio"; `POST /api/studio/create` với `kind: travel` trả 400; thư mục travel không mở được "Sửa bố cục" (409). Tạo video du lịch vẫn bằng lệnh `demo.py --travel --sheet`.
