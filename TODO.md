@@ -169,7 +169,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] **[Bạn] Quyết định mở (DR-0015)**: stock món ăn vẫn kém (bánh mì phải bấm đổi hình 4 lần mới tới hình hợp, mỗi lần dựng lại cả video; bún chả sau 2 lần ra nem rán). BA đề xuất làm **GĐ 3 (chọn trong lưới ảnh gợi ý ở bước Soạn bố cục, không phải dựng lại) trước GĐ 2 (lời kể chuyện)**, đảo Q-3. **Chưa quyết**
 - [ ] **[Bạn]** Nghe thử cách đọc "Bắc", "Nam", "Phở Bắc", "Phở Nam" (chưa thử; "Pho → fuh" đã chốt)
 - [ ] **[Bạn]** Mở trang "About AI-generated content" của TikTok bằng trình duyệt, ghi URL + ngày đọc vào đây (DR-0015 § 1.4, C-0015-6)
-- [ ] Bug nhỏ (DR-0015): thư mục phở cũ `20261118_083204_…` vẫn mang nhãn "Chờ duyệt đăng" trong danh sách Studio dù Duyệt bị khoá ("Chỉ xem lại")
+- [ ] Bug [#59](https://github.com/chungkhoantony1983/tt-affiliate/issues/59) (DR-0015): thư mục phở cũ `20261118_083204_…` vẫn mang nhãn "Chờ duyệt đăng" trong danh sách Studio dù Duyệt bị khoá ("Chỉ xem lại")
 - [ ] UX nhỏ (DR-0015, tester r3): hết ảnh gợi ý mà nút vẫn ghi "Bỏ ảnh này, dùng lại hình tự tìm"; ở 390 px không thấy 3 câu hỏi và nút cùng lúc; ô Chủ đề hình vẫn hiện "pho Ha Noi" dù máy dùng "pho"
 - [ ] Nợ kỹ thuật (Tech Lead #2, DR-0015): dọn clip/ảnh stock thừa (đã bị loại hoặc bị ảnh AI thay) trong thư mục video
 - [ ] Bug [#49](https://github.com/chungkhoantony1983/tt-affiliate/issues/49) (mở): tên tháng trong phụ đề VI bị đổi thành chữ số nên kiểm dữ kiện travel báo sai
@@ -177,7 +177,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] Nợ kỹ thuật (Tech Lead 2026-11-16): tách phần dựng clip dùng chung của `exercise.py` / `travel.py` ra `clipkit.py`. `_pingpong` (filter `reverse`) giữ mọi khung hình trong RAM: đo được 688 MB cho clip 720×1280 10 s
 - [ ] **[Bạn]** Video visa người Mỹ (V-1): travel.state.gov chặn tải tự động, cần mở trang bằng trình duyệt và chép câu về visa vào cột `facts_manual` (dạng `claim | quote | url`)
 - [ ] Nợ kỹ thuật travel (kiểm cuối 2026-11-17, không chặn merge):
-  - UX Studio: sau khi Drive lỗi, danh sách vẫn gắn nhãn "Đã duyệt" vì `_label()` chỉ dựa vào `post.txt` (ghi trước khi upload). Đề xuất: ghi dấu riêng (vd `drive.ok`) sau upload thành công, hoặc đọc kết quả job gần nhất; banner và nút Duyệt lại vẫn đúng
+  - UX Studio ([#59](https://github.com/chungkhoantony1983/tt-affiliate/issues/59)): sau khi Drive lỗi, danh sách vẫn gắn nhãn "Đã duyệt" vì `_label()` chỉ dựa vào `post.txt` (ghi trước khi upload). Đề xuất: ghi dấu riêng (vd `drive.ok`) sau upload thành công, hoặc đọc kết quả job gần nhất; banner và nút Duyệt lại vẫn đúng
   - Reviewer gợi ý: hook dài cắt bằng "…" có thể kết thúc giữa cụm ("…from the…"); Studio báo "N dữ kiện bị ẩn" khi snapshot thiếu danh sách nguồn dù dữ kiện vẫn hiện (không link); tiền tố `refresh.` bỏ qua khi upload Drive hiện chỉ khớp `refresh.log`
   - Đo lại RAM dựng trên máy thật (ffmpeg đỉnh 509 MB với clip 4K trong môi trường kiểm; chưa đo trên máy nhà)
 - [ ] Nợ kỹ thuật travel (BA ghi 2026-11-16):
@@ -277,14 +277,14 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
   - [x] Nợ kỹ thuật: `scripts/review_frames.py` dùng cùng `output_dir()` như `audio_seams.py` (bản sao ghi vào `<thư mục>__sandbox/`); hiện khung hình của bản sao ghi đè khung hình của video thật cùng tên (đã làm 2026-11-28, issue #46)
   - [ ] Nợ kỹ thuật: renderer ghi `scene_start` / `scene_dur` vào `script.json` để `audio_seams.py` khỏi tự dựng lại mốc cảnh; gộp các hàm `parse_scenes` đang trùng
   - [x] Nợ kỹ thuật: `transcript_check.py` hỗ trợ tiếng Anh cho video travel (đã làm 2026-11-28, issue #46)
-  - [ ] Bug cần ghi issue riêng qua `/bug` (chưa tạo): (1) edge-tts không có timeout cho từng lần thử (vòng thử trong `demo.py`, dòng 806–815 sau khi rebase lên 4e348dc), mạng treo thì lệnh treo; (2) `--revoice-all edge` hỏng giữa chừng để lại thư mục trộn giọng cũ và mới, trái C-0001-1
+  - [ ] Bug [#57](https://github.com/chungkhoantony1983/tt-affiliate/issues/57): (1) edge-tts không có timeout cho từng lần thử (vòng thử trong `demo.py`, dòng 806–815 sau khi rebase lên 4e348dc), mạng treo thì lệnh treo; (2) `--revoice-all edge` hỏng giữa chừng để lại thư mục trộn giọng cũ và mới, trái C-0001-1
 - **Studio chủ đề khác + sửa bố cục (DR-0014, issue #38, 2026-11-25, PR 1 xong):** nợ kỹ thuật chưa làm trong #38:
   - [ ] Phần du lịch từ Studio (DR-0014 Q-5): PR sau
   - [ ] Hoãn (2026-11-25): giọng ElevenLabs có cảm xúc làm lựa chọn thứ 3 khi tạo video. Gói Free chỉ phi thương mại + phải ghi nguồn; cần gói trả phí (Starter, giá xem trang chính thức) mới đăng video thật. Làm khi người vận hành mua gói và chốt vai trò (lựa chọn thứ 3 hay thay Gemini) + cách thêm cảm xúc (AI viết ở bước kịch bản hay thẻ theo cảnh)
   - [ ] Bug [#39](https://github.com/chungkhoantony1983/tt-affiliate/issues/39): `demo.py --csv` (hàng loạt) chỉ bỏ qua `done`/`skip`, nên dòng `script_review`/`review` bị làm lại (`load_products_csv`); `--sheet` không bị. Có từ trước, không do #38
   - [ ] Nợ kỹ thuật (Tech Lead #7): tải ảnh lên Studio đọc cả body (tối đa 15 MB) vào bộ nhớ một lần; nên đọc theo luồng
   - [ ] Nợ kỹ thuật: lần đọc giọng **đầu tiên** của `--continue` bị ngắt đúng sau khi đọc giọng ra file tạm và trước khi ghi nhật ký (cửa sổ rất hẹp) thì lần sau đọc lại các câu đó, tốn lại lượt Gemini (techlead đo được: 2 câu = 2 lượt)
-  - [ ] Nợ kỹ thuật (Tester N-5): sổ lượt Gemini (`storage/gemini-tts-usage.json`) tính theo đường dẫn của `demo.py`, test chạy từ thư mục tạm vẫn ghi vào sổ thật
-  - [ ] Nợ kỹ thuật: job tạo lỗi để lại thư mục Studio không thấy (vd `storage/videos/20261119_232612_ten-san-pham/`: `audio_3.mp3` 0 byte, không có `script.json`); thư mục "Đang soạn bố cục" bỏ dở tăng mãi (mỗi thư mục tối đa 10 ảnh × 15 MB). Cần nút "Bỏ video" (DR-0011 Q5, người dùng để sau) và nhãn "Tạo lỗi" trên Studio
-  - [ ] Nợ kỹ thuật: `api/studio.py` chạy `Popen` không giới hạn thời gian, không có nút huỷ; Groq/edge-tts treo mạng thì job "đang chạy" mãi, mọi nút trả 409. Cần nút "Dừng việc đang chạy" (SIGTERM, dọn dở theo nhật ký đổi tên của DR-0014 C-0014-11)
+  - [ ] Bug [#60](https://github.com/chungkhoantony1983/tt-affiliate/issues/60) (Tester N-5): sổ lượt Gemini (`storage/gemini-tts-usage.json`) tính theo đường dẫn của `demo.py`, test chạy từ thư mục tạm vẫn ghi vào sổ thật
+  - [ ] Bug [#58](https://github.com/chungkhoantony1983/tt-affiliate/issues/58) + [#55](https://github.com/chungkhoantony1983/tt-affiliate/issues/55): job tạo lỗi để lại thư mục Studio không thấy (vd `storage/videos/20261119_232612_ten-san-pham/`: `audio_3.mp3` 0 byte, không có `script.json`); thư mục "Đang soạn bố cục" bỏ dở tăng mãi (mỗi thư mục tối đa 10 ảnh × 15 MB). Cần nút "Bỏ video" (DR-0011 Q5, người dùng để sau) và nhãn "Tạo lỗi" trên Studio
+  - [ ] Bug [#58](https://github.com/chungkhoantony1983/tt-affiliate/issues/58): `api/studio.py` chạy `Popen` không giới hạn thời gian, không có nút huỷ; Groq/edge-tts treo mạng thì job "đang chạy" mãi, mọi nút trả 409. Cần nút "Dừng việc đang chạy" (SIGTERM, dọn dở theo nhật ký đổi tên của DR-0014 C-0014-11)
 - `.env.example` vẫn liệt kê `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` (phương án C). Giai đoạn này chỉ cần Groq.
