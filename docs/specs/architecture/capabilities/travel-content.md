@@ -257,7 +257,7 @@ Còn lại: MKTG đối chiếu checklist với video mẫu.
 
 ## Hình đúng nội dung và xác nhận hình (DR-0015, GĐ 1 + § 4.9 đã làm)
 
-DR-0015 thay phần nguồn hình của DR-0010 (thư viện tự quay, `--broll-add`, mã 8 `needs_broll`, `observe`: bỏ). Phần còn giữ của DR-0010 (4 nhịp, `bridge`/`teaser`, dissolve, edge-tts cải tiến) là GĐ 2 của DR-0015, **chưa làm**.
+DR-0015 thay phần nguồn hình của DR-0010 (thư viện tự quay, `--broll-add`, mã 8 `needs_broll`, `observe`: bỏ). Phần còn giữ của DR-0010 (4 nhịp, `bridge`/`teaser`, dissolve, edge-tts cải tiến) là GĐ 2 của DR-0015: đã làm 2026-11-30 trừ dissolve (xem mục "Kịch bản câu chuyện và series").
 
 | Bước | Hành vi |
 |------|---------|
@@ -271,6 +271,27 @@ DR-0015 thay phần nguồn hình của DR-0010 (thư viện tự quay, `--broll
 | Cách đọc | `post.txt` và Studio liệt kê từ đã thay theo `pronunciations` ("Pho → fuh", người dùng chọn 2026-11-29) |
 
 Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, country_words, foreign_places, other_dishes, homographs, filler_words, serving_words, deny_tags}`, `ai_forbidden_subjects`; `en-us.json → labels.ai_image`, `ai_prompt_suffix`; `pillars.json → ai_images`, `outro_line`. Thư mục video nằm dưới `VIDEO_ROOT/travel/`.
+
+## Kịch bản câu chuyện và series (DR-0015 GĐ 2, issue #47, 2026-11-30)
+
+| Mục | Hành vi |
+|-----|---------|
+| Khung | `script.json → format: "story"`. Thứ tự: `hook` → `bridge` (tuỳ, nhịp `hook`) → `answer` nhịp `a` → `bridge` (tuỳ) → `answer` nhịp `b` → `teaser` (chỉ khi có series) → `outro`. `_shape_story` sửa thứ tự Groq trả về; ít dữ kiện thì 1–2 cảnh trả lời và 1 bridge |
+| Số cảnh | `pillars.json → answer_segments.max` = 6 cho mọi trụ cột; không độn. Ảnh dùng chung trong một nhịp nên số ảnh không tăng theo số cảnh |
+| `bridge` / `teaser` | Không mang dữ kiện: không số, không so sánh/khen, cấm `banned_words` + `bridge_banned_words` (`audiences/en-us.json`). `spoken_style`, `ai_smell_words` (chỉ cảnh báo), `edge_roles` (tốc độ/cao độ theo vai) cũng ở hồ sơ đối tượng |
+| Series | `content/travel/series/<mã>.json`: `hook_text`, `next_teaser` (≤ 12 từ, chỉ dùng khi video sau đã có lịch), `teaser_text`, `subtitles_vi` (`false`: không in phụ đề Việt lên video, Studio vẫn hiện), `outro` (`false`: bỏ cảnh cuối, trừ khi có dữ kiện visa/y tế/an toàn/luật, C-0002-4). Chọn bằng cột tuỳ chọn `series` của tab Travel / CSV (tab cũ không có cột vẫn chạy) |
+| Studio | Nhãn cảnh: "Mở đầu", "Chuyển ý", "Trả lời", "Hẹn tập sau", "Kết" |
+| Dissolve | Hoãn (DR-0017 § 6). Du lịch cắt thẳng; chuyển cảnh làm ở DR-0016 GĐ 3 |
+
+## Thẻ chữ (DR-0017)
+
+| Mục | Hành vi |
+|-----|---------|
+| Khi nào | Cảnh thiếu hình, không được dùng ảnh AI (`ai_ok = false`, vd visa, hộ chiếu). Cảnh `answer`: thẻ dữ kiện, tối đa `MAX_CARDS = 2`/video, cảnh thứ 3 vẫn "Thiếu hình" (C-0017-1). Hook: thẻ câu hỏi (chữ hook, không dòng nguồn, ngoài trần 2); bridge, teaser, outro đi theo hình hook |
+| Chữ | `segments[i].card_text` (Groq viết cùng lượt `write_script`, ≤ 8 từ). Mỗi lần dựng kiểm lại với quote của `fact_ids` (số, số viết bằng chữ, từ so sánh/đánh giá, ký tự font); không đạt → dùng `line`, chỉ cảnh báo, không exit 5 (C-0017-2). Dưới chữ: nguồn + "Info as of <tháng năm>" |
+| File | `_the_{i+1}.png` (Drive bỏ qua file `_`), mục `media[]` `provider: "card"`, không vào `credits.txt` |
+| Xác nhận | Cùng cổng `visual_ok` + `sha256` (C-0017-3). Studio: chip "Thẻ chữ", ô "Chữ trên thẻ (tối đa 8 từ)", nút "Dùng thẻ chữ này" / "Không dùng thẻ chữ" (`reject` → `no_card: true` → `--render-only`, cảnh về "Thiếu hình") |
+| Thư mục cũ | Có `subject`: Dựng lại là có thẻ (chữ = lời đọc, 0 Groq). Không có `subject`: vẫn không duyệt được (C-0015-15) |
 
 ## Tạo từ Studio và soạn bố cục (DR-0014, chưa làm)
 

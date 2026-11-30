@@ -157,6 +157,15 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [x] ~~v2 (DR-0010)~~: phần nguồn hình (thư viện tự quay, mã 8, U5) **bị DR-0015 thay** vì bạn không tự quay. Phần 4 nhịp / dissolve / edge-tts cải tiến chuyển thành GĐ 2 của DR-0015. Gemini cho travel vẫn là DR-0010b (chưa viết)
 - [x] **DR-0015 GĐ 1 + xác nhận hình (issue #47, nhánh `feat/issue-47-travel-visuals`, commit 3c75ac2, 2026-11-29)**: stock lọc theo `subject` (không còn cối xay gió), câu so sánh dùng ảnh AI trước, thẻ "Thiếu hình" + `needs_images`, tải ảnh AI tự tạo (Gemini app, $0, tối đa 4/video) trên Studio, nhãn "AI-generated image"; mỗi cảnh phải bấm "Dùng hình này" / "Hình sai, đổi hình khác" thì mới Duyệt được (`--approve` mã 4). Tester vòng 3, 4: PASS (V-6 chất lượng hình và V-7 người vận hành thật: cần người kiểm). Kết quả: DR-0015 § 15. Chi phí $0
 - [ ] **[Bạn]** Bản GĐ 1 **chưa đăng** (khoảng 15 s, lời liệt kê, dưới mức 15–60 s của tiêu chí). Video du lịch đăng đầu tiên là bản GĐ 2
+- [x] **DR-0015 GĐ 2 + DR-0017 (issue #47, worktree `.worktrees/issue-47-story`, chưa commit, 2026-11-30)**: kịch bản câu chuyện (hook → bridge → answer → teaser → outro), series `content/travel/series/` + cột tuỳ chọn `series`, thẻ chữ cho cảnh `ai_ok = false` (tối đa 2/video + thẻ câu hỏi cho hook), thêm nguồn cho 7 câu ẩm thực/văn hoá. Dissolve hoãn sang DR-0016 GĐ 3. Chi phí $0, 0 Gemini. Kết quả: DR-0017 § 12 (chờ dán nguyên văn báo cáo Tester). Lịch tuần đầu: hướng dẫn vận hành § 4c
+- [ ] Nội dung (MKTG, #47): lời đọc có 3 chi tiết không có trong quote: bánh mì "sot vang/beef", bún chả "meatballs", phở "mint". Máy chỉ kiểm số, không kiểm tên món/nguyên liệu → người vận hành bắt buộc đọc đối chiếu (hướng dẫn § 4c). Cần Dev xem cách chặn trong prompt hoặc kiểm từ
+- [ ] Nội dung (MKTG, #47): cảnh bridge ngay sau hook làm chậm nhịp mở đầu; teaser phở hứa video chưa có; chữ outro trên màn hình lệch lời đọc; hook dạng câu hỏi thiếu dấu "?"
+- [ ] Câu "How do Vietnamese people say cheers?" ra kịch bản chưa ổn định: không đưa vào lịch tuần đầu. Câu ăn hàng rong: người dùng đồng ý bỏ (2026-11-30)
+- [ ] **[Bạn]** Chọn cách đọc "cảm ơn" / "xin chào" (đang chờ, trước ngày 6 của lịch tuần đầu)
+- [ ] **[Bạn]** Ngày 7 "Do you tip in Vietnam?" chưa chạy thử; dự phòng "How do you call a waiter in Vietnam?"
+- [ ] **[Bạn]** Quyết định mở (DR-0017 Q-1 / trần thẻ): kịch bản có 3 chữ thẻ khác nhau ở cảnh trả lời vẫn kẹt 1 cảnh vì trần 2 thẻ/video. Nâng trần hay giữ
+- [ ] Rủi ro (#47): hai lần đo độ dài lời nhắc Groq 803 và 917, sát trần 1000 (người điều phối đo); thêm luật vào prompt `write_script` có thể vượt
+- [ ] Tạo video du lịch từ Studio (phần du lịch của DR-0014, đã duyệt, Q-5 để PR sau): việc kế tiếp sau #47
 - [ ] **[Bạn] Quyết định mở (DR-0015)**: stock món ăn vẫn kém (bánh mì phải bấm đổi hình 4 lần mới tới hình hợp, mỗi lần dựng lại cả video; bún chả sau 2 lần ra nem rán). BA đề xuất làm **GĐ 3 (chọn trong lưới ảnh gợi ý ở bước Soạn bố cục, không phải dựng lại) trước GĐ 2 (lời kể chuyện)**, đảo Q-3. **Chưa quyết**
 - [ ] **[Bạn]** Nghe thử cách đọc "Bắc", "Nam", "Phở Bắc", "Phở Nam" (chưa thử; "Pho → fuh" đã chốt)
 - [ ] **[Bạn]** Mở trang "About AI-generated content" của TikTok bằng trình duyệt, ghi URL + ngày đọc vào đây (DR-0015 § 1.4, C-0015-6)
@@ -164,7 +173,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] UX nhỏ (DR-0015, tester r3): hết ảnh gợi ý mà nút vẫn ghi "Bỏ ảnh này, dùng lại hình tự tìm"; ở 390 px không thấy 3 câu hỏi và nút cùng lúc; ô Chủ đề hình vẫn hiện "pho Ha Noi" dù máy dùng "pho"
 - [ ] Nợ kỹ thuật (Tech Lead #2, DR-0015): dọn clip/ảnh stock thừa (đã bị loại hoặc bị ảnh AI thay) trong thư mục video
 - [ ] Bug [#49](https://github.com/chungkhoantony1983/tt-affiliate/issues/49) (mở): tên tháng trong phụ đề VI bị đổi thành chữ số nên kiểm dữ kiện travel báo sai
-- [ ] edge-tts giọng Việt chập chờn (tester r3, r4: `ConnectionTimeoutError`, `NoAudioReceived` cả khi thử ngoài code dự án). Dịch vụ ngoài; video chủ đề `--continue` phải chạy lại. Giọng `en-US` của travel không bị
+- [ ] edge-tts giọng Việt chập chờn (tester r3, r4: `ConnectionTimeoutError`, `NoAudioReceived` cả khi thử ngoài code dự án). Dịch vụ ngoài; video chủ đề `--continue` phải chạy lại. Giọng `en-US` của travel không bị (theo r3, r4). 2026-11-30 (#47) người điều phối báo edge-tts vẫn chập chờn; hướng dẫn § 4c dặn chờ rồi chạy lại
 - [ ] Nợ kỹ thuật (Tech Lead 2026-11-16): tách phần dựng clip dùng chung của `exercise.py` / `travel.py` ra `clipkit.py`. `_pingpong` (filter `reverse`) giữ mọi khung hình trong RAM: đo được 688 MB cho clip 720×1280 10 s
 - [ ] **[Bạn]** Video visa người Mỹ (V-1): travel.state.gov chặn tải tự động, cần mở trang bằng trình duyệt và chép câu về visa vào cột `facts_manual` (dạng `claim | quote | url`)
 - [ ] Nợ kỹ thuật travel (kiểm cuối 2026-11-17, không chặn merge):

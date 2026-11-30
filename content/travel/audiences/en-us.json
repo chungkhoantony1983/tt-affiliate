@@ -14,6 +14,7 @@
       "male": {"voice": "en-US-AndrewNeural", "rate": "+0%", "pitch": "+0Hz"},
       "female": {"voice": "en-US-AvaNeural", "rate": "+0%", "pitch": "+0Hz"}
     },
+    "edge_roles": {"hook": {"rate": "+6%", "pitch": "+2Hz"}, "bridge": {"rate": "+4%"}, "teaser": {"rate": "-2%"}},
     "gemini": {
       "male": {"voice": "Puck", "profile": "A friendly American man in his early 30s who has travelled a lot, talking to a friend on TikTok."},
       "female": {"voice": "Kore", "profile": "A friendly American woman in her early 30s who has travelled a lot, talking to a friend on TikTok."},
@@ -27,8 +28,16 @@
   },
 
   "tone": "Friendly, plain American English, like a well-travelled friend answering a question. Short sentences (under 15 words). Use digits for numbers, dollars as $ (for example $25). No slang that needs explaining, no hype words (insane, must-see, hidden gem), no personal stories or 'I tried', no advice beyond what the facts say.",
+  "_story_doc": "DR-0015 § 4.7. spoken_style: cách viết lời. banned_words: cấm ở cảnh bridge / teaser; ở cảnh answer chỉ được dùng khi câu trích dữ kiện có đúng từ đó (DR-0010 § 5.1). bridge_banned_words: cấm thêm ở bridge / teaser. plain_phrases: cụm chỉ vị trí, không tính là xếp hạng. ai_smell_words: chỉ cảnh báo. name_words: từ viết hoa không phải tên riêng.",
+  "spoken_style": "Write for the ear: contractions (it's, you'll, don't), talk to 'you', mix short sentences (3 to 5 words) with longer ones (10 to 15), no list style ('Firstly', 'Here are'), never start two sentences in a row with the same word.",
+  "banned_words": ["best", "top", "authentic", "real", "famous", "better", "original", "must", "worth", "secret"],
+  "bridge_banned_words": ["than", "unlike", "more", "most", "always", "usually", "never", "locals", "traditionally", "delicious", "amazing"],
+  "plain_phrases": ["the top of", "to the top"],
+  "ai_smell_words": ["delve", "tapestry", "vibrant", "nestled", "bustling", "in conclusion", "whether you're", "firstly", "secondly", "here are"],
+  "name_words": ["I", "I'm", "I'll", "I've", "I'd"],
+
   "subtitle_tone": {
-    "vi": "Tiếng Việt tự nhiên, đúng chính tả, câu ngắn, dịch sát nghĩa lời đọc; giữ nguyên mọi con số và đơn vị như lời đọc; tên riêng Việt Nam viết có dấu."
+    "vi": "Tiếng Việt tự nhiên, đúng chính tả, câu ngắn, dịch sát nghĩa lời đọc; giữ nguyên mọi con số và đơn vị như lời đọc; tên riêng Việt Nam viết có dấu; giữ đúng mức độ và điều kiện của lời đọc (hiếm khi, thường, có xu hướng, khi được yêu cầu); coriander / cilantro là \"rau mùi\" (không dịch thành \"húng quế\", kể cả khi đứng cạnh mint)."
   },
   "base_hashtags": ["#traveltips"],
   "_number_words_doc": "Số viết bằng chữ bị coi là lỗi (T-4): Groq phải viết bằng chữ số để code kiểm được. Dev thêm ở P1.",

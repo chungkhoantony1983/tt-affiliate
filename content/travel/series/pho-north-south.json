@@ -1,0 +1,6 @@
+{
+  "_doc": "Series (DR-0015 § 4.7). Chọn bằng cột 'series' của tab Travel (hoặc cột CSV). Chữ do người viết, máy không tự hẹn video sau. next_teaser tối đa 12 từ (C-0010-4); chỉ dùng khi video sau đã có lịch. subtitles_vi=false: không in phụ đề Việt lên video (Studio vẫn hiện để đối chiếu). outro=false: không thêm cảnh cuối, trừ khi dữ kiện thuộc visa/y tế/an toàn/luật (C-0002-4).",
+  "hook_text": {"en": "Northern vs Southern pho?"},
+  "subtitles_vi": false,
+  "outro": false
+}
