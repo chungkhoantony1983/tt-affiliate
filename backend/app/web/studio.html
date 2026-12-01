@@ -39,6 +39,12 @@ aside { border-right: 1px solid var(--line); background: var(--panel); overflow-
 aside h2 { font-size: var(--fs-note); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 16px 16px 8px; }
 .aside-top { padding: 14px 12px 4px; }
 .aside-top .btn { width: 100%; min-height: 44px; font-size: var(--fs-body); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.vtabs { display: flex; gap: 4px; padding: 0 8px 8px; border-bottom: 1px solid var(--line); margin-bottom: 6px; }
+.vtabs button { flex: 1 1 0; min-width: 0; border: 1px solid transparent; background: none; border-radius: 8px;
+  padding: 6px 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--muted); cursor: pointer;
+  white-space: nowrap; text-align: center; }
+.vtabs button:hover { background: var(--soft); color: var(--ink); }
+.vtabs button[aria-selected="true"] { background: var(--info-bg); color: var(--info); border-color: var(--focus); }
 .vlist { list-style: none; margin: 0; padding: 0 8px 16px; }
 .vlist button { width: 100%; text-align: left; background: none; border: 0; border-left: 3px solid transparent;
   border-radius: 10px; padding: 10px 12px; cursor: pointer; display: grid; gap: 4px; }
@@ -54,6 +60,7 @@ aside h2 { font-size: var(--fs-note); text-transform: uppercase; letter-spacing:
 .b-view_only { background: var(--soft); color: var(--muted); }
 .b-voice { background: var(--info-bg); color: var(--info); }
 .b-layout { background: var(--info-bg); color: var(--info); }
+.b-new { background: var(--accent); color: var(--accent-ink); }
 main { padding: 20px 24px 120px; min-width: 0; }
 .empty { color: var(--muted); padding: 40px 0; text-align: center; }
 .back { display: none; }
@@ -235,7 +242,7 @@ main.busy .lscene, main.busy .add-here { pointer-events: none; opacity: .6; }
       <button class="btn primary" id="b-new-video">+ Tạo video mới</button>
     </div>
     <h2>Video trên máy</h2>
-    <p class="hint" id="counts" style="margin:0 16px 6px"></p>
+    <div class="vtabs" id="vtabs" role="tablist" aria-label="Nhóm video"></div>
     <ul class="vlist" id="list"><li class="empty">Đang tải…</li></ul>
   </aside>
   <main id="main"><p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p></main>
@@ -826,6 +833,8 @@ async function askRevoice(engine) {
 }
 
 document.addEventListener("click", (e) => {
+  const o = e.target.closest("[data-open-video]");
+  if (o) { openVideo(o.dataset.openVideo); return; }
   const b = e.target.closest("[data-act]");
   if (!b || b.disabled) return;
   if (b.dataset.act === "revoice") askRevoice("edge");
@@ -833,21 +842,70 @@ document.addEventListener("click", (e) => {
 });
 
 // ---------------- list ----------------
-async function loadList() {
-  const data = await api("/videos");
-  videos = data.videos; drive = data.drive;
+const TABS = [
+  { id: "draft", label: "Nháp", empty: "Chưa có video nháp nào." },
+  { id: "review", label: "Chờ duyệt", empty: "Chưa có video nào chờ duyệt." },
+  { id: "approved", label: "Đã duyệt", empty: "Chưa có video nào đã duyệt." },
+];
+
+function tabOf(v) {
+  if (v.label === "layout" || v.label === "needs_images" || v.has_video === false) return "draft";
+  if (v.label === "review" || v.label === "needs_check" || v.label === "needs_words") return "review";
+  return "approved";
+}
+
+function savedTab() {
+  try {
+    const t = localStorage.getItem("studio.tab");
+    return TABS.some((x) => x.id === t) ? t : "draft";
+  } catch { return "draft"; }
+}
+
+let activeTab = savedTab();
+const newFolders = new Set();
+
+function setTab(id) {
+  if (!TABS.some((x) => x.id === id)) return;
+  activeTab = id;
+  try { localStorage.setItem("studio.tab", id); } catch { /* private mode: not remembered */ }
+  renderList();
+}
+
+function renderList() {
+  const counts = { draft: 0, review: 0, approved: 0 };
+  for (const v of videos) counts[tabOf(v)]++;
+  const tabsEl = $("#vtabs");
+  if (tabsEl) {
+    tabsEl.innerHTML = TABS.map((t) =>
+      `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${activeTab === t.id}">${esc(t.label)} (${counts[t.id]})</button>`
+    ).join("");
+  }
   const ul = $("#list");
-  const n = (l) => videos.filter((v) => v.label === l).length;
-  $("#counts").textContent = videos.length
-    ? `${n("layout")} đang soạn bố cục · ${n("review") + n("needs_images") + n("needs_check") + n("needs_words")} chờ duyệt đăng · ${n("approved")} đã duyệt` : "";
   if (!videos.length) { ul.innerHTML = '<li class="empty">Chưa có video nào trên máy.</li>'; return; }
-  ul.innerHTML = videos.map((v) => `
+  const shown = videos.filter((v) => tabOf(v) === activeTab);
+  if (!shown.length) {
+    const tab = TABS.find((t) => t.id === activeTab);
+    ul.innerHTML = `<li class="empty">${esc(tab ? tab.empty : "Không có video nào.")}</li>`;
+    return;
+  }
+  ul.innerHTML = shown.map((v) => `
     <li><button data-folder="${esc(v.folder)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
-      <span class="t">${esc(v.title)}</span>
+      <span class="t">${esc(v.title)}${newFolders.has(v.folder) ? ' <span class="badge b-new">Mới</span>' : ""}</span>
       <span class="m"><span class="badge b-${v.label}">${LABELS[v.label]}</span>${v.has_video === false ? '<span class="chip">Chưa dựng video</span>' : ""}${
         VOICE_BADGES[v.voice_role] ? `<span class="badge b-voice">${VOICE_BADGES[v.voice_role]}</span>` : ""}${esc(when(v.folder))}</span>
     </button></li>`).join("");
 }
+
+async function loadList() {
+  const data = await api("/videos");
+  videos = data.videos; drive = data.drive;
+  renderList();
+}
+
+$("#vtabs").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-tab]");
+  if (b) setTab(b.dataset.tab);
+});
 
 $("#list").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-folder]");
@@ -873,10 +931,12 @@ async function openVideo(folder, keepBanner = false) {
   } catch (err) { showBanner("bad", err.message); return; }
   mode = "detail";
   dirty = false;
+  newFolders.delete(folder);
   if (!keepBanner) banner = null;
   if (current.stage) layoutFromDetail(current); else L = null;   // the layout copy follows what the server has
   history.replaceState(null, "", "#" + encodeURIComponent(folder));
   document.body.classList.add("has-detail");
+  setTab(tabOf(current));
   render();
   window.scrollTo(0, 0);
   loadList();
@@ -1866,14 +1926,35 @@ async function jobFinished(job) {
   await loadQuota();  // the job may have used Gemini requests, or learned that a voice ran out
   if (job.action === "continue" || job.action === "rewrite") { await layoutJobFinished(job, log); return; }
   if (job.state === "done" && job.action === "create") {
-    banner = { kind: "ok", html: "Đã viết xong kịch bản. Xem và sửa bố cục, rồi bấm Dựng video theo bố cục này." };
     await loadList();
-    if (job.folder && videos.some((v) => v.folder === job.folder)) {
-      await openVideo(job.folder, true);
-    } else if (videos.length) {
-      await openVideo(videos[0].folder, true);
+    if (mode === "create" || !current) {
+      banner = null;
+      const target = job.folder && videos.some((v) => v.folder === job.folder)
+        ? job.folder : (videos.length ? videos[0].folder : null);
+      if (target) await openVideo(target, true);
+      if (current) {
+        const msg = current.kind !== "travel" && current.stage === "script_review"
+          ? "Đã viết xong kịch bản. Xem và sửa bố cục, rồi bấm Dựng video theo bố cục này."
+          : "Đã viết xong kịch bản. Xem lời từng cảnh, tải hình còn thiếu, rồi bấm Dựng lại video.";
+        banner = { kind: "ok", html: msg };
+        paintBanner();
+      }
+      say("Đã tạo xong video mới");
+    } else {
+      const folder = job.folder;
+      const item = folder ? videos.find((v) => v.folder === folder) : null;
+      const title = item ? item.title : (folder || "video mới");
+      if (folder) newFolders.add(folder);
+      setTab("draft");
+      banner = {
+        kind: "ok",
+        html: folder
+          ? `Đã viết xong kịch bản: <b>${esc(title)}</b>. <button type="button" class="linkbtn" style="color:inherit" data-open-video="${esc(folder)}">Bấm để xem</button>`
+          : `Đã viết xong kịch bản: <b>${esc(title)}</b>.`,
+      };
+      paintBanner();
+      say(`Đã viết xong kịch bản: ${title}`);
     }
-    say("Đã tạo xong video mới");
   } else if (job.action === "capcut") {
     const logText = job.log.join("\n");
     if (job.state === "done") {
