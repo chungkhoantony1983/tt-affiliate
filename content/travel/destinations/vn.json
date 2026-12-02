@@ -136,6 +136,7 @@
     "filler_words":["a", "an", "the", "vietnamese", "vietnam", "traditional", "authentic"],
     "serving_words": ["bowl", "bowls", "plate", "plates", "dish", "dishes", "cup", "glass", "serving"],
     "foreign_places": ["thailand", "rotterdam", "bangkok", "rayong", "pattaya", "hong kong", "kowloon", "sham shui po", "macau", "china", "chinese", "beijing", "shanghai", "guangzhou", "taiwan", "taipei", "japan", "japanese", "tokyo", "osaka", "korea", "korean", "seoul", "singapore", "malaysia", "kuala lumpur", "indonesia", "jakarta", "bali", "philippines", "manila", "cambodia", "phnom penh", "laos", "vientiane", "myanmar", "india", "australia", "sydney", "melbourne", "new zealand", "united states", "usa", "california", "new york", "san francisco", "los angeles", "seattle", "houston", "texas", "canada", "toronto", "vancouver", "montreal", "united kingdom", "england", "london", "paris", "germany", "berlin", "netherlands", "amsterdam", "czech", "prague", "poland", "warsaw", "russia", "moscow"],
+    "document_subjects": ["passport", "visa", "e-visa", "evisa", "document", "documents", "ticket", "id card", "identity card", "boarding pass", "immigration form", "arrival card", "permit", "certificate"],
     "local_subjects": ["pho", "banh mi", "bun cha", "bun bo hue", "mi quang", "cao lau", "banh xeo", "com tam", "ao dai", "non la"],
     "deny_tags": ["windmill", "cartoon", "animation", "green screen"],
     "places": {

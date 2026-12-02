@@ -276,6 +276,17 @@ dialog.zoom-dialog .frame { height: 80vh; width: auto; max-width: 100%; margin: 
 @media (max-width: 720px) {
   .scene-visual .zoom, .scene-visual .zoom .frame, .scene-visual > .frame { width: 100%; }
 }
+.photo-block { display: grid; gap: 6px; }
+dialog.photo-dialog .photo-choices { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
+dialog.photo-dialog .photo-choices .btn { min-height: 44px; width: 100%; }
+dialog.photo-dialog fieldset { border: 0; padding: 0; margin: var(--sp-3) 0 0; }
+dialog.photo-dialog legend { font-weight: 600; padding: 0; margin-bottom: var(--sp-1); }
+.photo-row { display: flex; gap: 10px; align-items: flex-start; min-height: 40px; padding: 6px 0; cursor: pointer; }
+.photo-row input { width: 20px; height: 20px; flex: none; margin-top: 2px; }
+@media (max-width: 720px) {
+  .photo-block .acts { flex-direction: column; align-items: stretch; }
+  .photo-block .acts .btn { width: 100%; min-height: 44px; }
+}
 .pimgs { display: flex; gap: 14px; flex-wrap: wrap; }
 .pimg { display: grid; gap: 6px; justify-items: center; }
 .pimg .thumb { width: 96px; aspect-ratio: 1; }
@@ -538,7 +549,7 @@ function travelVisualMarkup(s) {
   const subjectBox = `<label class="f" for="subject-${s.index}">Chủ đề hình (tiếng Anh, 1 đến 3 cụm, cách nhau bằng dấu phẩy)</label>
     <input type="text" id="subject-${s.index}" data-subject="${s.index}" value="${esc(s.subject.join(", "))}">`;
   if (s.shares !== null && !s.uploaded) {
-    return `${subjectBox}<div class="scene-visual">${frame}<div class="side"><div class="hint">Dùng chung hình của Cảnh ${s.shares + 1}, xem và xác nhận ở đó. Muốn hình riêng thì đổi Chủ đề hình rồi bấm Dựng lại video.</div></div></div>`;
+    return `${subjectBox}<div class="scene-visual">${frame}<div class="side"><div class="hint">Dùng chung hình của Cảnh ${s.shares + 1}, xem và xác nhận ở đó. Muốn hình riêng thì thêm ảnh bên dưới, hoặc đổi Chủ đề hình rồi bấm Dựng lại video.</div>${photoBlock(s)}</div></div>`;
   }
   // one picture may serve several scenes of a beat: the person judges it against all of their lines
   const group = [s, ...current.segments.filter((x) => x.shares === s.index && !travelEnd(x))].sort((a, b) => a.index - b.index);
@@ -557,13 +568,11 @@ function travelVisualMarkup(s) {
     <input type="text" id="card-${s.index}" data-card="${s.index}" maxlength="120" value="${esc(s.card_text)}">
     <div class="hint">Cảnh này không có ảnh thật khớp và không dùng ảnh AI được, nên video hiện thẻ chữ. Nếu ô này để trống, quá 8 từ hoặc có số không có trong câu trích thì thẻ hiện lời đọc. Sửa xong bấm Dựng lại video.</div>`;
   const help = s.card ? cardBox : s.subject_pending
-    ? '<div class="hint">Bạn vừa đổi Chủ đề hình. Bấm Dựng lại video rồi mới tải ảnh được.</div>'
+    ? '<div class="hint">Bạn vừa đổi Chủ đề hình. Bấm Dựng lại video rồi mới tải ảnh AI được (ảnh bạn tự chụp thì tải được ngay).</div>'
     : s.ai_ok
-    ? `<div class="acts">${s.image_prompt ? `<button type="button" class="btn small" data-prompt="${s.index}">Chép gợi ý tạo ảnh</button>` : ""}
-         <button type="button" class="btn small" data-upload="scene" data-index="${s.index}">Tải ảnh AI cho cảnh này</button></div>
-       <div class="hint">Chỉ tải ảnh bạn tự tạo bằng Gemini. Không tải ảnh lấy trên mạng (bản quyền).</div>`
+    ? `${s.image_prompt ? `<div class="acts"><button type="button" class="btn small" data-prompt="${s.index}">Chép gợi ý tạo ảnh AI</button></div><div class="hint">Làm ảnh AI: bấm Chép gợi ý, dán vào Gemini, lưu ảnh, rồi bấm Thêm ảnh cho cảnh này → Ảnh AI.</div>` : ""}`
     : `<div class="hint">${why}${s.media_flag ? `, và chưa tìm thấy ảnh thật khớp. ${next}` : "."}</div>`;
-  const remove = s.uploaded ? `<div class="acts"><button type="button" class="btn small" data-unupload="${s.index}">${s.has_stock && !s.ai_first ? "Bỏ ảnh này, dùng lại hình tự tìm" : "Bỏ ảnh này"}</button></div>` : "";
+  const remove = photoBlock(s);
   // § 4.9: a picture that is in the video (not just uploaded) must get a person's yes before approval
   const checkable = s.has_media && !s.media_flag;
   const lang = current.subtitle_langs[0];
@@ -571,12 +580,89 @@ function travelVisualMarkup(s) {
     + (group.length > 1 ? `<div class="hint">Một hình dùng cho cảnh ${group.map((x) => x.index + 1).join(", ")}, chỉ cần xác nhận một lần.</div>` : "");
   const question = s.card ? "Chữ và con số trên thẻ có đúng với câu trích bên dưới không?"
     : "Món được nói tới có phải thứ chính trong hình không? Có tên quán, số điện thoại hay chữ lạ không? Có nhìn rõ mặt ai không?";
-  const ask = checkable ? `<p class="ask-visual">${question}</p>` : "";
+  const isOwn = s.own_image || s.upload_kind === "own";
+  const ownQ = "Ảnh này có số giấy tờ, tên người, mặt nhìn rõ, tên quán hay số điện thoại không? Nếu có, bấm Bỏ ảnh này, che hoặc cắt phần đó rồi tải lại. Hình có đúng với điều đang nói không?";
+  const ask = checkable ? `<p class="ask-visual">${isOwn && !s.card ? ownQ : question}</p>` : "";
+  const locked = !!current.needs_render || s.upload_pending;   // the picture on screen is not the one in the video yet
   const verdict = !checkable ? "" : `<div class="acts">
-      <button type="button" class="btn small ${s.visual_ok ? "" : "primary"}" data-visual="ok" data-index="${s.index}" ${s.visual_ok ? "disabled" : ""}>${s.visual_ok ? "Đã xác nhận hình" : s.card ? "Dùng thẻ chữ này" : "Dùng hình này"}</button>
-      ${s.ai_image ? "" : `<button type="button" class="btn small" data-visual="reject" data-index="${s.index}">${s.card ? "Không dùng thẻ chữ" : "Hình sai, đổi hình khác"}</button>`}</div>`;
+      <button type="button" class="btn small ${s.visual_ok ? "" : "primary"}" data-visual="ok" data-index="${s.index}" ${s.visual_ok || locked ? "disabled" : ""}>${s.visual_ok ? "Đã xác nhận hình" : s.card ? "Dùng thẻ chữ này" : "Dùng hình này"}</button>
+      ${s.ai_image || s.own_image || s.uploaded ? "" : `<button type="button" class="btn small" data-visual="reject" data-index="${s.index}" ${locked ? "disabled" : ""}>${s.card ? "Không dùng thẻ chữ" : "Hình sai, đổi hình khác"}</button>`}</div>
+      ${locked && !s.visual_ok ? '<div class="hint">Bấm Dựng lại video trước, rồi xem hình.</div>' : ""}`;
   return `${subjectBox}
     ${ask}<div class="scene-visual">${frame}<div class="side">${must}${quotes}${verdict}${help}${remove}</div></div>`;
+}
+
+// DR-0019: the "Ảnh của cảnh" block: add / replace / remove a picture of the operator's own or an AI one
+function photoBlock(s) {
+  if (s.subject === null || travelEnd(s)) return "";
+  const kind = s.upload_kind === "own" ? "Ảnh tự chụp" : "Ảnh AI";
+  const warn = s.upload_kind === "own" && s.own_warning
+    ? '<div class="banner warn">Ảnh nhỏ/ngang sẽ bị cắt mạnh khi đưa vào khung dọc. Nên chụp dọc.</div>' : "";
+  if (!s.uploaded) {
+    return `<div class="photo-block"><b>Ảnh của cảnh</b><div class="acts"><button type="button" class="btn small" data-photo="add" data-index="${s.index}">Thêm ảnh cho cảnh này</button></div>
+      <div class="hint">Ảnh bạn tự chụp dùng được ở mọi cảnh. Ảnh AI chỉ dùng được ở một số cảnh, cảnh nào không dùng được sẽ báo lý do.</div></div>`;
+  }
+  return `<div class="photo-block"><b>Ảnh của cảnh</b> <span class="chip">${kind}</span>${warn}
+    <div class="acts"><button type="button" class="btn small" data-photo="replace" data-index="${s.index}">Thay ảnh</button>
+    <button type="button" class="btn small" data-unupload="${s.index}" data-kind="${s.upload_kind === "own" ? "own" : "ai"}">Bỏ ảnh này</button></div></div>`;
+}
+
+function photoBackText(s) {
+  if (s.has_stock && !s.ai_first) return "Cảnh sẽ dùng lại hình tự tìm.";
+  if (!s.ai_ok && (s.card || s.card_text)) return "Cảnh sẽ hiện thẻ chữ.";
+  return "Cảnh sẽ thành Thiếu hình, cần tải ảnh khác.";
+}
+
+function openPhotoDialog(index, replacing) {
+  const s = current.segments[index];
+  if (document.querySelector("dialog.photo-dialog")) return;
+  if (jobBusy()) { showBanner("warn", "Studio đang dựng video. Đợi xong rồi thêm ảnh."); return; }
+  const d = document.createElement("dialog");
+  d.className = "photo-dialog";
+  d.addEventListener("close", () => d.remove());   // Esc
+  const shut = () => { d.close(); d.remove(); };
+  const closeBtn = '<button type="button" class="btn" data-x="close">Đóng</button>';
+  const aiLocked = !s.ai_ok;
+  const aiWhy = s.subject_pending ? "Bạn vừa đổi Chủ đề hình. Bấm Dựng lại video rồi mới dùng ảnh AI được."
+    : "Cảnh này không dùng ảnh AI vì ảnh AI trông như thật, dễ làm người xem hiểu sai (thường là cảnh giấy tờ, địa danh, quy định). Dùng ảnh bạn tự chụp, hoặc để máy hiện thẻ chữ.";
+  const step1 = () => {
+    d.innerHTML = `<h3>${replacing ? `Thay ảnh cảnh ${index + 1}?` : `Thêm ảnh cho cảnh ${index + 1}`}</h3>
+      ${replacing ? '<p>Ảnh cũ sẽ bị xoá và bạn phải bấm Dùng hình này lại sau khi dựng.</p>' : ""}
+      <div class="photo-choices">
+        <button type="button" class="btn" data-x="own">Ảnh tôi tự chụp</button>
+        <button type="button" class="btn" data-x="ai" ${aiLocked ? "disabled" : ""}>Ảnh AI</button>
+        ${aiLocked ? `<div class="hint">${aiWhy}</div>` : '<div class="hint">Ảnh AI: chỉ tải ảnh bạn tự tạo bằng Gemini, không tải ảnh lấy trên mạng (bản quyền). Tối đa 4 ảnh AI mỗi video.</div>'}
+        ${closeBtn}</div>`;
+    d.querySelector('[data-x="own"]').onclick = step2;
+    d.querySelector('[data-x="ai"]').onclick = () => { shut(); pickImage("scene", index); };
+    d.querySelector('[data-x="close"]').onclick = () => shut();
+  };
+  const step2 = () => {
+    const ownCount = current.segments.filter((x) => x.index !== index && x.upload_kind === "own").length;
+    d.innerHTML = `<h3>Tải ảnh bạn tự chụp (cảnh ${index + 1})</h3>
+      ${ownCount >= 4 ? `<div class="hint">Video này đã có ${ownCount} ảnh tự chụp. Ảnh tĩnh nhiều thì video kém sinh động; cân nhắc giữ clip tự tìm ở cảnh này.</div>` : ""}
+      ${s.document_warning ? '<div class="banner bad">Ảnh hộ chiếu, visa thật thường có số giấy tờ, tên, ảnh mặt. Chỉ tải khi đã che hết các phần đó.</div>' : ""}
+      <label class="photo-row"><input type="checkbox" data-x="rights"><span>Tôi tự chụp ảnh này (không lấy trên mạng, không lấy của người khác) và đồng ý để ảnh xuất hiện công khai trên TikTok.</span></label>
+      <fieldset class="photo-ask"><legend>Ảnh có số giấy tờ, tên người, mặt người nhìn rõ, tên quán hay số điện thoại không?</legend>
+        <label class="photo-row"><input type="radio" name="priv" value="0" data-x="priv"><span>Không có</span></label>
+        <label class="photo-row"><input type="radio" name="priv" value="1" data-x="priv"><span>Có</span></label></fieldset>
+      <div class="banner warn" data-x="privmsg" hidden>Che hoặc cắt phần đó trên điện thoại rồi tải lại.</div>
+      <div class="photo-choices"><button type="button" class="btn primary" data-x="pick" disabled>Chọn ảnh từ máy</button>
+        <button type="button" class="btn" data-x="back">Quay lại</button></div>`;
+    const rights = d.querySelector('[data-x="rights"]'), pick = d.querySelector('[data-x="pick"]');
+    const sync = () => {
+      const priv = d.querySelector('input[name="priv"]:checked');
+      d.querySelector('[data-x="privmsg"]').hidden = !(priv && priv.value === "1");
+      pick.disabled = !(rights.checked && priv && priv.value === "0");
+    };
+    rights.onchange = sync;
+    d.querySelectorAll('[data-x="priv"]').forEach((r) => { r.onchange = sync; });
+    pick.onclick = () => { if (pick.disabled) return; shut(); pickImage("own_photo", index, "&rights=1&private_info=0"); };
+    d.querySelector('[data-x="back"]').onclick = step1;
+  };
+  step1();
+  document.body.appendChild(d);
+  d.showModal();
 }
 
 function travelFrame(s) {
@@ -616,10 +702,12 @@ async function checkVisual(index, action) {
   } catch (e) { showBanner("bad", e.message); window.scrollTo(0, 0); }
 }
 
-async function removeSceneImage(index) {
+async function removeSceneImage(index, kind) {
+  const s = current.segments[index];
+  if (!(await ask({ title: `Bỏ ảnh cảnh ${index + 1}?`, text: `Ảnh sẽ bị xoá. ${photoBackText(s)} Bấm Dựng lại video để cập nhật.`, yes: "Bỏ ảnh này", no: "Giữ lại" }))) return;
   try {
     await save();
-    current = await api(`/videos/${encodeURIComponent(current.folder)}/image?target=scene&index=${index}`, { method: "DELETE" });
+    current = await api(`/videos/${encodeURIComponent(current.folder)}/image?target=${kind === "own" ? "own_photo" : "scene"}&index=${index}`, { method: "DELETE" });
     banner = { kind: "warn", html: "Đã bỏ ảnh. Bấm <b>Dựng lại video</b> để cập nhật hình." };
     render();
   } catch (e) { showBanner("bad", e.message); }
@@ -636,6 +724,7 @@ function travelEditNote() {
 
 function creditLine(c) {
   if (c.provider === "ai") return "Ảnh AI do bạn tải lên";
+  if (c.provider === "own") return "Ảnh bạn tự chụp";
   return `${safeLink(c.page, c.provider || "Nguồn")} · ${esc(c.author || "không rõ tác giả")} · ${esc(c.license || "không rõ giấy phép")}`;
 }
 
@@ -674,7 +763,7 @@ function travelSceneMarkup(s) {
   const clips = current.credits.filter((c) => (c.scenes || []).includes(s.index + 1))
     .map((c) => `<div class="hint">Hình cảnh này: ${creditLine(c)}</div>`).join("");
   const flags = (s.media_flag && !travelEnd(s) ? `<span class="chip stale">${s.uploaded ? "Đã tải, chờ dựng lại" : "Thiếu hình"}</span>` : "")
-    + (s.uploaded ? '<span class="chip">Ảnh AI</span>' : "")
+    + (s.uploaded ? `<span class="chip">${s.upload_kind === "own" ? "Ảnh tự chụp" : "Ảnh AI"}</span>` : "")
     + (s.card ? '<span class="chip">Thẻ chữ</span>' : "")
     + (travelEnd(s) || !s.has_media || s.media_flag || s.subject === null ? ""
       : s.visual_ok ? '<span class="chip">Đã xác nhận hình</span>' : '<span class="chip re">Cần xem hình</span>');
@@ -1884,7 +1973,9 @@ function bindCommon() {
   $("#main").querySelectorAll("[data-upload]").forEach((b) =>
     b.addEventListener("click", () => pickImage(b.dataset.upload, +b.dataset.index)));
   $("#main").querySelectorAll("[data-unupload]").forEach((b) =>
-    b.addEventListener("click", () => removeSceneImage(+b.dataset.unupload)));
+    b.addEventListener("click", () => removeSceneImage(+b.dataset.unupload, b.dataset.kind)));
+  $("#main").querySelectorAll("[data-photo]").forEach((b) =>
+    b.addEventListener("click", () => openPhotoDialog(+b.dataset.index, b.dataset.photo === "replace")));
   $("#main").querySelectorAll("[data-zoom]").forEach((b) =>
     b.addEventListener("click", () => zoomPicture(+b.dataset.zoom)));
   $("#main").querySelectorAll("[data-visual]").forEach((b) =>
@@ -1988,7 +2079,9 @@ function updateBar() {
   if (stale && !busy && !dirty && !v.needs_render) why = "Cần làm mới nguồn trước khi duyệt (xem khung vàng ở đầu trang).";
   const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && v.label !== "needs_words" && !v.legacy_pictures && !stale;
   bar.hidden = false;
-  bar.innerHTML = `<span class="why">${esc(why)}</span>
+  const ownCredit = v.kind === "travel" && (v.segments || []).some((x) => x.upload_kind === "own")
+    ? `<div class="banner warn" style="flex-basis:100%;width:100%">Video có ảnh bạn tự chụp. Khi đăng, nhớ dán dòng "Some photos taken by the creator." vào cuối caption.</div>` : "";
+  bar.innerHTML = `${ownCredit}<span class="why">${esc(why)}</span>
     <button class="btn" id="b-save" ${!dirty || busy || priceInvalid ? "disabled" : ""}>Lưu thay đổi</button>
     <button class="btn ${needsRender && !busy && !priceInvalid ? "primary" : ""}" id="b-render" ${busy || priceInvalid ? "disabled" : ""}>Dựng lại video</button>
     ${v.kind === "travel" ? "" : v.label === "approved" ? '<span class="hint">Video đã duyệt, không sửa bố cục được</span>'
@@ -2021,7 +2114,7 @@ async function save() {
   say("Đã lưu");
 }
 
-function pickImage(target, index) {
+function pickImage(target, index, extra = "") {
   const input = document.createElement("input");
   input.type = "file"; input.accept = "image/png,image/jpeg,image/webp";
   input.onchange = async () => {
@@ -2030,7 +2123,7 @@ function pickImage(target, index) {
     if (file.size > 15 * 1024 * 1024) { showBanner("bad", "Ảnh quá lớn (tối đa 15 MB)."); return; }
     try {
       await save();
-      current = await api(`/videos/${encodeURIComponent(current.folder)}/image?target=${target}&index=${index}`,
+      current = await api(`/videos/${encodeURIComponent(current.folder)}/image?target=${target}&index=${index}${extra}`,
         { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
       banner = { kind: "warn", html: "Đã nhận ảnh. Bấm <b>Dựng lại video</b> để đưa ảnh vào video." };
       render();

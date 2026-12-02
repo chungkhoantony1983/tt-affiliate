@@ -354,6 +354,68 @@ with tempfile.TemporaryDirectory() as tmp:
     (out / script["media"][segs[0]["media"]]["file"]).write_bytes(b"replaced")
     assert 1 in travel.unconfirmed_scenes(script, out)                                             # D-34
 
+# DR-0019: the operator's own photo (tu_chup_N), vouched for by Studio's sha256 (D-5..D-7, D-10c, D-24)
+with tempfile.TemporaryDirectory() as tmp:
+    out = Path(tmp)
+    own_script = {"segments": [scene("hook", ["pho"]), scene("answer", ["visa"]), scene("outro", [], "Bye.")],
+                  "media": []}
+    segs = own_script["segments"]
+    found = {"pho": [cand("A", "pho, vietnam")], "visa": [cand("V", "visa, vietnam")]}
+    build(own_script, out, found)
+
+    def vouch(i, path):
+        segs[i]["own_photo"] = {"file": path.name, "sha256": travel.hashlib.sha256(path.read_bytes()).hexdigest(),
+                                "at": "2026-12-02T10:00:00", "private_info": False}
+
+    photo = out / "tu_chup_2.jpg"
+    photo.write_bytes(b"mine")
+    try:
+        build(own_script, out, found)   # no own_photo record: refused (C-0019-2)
+        raise AssertionError("unvouched own photo accepted")
+    except ValueError as e:
+        assert "Cảnh 2: ảnh tự chụp đã bị đổi ngoài Studio" in str(e) and "Thay ảnh" in str(e)
+    vouch(1, photo)
+    build(own_script, out, found)
+    m = own_script["media"][segs[1]["media"]]
+    assert m == {"file": "tu_chup_2.jpg", "provider": "own", "type": "image", "license": "Own photo",
+                 "author": "Own photo, operator (rights confirmed on Studio)", "page": "", "id": "tu_chup_2"}
+    assert (segs[1].get("stock") or {}).get("media", {}).get("provider") != "own"                  # C-0019-7
+    travel.write_credits(out, own_script)
+    credits = (out / "credits.txt").read_text(encoding="utf-8")
+    assert "Own photo tu_chup_2.jpg (scene 2)" in credits and "AI-generated image" not in credits
+    post = travel.write_post_kit(out, own_script, FACTS, SNAP).read_text(encoding="utf-8")
+    assert "Some photos taken by the creator." in post and "ảnh AI ở cảnh" not in post
+    photo.write_bytes(b"other")   # changed outside Studio: build_media and render both refuse
+    for call in (lambda: build(own_script, out, found), lambda: travel.render(own_script, FACTS, SNAP, out)):
+        try:
+            call()
+            raise AssertionError("tampered own photo accepted")
+        except ValueError as e:
+            assert "Cảnh 2" in str(e)
+    assert "bị đổi ngoài Studio" in travel.refused_uploads(own_script, SNAP, out)[0]                # D-6
+    vouch(1, photo)
+    (out / "canh_2.png").write_bytes(b"x")   # both kinds on one scene (hand copied): C-0019-4 sentence
+    assert travel.refused_uploads(own_script, SNAP, out) == [
+        "Cảnh 2 có cả ảnh AI và ảnh tự chụp. Mở Studio, bấm Bỏ ảnh này ở một trong hai rồi Dựng lại video."]
+    (out / "canh_2.png").unlink()
+    build(own_script, out, found)
+    good = own_script["media"][segs[1]["media"]]
+    for bad in ({**good, "file": "../x.jpg"}, {**good, "file": "tu_chup_9.gif"}, {**good, "file": "tu_chup_3.jpg"}):
+        own_script["media"][segs[1]["media"]] = bad   # D-24: never reaches the stock checks
+        try:
+            travel.render(own_script, FACTS, SNAP, out)
+            raise AssertionError(f"accepted {bad['file']}")
+        except ValueError as e:
+            assert "Bỏ ảnh này" in str(e), e
+    own_script["media"][segs[1]["media"]] = good
+    photo.unlink()   # removed: stock comes back (D-10c)
+    del segs[1]["own_photo"]
+    build(own_script, out, found)
+    assert own_script["media"][segs[1]["media"]]["provider"] == "pixabay"
+    (out / "tu_chup_3.jpg").write_bytes(b"x")   # the outro never takes an upload (C-0019-5)
+    build(own_script, out, found)
+    assert own_script["media"][segs[2]["media"]] == own_script["media"][segs[0]["media"]]
+
 # folders made before DR-0015 are left alone (D-19)
 old = {"segments": [{"kind": "hook", "line": "x", "media": 0}], "media": [{"file": "clip_0.mp4"}]}
 travel.build_media(old, TOPIC, SNAP, Path("/nonexistent"))
