@@ -871,9 +871,34 @@ def extract_numbers(text: str, aud: dict = None) -> list:
     return out
 
 
+_MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october",
+           "november", "december"]
+_MONTH_RE = re.compile(r"(?<![\w])(" + "|".join(
+    f"{m}|{m[:3]}" + ("|sept" if m == "september" else "") for m in _MONTHS) + r")(?![\w])", re.I)
+
+
+def source_months(quote_text: str) -> set:
+    """Month numbers (1-12) the source names in English ("January / February", "Jan", "Sept"). Bare "may"/"mar"/"march"
+    only count when capitalised, so the verb "may" does not open May."""
+    found = set()
+    for m in _MONTH_RE.finditer(quote_text or ""):
+        w = m.group(1)
+        if w.casefold() in ("may", "mar", "march") and not (w[0].isupper()):
+            continue
+        key = w.casefold()
+        found.add(next(i for i, n in enumerate(_MONTHS, 1) if n.startswith(key[:3])))
+    return found
+
+
 def numbers_missing(text: str, quote_text: str, aud: dict = None) -> list:
     """Numbers in `text` that do not occur in quote_text: same value, and the same class (currency, %, days...)
-    when both sides state one. Limit: a number whose unit is not in the profile has class '' and matches any class."""
+    when both sides state one. Limit: a number whose unit is not in the profile has class '' and matches any class.
+    Vietnamese "tháng N" is the month name the source gives in English: allowed when the source names month N
+    (every other number is still checked as before)."""
+    months = source_months(quote_text)
+    if months:
+        text = re.sub(r"(?<!\w)tháng\s+(\d{1,2})(?!\d)",
+                      lambda m: " " if int(m.group(1)) in months else m.group(0), text or "", flags=re.I)
     have = [(v, k) for v, k, _ in extract_numbers(quote_text, aud)]
     bad = []
     for v, k, shown in extract_numbers(text, aud):
@@ -1224,7 +1249,11 @@ def check_script(script: dict, facts: list, snap: dict, question: str, strict: b
         for shown in numbers_missing(val, quotes, aud):
             have = quote_numbers_shown(quotes, aud)
             src = f"nguồn chỉ ghi {', '.join(have[:5])}" if have else "nguồn không có số nào"
-            errs.append(_fc(f"{where}: có số {shown} nhưng {src}. Sửa cho đúng số trong khung Dữ kiện rồi Dựng lại."))
+            sent = " ".join(next((x for x in split_sentences(val) if shown in x), val).split())
+            cite = " ".join(quotes.split()) or "(không có câu trích)"
+            cite = cite if len(cite) <= 300 else cite[:300] + "..."
+            errs.append(_fc(f"{where}: có số {shown} nhưng {src}. Câu có số: \"{sent[:200]}\". Câu trích nguồn: "
+                            f"\"{cite}\". Sửa cho đúng số trong khung Dữ kiện rồi Dựng lại."))
 
     def word_problems(where: str, val: str, lang: str, own_question: bool = False):
         nw = number_words_in(val, snap, lang)
