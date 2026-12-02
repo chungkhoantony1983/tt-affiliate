@@ -226,6 +226,10 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 - `POST /videos/{f}/visual {index, action: "ok" | "reject"}` (`X-Studio: 1`, `_job_lock`). `ok` ghi `segments[i].visual_ok = {file, sha256, at}`, `sha256` do server băm từ file trên đĩa. `reject` ghi `[provider, id]` vào `rejected_media` (chỉ thêm), đặt `needs_render`, chạy `demo.py --render-only`; Studio không tải mạng, không ghi `media[]`. Trả 409 khi `needs_render`, đang có job, hình đã đổi (tab cũ), hoặc thư mục cũ; 400 với outro, ảnh AI + `reject`, mục sai dạng.
 - Nhãn `needs_check` ("Cần xem hình"): đủ hình nhưng còn cảnh chưa xác nhận; nút Duyệt khoá. Thư mục travel cũ không có `subject`: nút "Chỉ xem lại".
 - Phục vụ thêm `clip_N.mp4` (chỉ GET) để xem clip trong khung 9:16.
+- **DR-0019 (ảnh tự chụp)**: khối "Ảnh của cảnh" ở mọi cảnh trừ `outro`/`teaser`: "Thêm ảnh cho cảnh này" → "Ảnh tôi tự chụp" / "Ảnh AI" (khoá kèm lý do khi cảnh không `ai_ok`); có ảnh thì "Thay ảnh" (hỏi xác nhận) + "Bỏ ảnh này" (nói cảnh quay về hình tự tìm / thẻ chữ / Thiếu hình). Hộp ảnh tự chụp: ô tick cam kết tắt sẵn + câu hỏi giấy tờ/tên/mặt ("Không có"/"Có"); nút chọn ảnh chỉ bật khi tick + "Không có"; cảnh `document_warning` có cảnh báo đỏ; từ ảnh tự chụp thứ 5 có nhắc mềm.
+  - `POST /videos/{f}/image?target=own_photo&index=N&rights=1&private_info=0` (chuẩn hoá trong thread pool, giữ `_job_lock`): lưu `tu_chup_{N+1}.*`, xoá `canh_{N+1}.*`, ghi `own_photo`, `needs_render`. Tải ảnh AI (`target=scene`) thì xoá `tu_chup_{N+1}.*` + `own_photo`. Thiếu `rights`/`private_info` hoặc `private_info=1` → 400; outro, index sai, thư mục cũ không `subject`, video không phải travel → 400.
+  - `DELETE …target=own_photo&index=N` idempotent (xoá file và trường; 404 chỉ khi không có cả hai).
+  - `tu_chup_*` chỉ phục vụ ở thư mục travel (`OWN_FILE`). Chi tiết cảnh thêm `upload_kind`, `upload_pending`, `own_image`, `document_warning`, `own_warning`. "Dùng hình này" khoá khi ảnh tải chưa được dựng.
 
 ### Soạn bố cục trước khi dựng & video chủ đề — DR-0014
 

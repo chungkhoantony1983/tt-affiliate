@@ -39,7 +39,11 @@ REJECT_ID = re.compile(r"^[A-Za-z0-9_-]{1,40}$")   # same shape as travel.reject
 MAX_REJECTED = 200
 # DR-0015: same rule as travel.SUBJECT_RE (this module never imports travel.py); travel.py re-checks on every build
 SUBJECT_RE = re.compile(r"^[^\W_]+(?:[ -][^\W_]+){0,2}$")
-SCENE_MEDIA = re.compile(r"^(clip_\d+\.mp4|(?:canh|img)_\d+\.(?:png|jpg|jpeg|webp)|_the_\d{1,3}\.png)$")
+SCENE_MEDIA = re.compile(r"^(clip_\d+\.mp4|(?:canh|img)_\d+\.(?:png|jpg|jpeg|webp)|tu_chup_\d{1,3}\.(?:png|jpg|jpeg|webp)|_the_\d{1,3}\.png)$")
+OWN_FILE = re.compile(r"^tu_chup_\d{1,3}\.(png|jpg|jpeg|webp)$")   # DR-0019: same string as travel.py
+OWN_EXTS = (".png", ".jpg", ".jpeg", ".webp")
+UPLOAD_PROVIDERS = ("ai", "own")   # DR-0019: pictures the operator uploaded (never in seg["stock"] / rejected_media)
+MIN_OWN_SIDE = 720
 REPO_ROOT = Path(__file__).resolve().parents[3]
 KEEP_SYMBOLS = "°©®™"  # symbols that render fine and appear in real text (25°C)
 MAX_FIELD = 600       # cap for any string shown back to the page
@@ -224,11 +228,62 @@ def _media_name(script: dict, seg: dict) -> str:
         if 0 <= k < len(media) and isinstance(media[k], dict):
             entry = media[k]
             stock = seg.get("stock") if isinstance(seg.get("stock"), dict) else {}
-            if entry.get("provider") == "ai" and isinstance(stock.get("media"), dict):
+            if entry.get("provider") in UPLOAD_PROVIDERS and isinstance(stock.get("media"), dict):
                 entry = stock["media"]   # shown once the operator's picture is removed, before the next build
             name = str(entry.get("file") or "")
             return name if SCENE_MEDIA.match(name) else ""
     return ""
+
+
+def own_file(folder: Path, index: int) -> Optional[str]:
+    """tu_chup_{index+1}.<ext> on disk (DR-0019), None when the scene has no photo of its own."""
+    for ext in OWN_EXTS:
+        if (folder / f"tu_chup_{index + 1}{ext}").is_file():
+            return f"tu_chup_{index + 1}{ext}"
+    return None
+
+
+def own_warning(folder: Path, name: Optional[str]) -> bool:
+    """True when the operator's photo is small or landscape: it gets cropped hard in the 9:16 frame.
+    Size is read after EXIF rotation was already applied on upload, so the stored file is what counts."""
+    if not name:
+        return False
+    try:
+        from PIL import Image
+        with Image.open(folder / name) as im:
+            w, h = im.size
+    except Exception:
+        return False
+    return min(w, h) < MIN_OWN_SIDE or w > h
+
+
+def document_subjects(topic: dict) -> list:
+    """media_keywords.document_subjects of the destination (DR-0019): the snapshot first, the profile file for
+    folders made before the list existed. The list lives in the profile, not in code (C-0002-5)."""
+    dest = _snapshot(topic).get("destination")
+    mk = dest.get("media_keywords") if isinstance(dest, dict) else None
+    words = mk.get("document_subjects") if isinstance(mk, dict) else None
+    if not isinstance(words, list):
+        code = topic.get("destination")
+        words = []
+        if isinstance(code, str) and re.fullmatch(r"[a-z]{2,10}", code):
+            data = _read_json(REPO_ROOT / "content" / "travel" / "destinations" / f"{code}.json")
+            mk = data.get("media_keywords") if isinstance(data, dict) else None
+            words = mk.get("document_subjects") if isinstance(mk, dict) else []
+    return [w.strip().lower() for w in (words or []) if isinstance(w, str) and w.strip()]
+
+
+def _plain(text: str) -> str:
+    """Lower case, accents dropped, punctuation to single spaces (matching ignores accents, DR-0019)."""
+    base = "".join(c for c in unicodedata.normalize("NFD", str(text).replace("đ", "d").replace("Đ", "D").lower())
+                   if unicodedata.category(c) != "Mn")
+    return " " + re.sub(r"[^\w]+", " ", base).strip() + " "
+
+
+def is_document_scene(seg: dict, words: list) -> bool:
+    subject = seg.get("subject") if isinstance(seg.get("subject"), list) else []
+    plain = [_plain(w) for w in words]
+    return any(w in _plain(p) for p in subject for w in plain if w.strip())
 
 
 def scene_media(script: dict, seg: dict) -> Optional[dict]:
@@ -345,6 +400,7 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
     segments = []
     all_segs = script.get("segments") or []
     yes = accepted_media(folder, script)
+    doc_words = document_subjects(topic)
     for i, seg in enumerate(all_segs):
         ids = seg.get("fact_ids") if isinstance(seg.get("fact_ids"), list) else []
         segments.append({
@@ -370,6 +426,8 @@ def travel_detail(folder: Path, script: Optional[dict] = None) -> dict:
             "media_flag": seg.get("media_flag") == "missing",
             "has_media": scene_media(script, seg) is not None,
             "ai_image": (scene_media(script, seg) or {}).get("provider") == "ai",
+            "own_image": (scene_media(script, seg) or {}).get("provider") == "own",
+            "document_warning": is_document_scene(seg, doc_words),
             "visual_ok": scene_media(script, seg) is not None and seg.get("media") in yes,
             "shares": owner_of(all_segs, i),
             "card": (scene_media(script, seg) or {}).get("provider") == "card",

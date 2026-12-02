@@ -10,6 +10,7 @@ script.json, product.json and uploaded images, and runs demo.py in a subprocess:
 Rule C-0001-3: write endpoints require the X-Studio header, which is not allowed by CORS,
 so other web pages cannot call them from the browser.
 """
+import hashlib
 import io
 import json
 import os
@@ -23,6 +24,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -44,6 +46,7 @@ MAX_IMAGE_SIDE = 8000
 MAX_PRODUCT_IMAGES = 10  # same as demo.MAX_PRODUCT_IMAGES (DR-0013 Q-5; was 3)
 SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$")
 CARD_FILE = re.compile(r"^_the_\d{1,3}\.png$")  # travel text cards (DR-0017)
+OWN_FILE = studio_travel.OWN_FILE   # DR-0019: tu_chup_N, served only for travel folders
 CLIP_FILE = re.compile(r"^clip_\d+\.mp4$")  # travel stock clips, previewed in the scene's 9:16 frame (DR-0015)
 STAGING_FILE = re.compile(r"^anh_sp_([1-9]|10)\.(png|jpg|jpeg|webp)$")  # 1..MAX_PRODUCT_IMAGES
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
@@ -546,11 +549,17 @@ def video_detail(folder: str):
     if studio_travel.is_travel(path):
         result.update(studio_travel.travel_detail(path, script))
         for s in result["segments"]:
-            upload = (_scene_image(path, s["index"]) if s["kind"] not in studio_travel.END_KINDS
-                      and s["subject"] is not None else None)
-            name = upload or s.pop("media_file")
-            s.pop("media_file", None)
+            own = ai = None
+            if s["kind"] not in studio_travel.END_KINDS and s["subject"] is not None:
+                own, ai = studio_travel.own_file(path, s["index"]), _scene_image(path, s["index"])
+            upload = own or ai
+            shown = s.pop("media_file")
+            built = str((studio_travel.scene_media(script, script["segments"][s["index"]]) or {}).get("file") or "")
+            name = upload or shown
             s["uploaded"] = bool(upload)
+            s["upload_kind"] = "own" if own else "ai" if ai else None
+            s["upload_pending"] = bool(upload) and built != upload   # uploaded, not yet in the video
+            s["own_warning"] = studio_travel.own_warning(path, own)
             s["image_url"] = _file_url(path, name) if name and (path / name).is_file() else None
             s["media_type"] = "video" if name.endswith(".mp4") else "image"
     return result
@@ -567,7 +576,8 @@ def video_file(folder: str):
 @router.get("/videos/{folder}/files/{name}")
 def folder_file(folder: str, name: str):
     path = _folder_or_404(folder)
-    allowed = SERVED_FILE.match(name) or ((CLIP_FILE.match(name) or CARD_FILE.match(name)) and studio_travel.is_travel(path))
+    allowed = SERVED_FILE.match(name) or ((CLIP_FILE.match(name) or CARD_FILE.match(name) or OWN_FILE.match(name))
+                                          and studio_travel.is_travel(path))
     if not allowed or not (path / name).is_file():
         raise HTTPException(status_code=404, detail="Không có ảnh này")
     return FileResponse(path / name, headers={"Cache-Control": "no-store"})
@@ -672,6 +682,10 @@ def _sniff_image(data: bytes) -> str:
     except Exception:
         fmt = None
     if fmt not in PIL_FORMATS:
+        if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"):
+            raise HTTPException(status_code=400, detail="Máy chưa đọc được ảnh HEIC của iPhone. Trên iPhone vào Cài đặt "
+                                "→ Camera → Định dạng → chọn Tương thích nhất, hoặc chia sẻ ảnh dưới dạng JPG rồi tải lại. "
+                                "Nếu dùng máy khác, mở ảnh rồi lưu lại dưới dạng JPG.")
         raise HTTPException(status_code=400, detail="Chỉ nhận ảnh PNG, JPG hoặc WEBP")
     if side > MAX_IMAGE_SIDE:   # a small file can still decode to gigabytes of pixels in the render
         raise HTTPException(status_code=400, detail=f"Ảnh quá lớn (cạnh dài tối đa {MAX_IMAGE_SIDE} điểm ảnh)")
@@ -679,14 +693,64 @@ def _sniff_image(data: bytes) -> str:
 
 
 def _replace_image(folder: Path, stem: str, ext: str, data: bytes) -> str:
+    """Write the new file first (temp name + os.replace), then drop the other extensions: an interrupted
+    upload never leaves a half-written picture. The "_" prefix keeps a leftover temp file out of Drive."""
+    tmp = folder / f"_tmp_{stem}{ext}"
+    try:
+        with tmp.open("wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, folder / f"{stem}{ext}")
+    finally:
+        tmp.unlink(missing_ok=True)
     for old in IMAGE_EXTS:
-        (folder / f"{stem}{old}").unlink(missing_ok=True)
-    (folder / f"{stem}{ext}").write_bytes(data)
+        if old != ext:
+            (folder / f"{stem}{old}").unlink(missing_ok=True)
     return f"{stem}{ext}"
 
 
+OWN_PHOTO_SIDE = 2160   # the video is 1080x1920: a longer side is wasted pixels (and memory) for a phone photo
+
+
+def _clean_own_photo(data: bytes) -> tuple:
+    """DR-0019 / C-0019-6: rotate by EXIF Orientation, shrink to OWN_PHOTO_SIDE, then re-save with an empty info
+    dict, so no EXIF, GPS, XMP or camera name stays in the file (the ICC profile is kept so colours do not shift).
+    Returns (ext, bytes); format is kept (jpg / png / webp). Blocking: call it from a worker thread."""
+    from PIL import Image, ImageOps
+
+    ext = _sniff_image(data)
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            src_mode = im.mode
+            icc = im.info.get("icc_profile") if src_mode in ("RGB", "RGBA", "L", "LA", "P") else None
+            if ext == ".jpg":
+                im.draft("RGB", (OWN_PHOTO_SIDE, OWN_PHOTO_SIDE))   # the decoder shrinks by 2/4/8 while reading
+            im.load()
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((OWN_PHOTO_SIDE, OWN_PHOTO_SIDE), Image.LANCZOS)   # shrinks only, in place
+            if im.mode not in ("RGB", "RGBA", "L"):
+                im = im.convert("RGBA" if "transparency" in im.info or im.mode in ("LA", "PA") else "RGB")
+            if ext == ".jpg" and im.mode != "RGB":
+                im = im.convert("RGB")
+            im.info = {}   # drop exif / xmp / comments carried by the decoder
+            out = io.BytesIO()
+            kw = {"icc_profile": icc} if icc else {}
+            if ext == ".jpg":
+                im.save(out, "JPEG", quality=95, optimize=True, **kw)
+            elif ext == ".webp":
+                im.save(out, "WEBP", quality=95, **kw)
+            else:
+                im.save(out, "PNG", **kw)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Không đọc được ảnh này. Thử chụp hoặc lưu lại dưới dạng JPG.")
+    return ext, out.getvalue()
+
+
 @router.post("/videos/{folder}/image", dependencies=[Depends(require_studio)])
-async def upload_image(folder: str, target: str, index: int, request: Request):
+async def upload_image(folder: str, target: str, index: int, request: Request, rights: int = 0, private_info: int = -1):
     """Raw image bytes in the body. target=scene: index = scene (segment) index, saved as canh_{index+1}.
     target=product: index = product image slot 0-9, saved as anh_sp_{index+1} and set in product.json."""
     if int(request.headers.get("content-length") or 0) > MAX_UPLOAD:
@@ -694,17 +758,21 @@ async def upload_image(folder: str, target: str, index: int, request: Request):
     data = await request.body()   # no await while the lock is held
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=413, detail="Ảnh quá lớn (tối đa 15 MB)")
-    with _job_lock:
-        _no_job_or_409()
-        return _upload_image(folder, target, index, data)
+    def work():   # decoding a photo blocks: keep it off the event loop so the service stays responsive
+        with _job_lock:
+            _no_job_or_409()
+            return _upload_image(folder, target, index, data, rights, private_info)
+    return await run_in_threadpool(work)
 
 
-def _upload_image(folder: str, target: str, index: int, data: bytes):
+def _upload_image(folder: str, target: str, index: int, data: bytes, rights: int = 0, private_info: int = -1):
     path = _folder_or_404(folder)
     _editable_or_409(path)
     travel = studio_travel.is_travel(path)
-    if travel and target != "scene":
+    if travel and target not in ("scene", "own_photo"):
         raise HTTPException(status_code=400, detail="Video du lịch chỉ nhận ảnh cho từng cảnh")
+    if target == "own_photo" and not travel:
+        raise HTTPException(status_code=400, detail="Chỉ video du lịch nhận ảnh bạn tự chụp")
     script = _read_json(path / "script.json")
     staged = bool(script.get("stage"))
     if staged and target == "scene":   # canh_N still follows the old order (C-0014-9)
@@ -715,19 +783,47 @@ def _upload_image(folder: str, target: str, index: int, data: bytes):
         raise HTTPException(status_code=409, detail="Đang sửa bố cục video đã dựng nên chưa thêm ảnh được. "
                             "Hãy dựng video theo bố cục mới trước, rồi tải ảnh.")
 
-    if travel:   # DR-0015: early answer only, travel.py re-checks on every build (C-0015-5)
+    if travel and target == "own_photo":   # DR-0019: any scene but the last, never counted in the AI limit
         segments = script["segments"]
-        if (not 0 <= index < len(segments) or segments[index].get("kind") in studio_travel.END_KINDS
-                or segments[index].get("ai_ok") is not True):
+        if not 0 <= index < len(segments):
+            raise HTTPException(status_code=400, detail="Số cảnh không hợp lệ")
+        if segments[index].get("kind") in studio_travel.END_KINDS:
+            raise HTTPException(status_code=400, detail="Cảnh cuối dùng lại hình của cảnh 1 nên không nhận ảnh riêng.")
+        if not studio_travel.has_checked_pictures(script):   # travel.py ignores own_photo without subjects
+            raise HTTPException(status_code=400, detail="Video cũ chưa có Chủ đề hình, chưa nhận ảnh riêng. "
+                                "Tạo lại video từ Sheet.")
+        if rights != 1:
+            raise HTTPException(status_code=400, detail="Hãy xác nhận ảnh do bạn tự chụp (không lấy trên mạng, "
+                                "không lấy của người khác) trước khi tải.")
+        if private_info == 1:
+            raise HTTPException(status_code=400, detail="Che hoặc cắt phần đó trên điện thoại rồi tải lại.")
+        if private_info != 0:
+            raise HTTPException(status_code=400, detail="Hãy trả lời câu hỏi về số giấy tờ, tên người, mặt người "
+                                "trước khi tải ảnh.")
+        ext, clean = _clean_own_photo(data)   # nothing on disk changes when this raises
+        name = _replace_image(path, f"tu_chup_{index + 1}", ext, clean)
+        for old in IMAGE_EXTS:   # C-0019-4: one uploaded picture per scene
+            (path / f"canh_{index + 1}{old}").unlink(missing_ok=True)
+        segments[index]["own_photo"] = {"file": name, "sha256": hashlib.sha256(clean).hexdigest(),
+                                        "at": datetime.now().isoformat(timespec="seconds"), "private_info": False}
+    elif travel:   # DR-0015: early answer only, travel.py re-checks on every build (C-0015-5)
+        segments = script["segments"]
+        if not 0 <= index < len(segments):
+            raise HTTPException(status_code=400, detail="Số cảnh không hợp lệ")
+        if segments[index].get("kind") in studio_travel.END_KINDS or segments[index].get("ai_ok") is not True:
+            own_ok = segments[index].get("kind") not in studio_travel.END_KINDS
             raise HTTPException(status_code=400, detail="Cảnh này không dùng ảnh AI được (địa danh, giấy tờ thật, "
                                 "chủ đề không cho phép, hoặc cảnh cuối). Nếu vừa đổi Chủ đề hình, hãy Dựng lại video "
-                                "trước.")
+                                "trước." + (" Cảnh này vẫn nhận ảnh bạn tự chụp." if own_ok else ""))
         others = sum(1 for i, s in enumerate(segments)
                      if i != index and s.get("kind") not in studio_travel.END_KINDS and _scene_image(path, i))
         if others >= studio_travel.MAX_AI_IMAGES:
             raise HTTPException(status_code=400, detail=f"Mỗi video tối đa {studio_travel.MAX_AI_IMAGES} ảnh AI. "
                                 "Bấm \"Bỏ ảnh này\" ở một cảnh khác trước.")
         _replace_image(path, f"canh_{index + 1}", _sniff_image(data), data)
+        for old in studio_travel.OWN_EXTS:   # C-0019-4, both directions
+            (path / f"tu_chup_{index + 1}{old}").unlink(missing_ok=True)
+        segments[index].pop("own_photo", None)
     elif target == "scene":
         segments = script["segments"]
         if not 0 <= index < len(segments) or segments[index].get("kind") != "story":
@@ -746,7 +842,7 @@ def _upload_image(folder: str, target: str, index: int, data: bytes):
         product["images"] = images
         _write_json(path / "product.json", product)
     else:
-        raise HTTPException(status_code=400, detail="target phải là scene hoặc product")
+        raise HTTPException(status_code=400, detail="target phải là scene, own_photo hoặc product")
 
     if not staged:   # in the layout step every change is rendered by --continue anyway
         script["needs_render"] = True
@@ -756,20 +852,29 @@ def _upload_image(folder: str, target: str, index: int, data: bytes):
 
 @router.delete("/videos/{folder}/image", dependencies=[Depends(require_studio)])
 def delete_image(folder: str, target: str, index: int):
-    """DR-0015, travel only: drop the operator's picture of one scene; the next build searches stock again."""
+    """DR-0015 / DR-0019, travel only: drop the operator's picture of one scene (target=scene: AI image canh_N,
+    target=own_photo: tu_chup_N); the next build searches stock again."""
     with _job_lock:
         _no_job_or_409()
         path = _folder_or_404(folder)
         _editable_or_409(path)
-        if not studio_travel.is_travel(path) or target != "scene":
+        if not studio_travel.is_travel(path) or target not in ("scene", "own_photo"):
             raise HTTPException(status_code=400, detail="Chỉ bỏ được ảnh cảnh của video du lịch")
         script = _read_json(path / "script.json")
         if not 0 <= index < len(script["segments"]):
             raise HTTPException(status_code=400, detail="Số cảnh không hợp lệ")
-        if not _scene_image(path, index):
-            raise HTTPException(status_code=404, detail="Cảnh này chưa có ảnh tải lên")
-        for ext in IMAGE_EXTS:
-            (path / f"canh_{index + 1}{ext}").unlink(missing_ok=True)
+        seg = script["segments"][index]
+        if target == "own_photo":   # idempotent: a file without the field (or the field without a file) still goes
+            if not studio_travel.own_file(path, index) and "own_photo" not in seg:
+                raise HTTPException(status_code=404, detail="Cảnh này chưa có ảnh tự chụp")
+            for ext in studio_travel.OWN_EXTS:
+                (path / f"tu_chup_{index + 1}{ext}").unlink(missing_ok=True)
+            seg.pop("own_photo", None)
+        else:
+            if not _scene_image(path, index):
+                raise HTTPException(status_code=404, detail="Cảnh này chưa có ảnh tải lên")
+            for ext in IMAGE_EXTS:
+                (path / f"canh_{index + 1}{ext}").unlink(missing_ok=True)
         script["needs_render"] = True
         _write_json(path / "script.json", script)
         return video_detail(folder)
@@ -821,6 +926,8 @@ def check_visual(folder: str, req: VisualCheck):
 
     def reject() -> None:
         script, seg, media, _name = scene()
+        if media.get("provider") in studio_travel.UPLOAD_PROVIDERS:   # DR-0019: an uploaded picture is removed, never "rejected"
+            raise HTTPException(status_code=400, detail="Ảnh bạn tải lên thì bấm Bỏ ảnh này")
         if media.get("provider") == "card":   # DR-0017: the scene goes back to "no picture"
             j = studio_travel.owner_of(script["segments"], req.index)
             (seg if j is None else script["segments"][j])["no_card"] = True
@@ -831,7 +938,7 @@ def check_visual(folder: str, req: VisualCheck):
         rejected = script.get("rejected_media") if isinstance(script.get("rejected_media"), list) else []
         if (entry[0] not in studio_travel.PROVIDER_HOSTS or not studio_travel.REJECT_ID.match(entry[1])
                 or len(rejected) >= studio_travel.MAX_REJECTED):
-            raise HTTPException(status_code=400, detail="Không đổi được hình này (ảnh AI thì bấm Bỏ ảnh này)")
+            raise HTTPException(status_code=400, detail="Không đổi được hình này")
         script["rejected_media"] = rejected + [entry]   # only ever grows (C-0015-14)
         script["needs_render"] = True
         _write_json(path / "script.json", script)

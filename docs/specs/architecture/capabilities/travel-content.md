@@ -293,6 +293,20 @@ Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, count
 | Xác nhận | Cùng cổng `visual_ok` + `sha256` (C-0017-3). Studio: chip "Thẻ chữ", ô "Chữ trên thẻ (tối đa 8 từ)", nút "Dùng thẻ chữ này" / "Không dùng thẻ chữ" (`reject` → `no_card: true` → `--render-only`, cảnh về "Thiếu hình") |
 | Thư mục cũ | Có `subject`: Dựng lại là có thẻ (chữ = lời đọc, 0 Groq). Không có `subject`: vẫn không duyệt được (C-0015-15) |
 
+## Ảnh từng cảnh do người vận hành tải lên (DR-0019, issue #72)
+
+| Mục | Hành vi |
+|-----|---------|
+| Hai loại | Tên file quyết định loại (C-0019-1): `canh_{i+1}.*` = ảnh AI (chỉ cảnh `ai_ok`, tối đa 4/video, nhãn "AI-generated image", C-0015-4..7); `tu_chup_{i+1}.(png\|jpg\|jpeg\|webp)` = ảnh tự chụp (mọi cảnh trừ `outro`/`teaser`, kể cả trụ cột `ai_images: false`; không nhãn AI, không tính vào 4) |
+| Thứ tự chọn hình (`build_media`) | `tu_chup_N` (băm khớp) → `canh_N` → stock / `shares` → thẻ chữ → "Thiếu hình". Mỗi cảnh tối đa một ảnh tải lên; có cả hai → từ chối dựng (C-0019-4) |
+| Cam kết | `segments[i].own_photo = {file, sha256, at, private_info: false}`, chỉ `studio.py` ghi, khi request có `rights=1&private_info=0`. `travel.py` kiểm băm ở `build_media` và nhánh `provider: "own"` trong `render()` (tên, thư mục, cảnh/nhịp); lệch → log tiếng Việt "đã bị đổi ngoài Studio… Việc cần làm…", không đổi audio (C-0019-2) |
+| Chuẩn hoá (`studio.py _clean_own_photo`) | Xoay theo EXIF, thu nhỏ cạnh dài về 2160 px, bỏ EXIF/XMP/GPS, giữ `icc_profile`, giữ định dạng; ghi `_tmp_<tên>` + `fsync` + `os.replace` rồi mới ghi `script.json` (C-0019-6). HEIC → 400 kèm cách chuyển JPG |
+| `media[]` | `{"provider": "own", "license": "Own photo", "author": "Own photo, operator (rights confirmed on Studio)", "id": "tu_chup_N"}`. `OPERATOR_PROVIDERS = ("ai", "own", "card")` không vào `seg["stock"]`, không vào `rejected_media` (C-0019-7): gỡ ảnh thì stock cũ quay về |
+| Ghi công | `credits.txt`: `- Own photo tu_chup_N.jpg (scene …)`; `post.txt`: mục "GHI CÔNG ẢNH" với "Some photos taken by the creator." (dán vào caption) |
+| Hồ sơ | `vn.json → media_keywords.document_subjects` (passport, visa, ticket…): Studio hiện cảnh báo đỏ khi tải ảnh tự chụp cho cảnh giấy tờ |
+| Xác nhận | Vẫn cổng `visual_ok` + `sha256` (C-0015-12); "Hình sai, đổi hình khác" không áp cho ảnh tải lên (400) |
+| Thư mục cũ | Không có `subject` → `target=own_photo` trả 400 |
+
 ## Soát lời với nguồn (DR-0018)
 
 | Mục | Hành vi |

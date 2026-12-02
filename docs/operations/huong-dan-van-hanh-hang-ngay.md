@@ -439,26 +439,53 @@ Video du lịch chỉ **Duyệt** được khi bạn đã xem và xác nhận **
 
 | Nhãn | Nghĩa | Việc cần làm |
 |---|---|---|
-| **Cần ảnh** | Còn cảnh "Thiếu hình" | Tải ảnh AI (bước A) hoặc đổi **Chủ đề hình** |
+| **Cần ảnh** | Còn cảnh "Thiếu hình" | Tải ảnh AI (bước A), ảnh bạn tự chụp (bước A2) hoặc đổi **Chủ đề hình** |
 | **Cần xem hình** | Đủ hình, nhưng còn cảnh bạn chưa xác nhận | Xem từng hình (bước B) |
 | **Chờ duyệt đăng** | Đã xác nhận hết | Kiểm checklist bên dưới rồi Duyệt |
 
 **A. Tải ảnh AI cho cảnh thiếu hình** (miễn phí, làm bằng Gemini app):
-1. Ở cảnh có chip **Thiếu hình**, bấm **Chép gợi ý tạo ảnh**.
+1. Ở cảnh có chip **Thiếu hình**, bấm **Chép gợi ý tạo ảnh AI**.
 2. Mở gemini.google.com, dán gợi ý, chờ ảnh, tải ảnh về máy.
-3. Quay lại Studio, ở **đúng cảnh đó** bấm **Tải ảnh AI cho cảnh này** và chọn ảnh vừa tải.
+3. Quay lại Studio, ở **đúng cảnh đó** bấm **Thêm ảnh cho cảnh này** → **Ảnh AI** và chọn ảnh vừa tải.
 4. Làm đủ mọi cảnh thiếu, rồi mới bấm **Dựng lại video**, chỉ bấm **một lần**.
 - Chỉ tải ảnh bạn tự tạo bằng Gemini. Không tải ảnh lấy trên mạng (bản quyền).
 - Mỗi video tối đa **4 ảnh AI**.
-- Có cảnh không cho tải ảnh AI. Đó là cảnh có Chủ đề hình là địa danh, quán, người hoặc giấy tờ (vd "Ha Noi"). Sửa ô **Chủ đề hình** thành tên món bằng tiếng Anh (vd `pho`), bấm **Lưu**, rồi **Dựng lại video**.
+- Có cảnh không cho tải ảnh AI (nút **Ảnh AI** bị mờ, có ghi lý do). Đó là cảnh có Chủ đề hình là địa danh, quán, người hoặc giấy tờ (vd "Ha Noi"). Dùng **ảnh bạn tự chụp** (bước A2), hoặc sửa ô **Chủ đề hình** thành tên món bằng tiếng Anh (vd `pho`), bấm **Lưu**, rồi **Dựng lại video**.
 - Tải nhầm ảnh: bấm **Bỏ ảnh này**.
+
+**Chọn loại hình theo cảnh:**
+
+| Cảnh nói về | Nên dùng |
+|---|---|
+| Giấy tờ: visa, hộ chiếu, vé, tờ khai | **Thẻ chữ** máy tự làm. Hoặc ảnh bạn tự chụp, nhưng phải che hết số giấy tờ, tên, ảnh mặt trước khi tải |
+| Địa danh, sân bay, đường phố, quán | **Ảnh bạn tự chụp**, hoặc hình máy tự tìm. Không dùng được ảnh AI |
+| Món ăn, đồ vật | Hình máy tự tìm, **ảnh bạn tự chụp**, hoặc ảnh AI |
+
+**A2. Thêm ảnh bạn tự chụp** (miễn phí, cảnh nào cũng được trừ cảnh cuối):
+1. Ở cảnh cần ảnh, trong khối **Ảnh của cảnh**, bấm **Thêm ảnh cho cảnh này** → **Ảnh tôi tự chụp**.
+2. Đọc và tick ô **"Tôi tự chụp ảnh này (không lấy trên mạng, không lấy của người khác)…"**.
+3. Trả lời câu **"Ảnh có số giấy tờ, tên người, mặt người nhìn rõ, tên quán hay số điện thoại không?"**. Chọn **Không có** thì nút **Chọn ảnh từ máy** mới bấm được. Có thì che hoặc cắt phần đó trên điện thoại trước rồi tải lại.
+4. Chọn ảnh (JPG, PNG hoặc WEBP, tối đa 15 MB). Máy tự xoay đúng chiều, xoá vị trí GPS trong ảnh và thu nhỏ ảnh.
+5. Bấm **Dựng lại video**, rồi xem hình và bấm **Dùng hình này** (bước B).
+- Cảnh visa, hộ chiếu hiện khung đỏ nhắc che thông tin cá nhân: đọc kỹ trước khi tải.
+- Ảnh iPhone dạng HEIC chưa tải được: trên iPhone vào **Cài đặt → Camera → Định dạng → Tương thích nhất**, hoặc chia sẻ ảnh dưới dạng JPG.
+- Ảnh nhỏ hoặc chụp ngang: máy báo vàng vì ảnh sẽ bị cắt nhiều trong khung dọc. Nên chụp dọc.
+- Không giới hạn số ảnh tự chụp. Từ ảnh thứ 5 máy nhắc nhẹ: video nhiều ảnh tĩnh dễ bị lướt qua.
+- **Thay ảnh**: bấm **Thay ảnh** (máy hỏi lại), làm lại các bước trên; phải bấm **Dùng hình này** lại sau khi dựng.
+- **Bỏ ảnh này**: máy nói trước cảnh sẽ quay về gì (hình tự tìm, thẻ chữ, hoặc Thiếu hình), rồi bấm **Dựng lại video**.
+- Mỗi cảnh chỉ một ảnh bạn tải lên: tải ảnh AI thì ảnh tự chụp của cảnh đó bị xoá, và ngược lại.
+- Video có ảnh tự chụp: khi đăng, **dán dòng "Some photos taken by the creator." vào cuối caption** (có sẵn trong `post.txt`, mục "GHI CÔNG ẢNH", và Studio nhắc).
+- Video du lịch bản cũ (chưa có ô Chủ đề hình) không nhận ảnh tự chụp: tạo lại từ Sheet.
+- Báo lỗi "ảnh tự chụp đã bị đổi ngoài Studio": ở cảnh đó bấm **Thay ảnh** và tải lại ảnh (hoặc **Bỏ ảnh này**), rồi **Dựng lại video**. Đừng sửa file ảnh trực tiếp trong thư mục video.
 
 **B. Xác nhận từng hình** (mỗi cảnh, trừ cảnh cuối vì cảnh cuối dùng lại hình cảnh 1):
 1. Nhìn hình lớn và dòng **"Hình phải cho thấy: …"** bên cạnh. Bấm vào hình để xem to.
 2. Tự hỏi ba câu: **Món được nói tới có phải thứ chính trong hình không? Có tên quán, số điện thoại hay chữ lạ không? Có nhìn rõ mặt ai không?**
 3. Hình ổn thì bấm **Dùng hình này**.
 4. Hình sai thì bấm **Hình sai, đổi hình khác**. Máy lấy ảnh khác (miễn phí) và dựng lại cả video, mất vài phút; ảnh đã loại không bao giờ quay lại. Hết ảnh để đổi thì cảnh thành "Thiếu hình": làm như bước A.
-- Ảnh AI của bạn cũng phải bấm **Dùng hình này**, vì AI có thể vẽ sai (vd phở Bắc lại có giá đỗ).
+- Ảnh AI và ảnh tự chụp của bạn cũng phải bấm **Dùng hình này**, vì AI có thể vẽ sai (vd phở Bắc lại có giá đỗ). Với ảnh tự chụp, Studio hỏi lại: ảnh có số giấy tờ, tên người, mặt nhìn rõ, tên quán hay số điện thoại không? Có thì bấm **Bỏ ảnh này**, che rồi tải lại.
+- Ảnh vừa tải mà chưa **Dựng lại video** thì nút **Dùng hình này** bị khoá.
+- Ảnh bạn tải lên không có nút **Hình sai, đổi hình khác**: sai thì bấm **Bỏ ảnh này** hoặc **Thay ảnh**.
 - Hình đổi (đổi ảnh, tải ảnh mới, đổi Chủ đề hình) thì phải xác nhận lại cảnh đó.
 - Không có cách xác nhận bằng lệnh Terminal: `--skip-approval` cũng không bỏ qua được bước này.
 - Video du lịch tạo bằng bản cũ, trước khi có Chủ đề hình (vd video phở có cối xay gió), **không Duyệt được**, nút ghi "Chỉ xem lại". Muốn đăng thì tạo lại từ Sheet. Lưu ý: trong danh sách, video này vẫn mang nhãn "Chờ duyệt đăng" (lỗi hiển thị nhỏ, đã ghi lại).
@@ -468,7 +495,7 @@ Video du lịch chỉ **Duyệt** được khi bạn đã xem và xác nhận **
 | Giá trị | Nghĩa | Việc cần làm |
 |---|---|---|
 | trống | Cần làm | Chạy lệnh trên |
-| `needs_images` | Có cảnh thiếu hình | Tải ảnh AI hoặc đổi Chủ đề hình trên Studio (mục trên) |
+| `needs_images` | Có cảnh thiếu hình | Tải ảnh AI, ảnh tự chụp hoặc đổi Chủ đề hình trên Studio (mục trên) |
 | `review` | Video đã dựng, chờ xem hình và duyệt | Xác nhận từng hình rồi Duyệt trên Studio |
 | `needs_sources` | Không đủ nguồn để trả lời có căn cứ | Xem bên dưới |
 | `done` | Đã duyệt và tải lên Drive | Không làm gì |

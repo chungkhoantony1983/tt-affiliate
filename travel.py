@@ -68,6 +68,8 @@ MAX_BRIDGE_WORDS = 12                             # C-0010-4
 STORY_SECONDS = (30, 60)                          # DR-0015 Q8: outside this only a warning
 STORY_SUB_WORDS = 6                               # on-screen phrases of 3-6 words
 AI_UPLOAD_RE = re.compile(r"^canh_\d{1,3}\.(png|jpg|jpeg|webp)$")                      # C-0015-7
+OWN_UPLOAD_RE = re.compile(r"^tu_chup_\d{1,3}\.(png|jpg|jpeg|webp)$")                  # C-0019-1 (same string as studio_travel)
+OPERATOR_PROVIDERS = ("ai", "own", "card")        # C-0019-7: never in seg["stock"], never in rejected_media
 SUBJECT_RE = re.compile(r"^[^\W_]+(?:[ -][^\W_]+)*$")                                  # C-0015-1
 
 LICENSE_OK = [                                    # C-0002-3
@@ -1800,12 +1802,48 @@ def missing_scenes(script: dict) -> list:
             if s.get("media_flag") and s.get("kind") not in END_KINDS and s.get("shares") is None]
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def own_photo_files(out_dir: Path, i: int) -> list:
+    """tu_chup_{i+1}.<ext> files of scene i (a normal folder has at most one)."""
+    return sorted(p for p in out_dir.glob(f"tu_chup_{i + 1}.*") if OWN_UPLOAD_RE.match(p.name) and p.is_file())
+
+
+def own_photo_problem(seg: dict, out_dir: Path, i: int, path: Path):
+    """Why the operator's own photo of scene i may not be used (C-0019-2), or None: Studio wrote own_photo for
+    exactly this file and its current bytes still hash to it."""
+    rec = seg.get("own_photo")
+    if (isinstance(rec, dict) and rec.get("file") == path.name and isinstance(rec.get("sha256"), str)
+            and rec["sha256"] == _file_sha256(path)):
+        return None
+    return (f"Cảnh {i + 1}: ảnh tự chụp đã bị đổi ngoài Studio nên chưa dùng được. Việc cần làm: mở Studio, ở "
+            f"Cảnh {i + 1} bấm Thay ảnh và tải lại ảnh (hoặc bấm Bỏ ảnh này), rồi bấm Dựng lại video.")
+
+
 def refused_uploads(script: dict, snap: dict, out_dir: Path) -> list:
-    """canh_N files on scenes that may not use an AI image, whatever script.json says (C-0015-5)."""
+    """canh_N files on scenes that may not use an AI image, whatever script.json says (C-0015-5); tu_chup_N files
+    that Studio did not vouch for, or that sit beside a canh_N (C-0019-2, C-0019-4)."""
     if not uses_subjects(script):
         return []
     out = []
     for i, s in enumerate(script["segments"]):
+        own = own_photo_files(out_dir, i) if s["kind"] not in END_KINDS else []
+        if own and demo._scene_image_file(out_dir, i):
+            out.append(f"Cảnh {i + 1} có cả ảnh AI và ảnh tự chụp. Mở Studio, bấm Bỏ ảnh này ở một trong hai rồi "
+                       f"Dựng lại video.")
+            continue
+        for path in own:
+            why = own_photo_problem(s, out_dir, i, path)
+            if why:
+                out.append(why)
+        if own:
+            continue
         upload = demo._scene_image_file(out_dir, i)
         if s["kind"] not in END_KINDS and upload and not ai_ok(s.get("subject"), snap):
             out.append(f"Cảnh {i + 1}: ảnh {upload.name} không dùng ảnh AI được (địa danh, giấy tờ thật hoặc chủ đề "
@@ -1833,11 +1871,7 @@ def unconfirmed_scenes(script: dict, out_dir: Path) -> list:
         path = out_dir / name
         if ok.get("file") != name or Path(name).name != name or not path.is_file():
             return False
-        digest = hashlib.sha256()   # in blocks: a clip can be tens of MB
-        with path.open("rb") as f:
-            for chunk in iter(lambda: f.read(1 << 20), b""):
-                digest.update(chunk)
-        return ok.get("sha256") == digest.hexdigest()
+        return ok.get("sha256") == _file_sha256(path)   # in blocks: a clip can be tens of MB
 
     def own(j) -> bool:
         return isinstance(j, int) and 0 <= j < len(segs) and segs[j].get("shares") is None \
@@ -1978,6 +2012,11 @@ def build_media(script: dict, topic: dict, snap: dict, out_dir: Path, searchers:
         seg["ai_first"] = bool(segs[0].get("compare") and seg["ai_ok"])   # stock cannot tell the two versions apart
         prompt = (seg.get("image_prompt") or "").rstrip(" .,")
         seg["paste_prompt"] = f"{prompt}, {suffix}" if seg["ai_ok"] else ""
+        own = own_photo_files(out_dir, i)
+        if own:   # C-0019-2/4 already checked by refused_uploads; seg["stock"] stays (C-0019-7)
+            picked[i] = {"file": own[0].name, "provider": "own", "type": "image", "license": "Own photo",
+                         "author": "Own photo, operator (rights confirmed on Studio)", "page": "", "id": own[0].stem}
+            continue
         upload = demo._scene_image_file(out_dir, i)
         if upload:   # seg["stock"] stays, so "remove this picture" brings back the very clip the operator saw
             picked[i] = {"file": upload.name, "provider": "ai", "type": "image", "license": "AI-generated",
@@ -1998,7 +2037,7 @@ def build_media(script: dict, topic: dict, snap: dict, out_dir: Path, searchers:
             continue
         # taken by other scenes, also hidden behind their uploads; this scene's own old clip may come back
         taken = picked + [(s.get("stock") or {}).get("media") for j, s in enumerate(segs) if j != i]
-        used = rejected | {(m["provider"], m["id"]) for m in taken if m and m["provider"] != "ai"}
+        used = rejected | {(m["provider"], m["id"]) for m in taken if m and m["provider"] not in OPERATOR_PROVIDERS}
         picked[i] = _find_stock(seg, topic["question"], snap, out_dir, used, searchers, downloader)
     known, drawn = {f["id"] for f in facts or []}, {}   # drawn: scene index -> words on its card
 
@@ -2045,7 +2084,7 @@ def build_media(script: dict, topic: dict, snap: dict, out_dir: Path, searchers:
         if m not in media:
             media.append(m)
         seg["media"] = media.index(m)
-        if seg["kind"] not in END_KINDS and seg.get("shares") is None and m["provider"] not in ("ai", "card"):
+        if seg["kind"] not in END_KINDS and seg.get("shares") is None and m["provider"] not in OPERATOR_PROVIDERS:
             seg["stock"] = {"media": m, "subject": clean_subjects(seg.get("subject"), snap)}
         log(f"   Cảnh {i + 1}: {m['provider']} {m['id']} ({m['license']})")
     script["media"] = media
@@ -2098,11 +2137,25 @@ def write_prompts(out_dir: Path, script: dict, snap: dict) -> None:
 
 
 
+def _own_date(script: dict, m: dict) -> str:
+    """Date (YYYY-MM-DD) Studio recorded for this own photo."""
+    stem = Path(str(m.get("file"))).stem
+    for i, s in enumerate(script.get("segments") or []):
+        rec = s.get("own_photo")
+        if stem == f"tu_chup_{i + 1}" and isinstance(rec, dict):
+            return str(rec.get("at") or "")[:10] or "-"
+    return "-"
+
+
 def write_credits(out_dir: Path, script: dict) -> None:
     lines = ["Credits (media used in this video)", ""]
     for i, m in enumerate(script.get("media", [])):
         scenes = [str(n + 1) for n, s in enumerate(script["segments"]) if s.get("media") == i]
         if m["provider"] == "card":   # drawn by this program: nobody to credit
+            continue
+        if m["provider"] == "own":
+            lines.append(f"- Own photo {m['file']} (scene {', '.join(scenes) or '-'}): photo by the operator, "
+                         f"rights confirmed on Studio {_own_date(script, m)}")
             continue
         if m["provider"] == "ai":
             lines.append(f"- AI-generated image {m['file']} (scene {', '.join(scenes) or '-'}): {m['author']}")
@@ -2439,6 +2492,26 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
                 at = src if src is not None else (users or [0])[0]
                 raise ValueError(f"Cảnh {at + 1}: ảnh {m.get('file')} không được dùng (C-0015-7): {why}")
             continue
+        if m.get("provider") == "own":   # C-0019-2: Studio's hash, never the stock checks
+            users = [i for i, s in enumerate(segs) if s.get("media") == k]
+            name = str(m.get("file") or "")
+            src = next((i for i in users if Path(name).stem == f"tu_chup_{i + 1}"), None)
+            why = None
+            if (not OWN_UPLOAD_RE.match(name) or Path(name).name != name or m.get("page")
+                    or src is None or segs[src]["kind"] in END_KINDS):
+                why = "tên file hoặc cảnh không hợp lệ"
+            elif not (out_dir / name).is_file():
+                why = f"thiếu file {name}"
+            elif own_photo_problem(segs[src], out_dir, src, out_dir / name):
+                why = "ảnh đã bị đổi ngoài Studio"
+            elif any(u != src and not (segs[u]["kind"] in END_KINDS and src == 0) and not _same_group(segs[u], segs[src])
+                     for u in users):
+                why = "ảnh của cảnh khác"
+            if why:
+                at = src if src is not None else (users or [0])[0]
+                raise ValueError(f"Cảnh {at + 1}: ảnh tự chụp không được dùng ({why}). Mở Studio, ở Cảnh {at + 1} bấm "
+                                 f"Bỏ ảnh này rồi tải lại ảnh, sau đó bấm Dựng lại video.")
+            continue
         if m.get("provider") == "card":   # C-0017-1: only on the scene it was drawn for, or sharing its picture
             users = [i for i, s in enumerate(segs) if s.get("media") == k]
             src = next((i for i in users if m.get("file") == f"_the_{i + 1}.png"), None)
@@ -2558,6 +2631,9 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
     media = script.get("media", [])
     ai_scenes = [str(n) for n, s in enumerate(script["segments"], 1)
                  if isinstance(s.get("media"), int) and media[s["media"]]["provider"] == "ai"]
+    own_scenes = [str(n) for n, s in enumerate(script["segments"], 1)
+                  if isinstance(s.get("media"), int) and media[s["media"]]["provider"] == "own"]
+    own_line = ("\n=== GHI CÔNG ẢNH (dán vào cuối lời giới thiệu (caption) khi đăng) ===\nSome photos taken by the creator.\n" if own_scenes else "")
     ai_label = (f"[ ] Giọng đọc máy và ảnh AI ở cảnh {', '.join(ai_scenes)}: BẮT BUỘC bật nhãn 'Nội dung do AI tạo' "
                 f"(Cài đặt khác)\n" if ai_scenes
                 else "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n")
@@ -2568,7 +2644,7 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
     path.write_text(
         "=== CAPTION (copy) ===\n"
         f"{caption}\n"
-        f"{pinned}{heard}\n"
+        f"{pinned}{own_line}{heard}\n"
         "=== CHECKLIST ĐĂNG ===\n"
         "[ ] Lấy video.mp4 về điện thoại (app Google Drive hoặc AirDrop)\n"
         "[ ] TikTok → + → Tải lên → chọn video\n"
