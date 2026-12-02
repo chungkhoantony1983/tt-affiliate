@@ -1925,7 +1925,19 @@ async function jobFinished(job) {
   const driveLink = job.drive_link ? ` <a href="${esc(job.drive_link)}" target="_blank" rel="noopener">Mở thư mục Drive</a>` : "";
   await loadQuota();  // the job may have used Gemini requests, or learned that a voice ran out
   if (job.action === "continue" || job.action === "rewrite") { await layoutJobFinished(job, log); return; }
-  if (job.state === "done" && job.action === "create") {
+  if (job.state === "done" && job.action === "create" && !job.folder) {
+    // demo.py exits 0 without a folder when the sheet row went to needs_sources (fact_check failed twice): never open another video
+    const reasons = (job.notices || []).filter((l) => l.includes("[FACT_CHECK]")).map((l) => l.replace(/^.*?\[FACT_CHECK\]\s*/, ""));
+    banner = {
+      kind: "bad",
+      html: "<b>Chưa tạo được video.</b> " + (reasons.length
+        ? "AI viết sai số liệu 2 lần nên kịch bản bị dừng. Dòng trên Google Sheet đã chuyển sang <code>needs_sources</code>."
+          + "<ul>" + [...new Set(reasons)].slice(0, 8).map((r) => `<li>${esc(r)}</li>`).join("") + "</ul>"
+        : "Chưa có thư mục video mới. Dòng trên Google Sheet (nếu có) có thể đã chuyển sang <code>needs_sources</code>.") + log,
+    };
+    paintBanner();
+    say("Chưa tạo được video");
+  } else if (job.state === "done" && job.action === "create") {
     await loadList();
     if (mode === "create" || !current) {
       banner = null;
