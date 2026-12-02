@@ -44,10 +44,13 @@ $ARGUMENTS
 **Chọn cấp như `/feature`** (báo một dòng, người dùng đổi được). Bug nhỏ (≈ ≤3 file, không đụng bảo mật) là cấp **S**: chỉ **dev + tester**, không reviewer/techlead, tối đa 1 vòng sửa. Bug đụng backend/bảo mật/nhiều mảng là cấp **M/L** (thêm reviewer, techlead; tối đa 1 vòng cho M, 2 vòng cho L). Quy tắc tiết kiệm token của `/feature` áp dụng y nguyên.
 
 1. Worktree + nhánh (dùng lại nếu issue đã có worktree, không tạo mới mỗi vòng; chỉ `/feature` và `/bug` tạo worktree, làm video thì không):
+   Nhánh phải gắn vào mục **Development** của issue: tạo bằng `gh issue develop` (tạo trên GitHub và gắn luôn), rồi tạo worktree từ nhánh đó.
    ```bash
-   git fetch -q && git worktree add .worktrees/issue-<số> -b fix/issue-<số>-<tên-ngắn> origin/main
+   gh issue develop <số> --name fix/issue-<số>-<tên-ngắn> --base main
+   git fetch -q && git worktree add .worktrees/issue-<số> -b fix/issue-<số>-<tên-ngắn> origin/fix/issue-<số>-<tên-ngắn>
    python3 scripts/branch_observer.py report --fetch
    ```
+   `gh issue develop` lỗi quyền → tạo nhánh như cũ (`git worktree add .worktrees/issue-<số> -b fix/issue-<số>-<tên-ngắn> origin/main`) và báo người dùng một dòng: gắn tay trên web (issue → Development → Link a branch) hoặc `! gh auth login` bằng tài khoản có quyền ghi.
 2. `gh issue comment <số> --body "Dev: bắt đầu sửa trên nhánh fix/issue-<số>-<tên-ngắn>."`
 3. Giao **dev**: worktree + số issue + nội dung issue (dán nguyên phần tái hiện) + DR liên quan nếu có.
 
@@ -68,7 +71,7 @@ Comment tổng kết vào issue: nguyên nhân gốc, file đã sửa, bảng k�
 
 ## Phase 5: Báo cáo
 
-Báo người dùng bằng tiếng Việt: link issue, nguyên nhân, đã sửa gì, số PASS / FAIL / "Cần người kiểm". Hỏi có commit, push và mở PR không. **Chỉ làm khi người dùng đồng ý.** Commit message tiếng Anh. Thân PR có dòng `Fixes #<số>` để issue tự đóng khi merge. Merge bằng `/merge-pr`.
+Báo người dùng bằng tiếng Việt: link issue, nguyên nhân, đã sửa gì, số PASS / FAIL / "Cần người kiểm". Hỏi có commit, push và mở PR không. **Chỉ làm khi người dùng đồng ý.** Commit message tiếng Anh. Thân PR có dòng `Fixes #<số>` để PR gắn vào mục Development của issue và issue tự đóng khi merge. Sau khi mở PR, kiểm bằng `gh issue view <số> --json closedByPullRequestsReferences`; chưa gắn thì báo người dùng. Merge bằng `/merge-pr`.
 
 ## Lưu ý
 
