@@ -18,6 +18,7 @@
   --soft-hover: #e4e8f0;
   --accent: #e0245e;
   --accent-hover: #c61c51;
+  --accent-text: #b8164a;
   --accent-ink: #ffffff;
   --accent-soft: #fdecf1;
   --accent-ring: rgba(224, 36, 94, .24);
@@ -62,6 +63,7 @@
     --soft-hover: #2c3140;
     --accent: #ff568b;
     --accent-hover: #ff709d;
+    --accent-text: #ff85ad;
     --accent-ink: #1a0610;
     --accent-soft: rgba(255, 86, 139, .14);
     --accent-ring: rgba(255, 86, 139, .4);
@@ -136,7 +138,7 @@ input[type=search].vsearch:focus { background: var(--panel); border-color: var(-
 .vtabs .tcount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px;
   padding: 1px 6px; border-radius: var(--r-pill); font-size: 11px; font-weight: 700;
   background: rgba(100, 116, 139, .14); color: var(--muted); }
-.vtabs button[aria-selected="true"] .tcount { background: var(--accent-soft); color: var(--accent); }
+.vtabs button[aria-selected="true"] .tcount { background: var(--accent-soft); color: var(--accent-text); }
 
 /* Video list cards */
 .vlist { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-6); display: grid; gap: var(--sp-2); }
@@ -329,7 +331,7 @@ button.chip { border: 0; cursor: pointer; }
 /* Steps & layout screen shared classes */
 .steps { display: flex; gap: 6px; flex-wrap: wrap; list-style: none; margin: 0 0 var(--sp-4); padding: 0; font-size: var(--fs-note); }
 .steps li { padding: 4px 12px; border-radius: var(--r-pill); background: var(--soft); color: var(--muted); font-weight: 500; }
-.steps li.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+.steps li.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
 .tiles { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-4); }
 .tile { flex: 1 1 200px; text-align: left; border: 2px solid var(--line); background: var(--panel); border-radius: var(--r-md);
   padding: 14px; cursor: pointer; display: grid; gap: 4px; min-height: 84px; box-shadow: var(--shadow-1); }
@@ -1477,7 +1479,7 @@ function bindCreateEvents() {
     history.replaceState(null, "", location.pathname);
     document.body.classList.remove("has-detail");
     $("#bar").hidden = true;
-    $("#main").innerHTML = '<p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p>';
+    $("#main").innerHTML = EMPTY_MAIN_HTML;
     loadList();
   });
 
@@ -1867,7 +1869,7 @@ function bindCommon() {
     history.replaceState(null, "", location.pathname);
     document.body.classList.remove("has-detail");
     $("#bar").hidden = true;
-    $("#main").innerHTML = '<p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p>';
+    $("#main").innerHTML = EMPTY_MAIN_HTML;
     loadList();
   });
   $("#b-del")?.addEventListener("click", askDeleteVideo);
@@ -2066,7 +2068,7 @@ async function askDeleteVideo() {
   document.body.classList.remove("has-detail");
   $("#bar").hidden = true;
   $("#main").classList.remove("busy");
-  $("#main").innerHTML = '<div id="banner"></div><p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p>';
+  $("#main").innerHTML = '<div id="banner"></div>' + EMPTY_MAIN_HTML;
   showBanner("ok", "Đã chuyển video vào thư mục _trash.");
   say("Đã xoá video");
   loadList();
@@ -2579,7 +2581,7 @@ async function goBackToList() {
   history.replaceState(null, "", location.pathname);
   document.body.classList.remove("has-detail");
   $("#bar").hidden = true;
-  $("#main").innerHTML = '<p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p>';
+  $("#main").innerHTML = EMPTY_MAIN_HTML;
   loadList();
 }
 
