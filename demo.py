@@ -1763,6 +1763,7 @@ def render_video(script: dict, product: dict, output_path: str) -> str:
         _render_classic(script, product, output_path)
         for seg in script["segments"]:   # clips are not used here: an old warning no longer applies
             seg.pop("clip_warning", None)
+        script.pop("motion_rendered", None)
         return output_path
     out_dir = Path(output_path).parent
     ffmpeg = _ffmpeg_bin()
@@ -1777,6 +1778,7 @@ def render_video(script: dict, product: dict, output_path: str) -> str:
         print(f"   Scene {i + 1} [{seg['kind']}/{seg['speaker']}]: {frames / FPS:.2f}s")
     warnings = video_motion.render(ffmpeg, scenes, output_path,
                                    sfx=os.environ.get("VIDEO_SFX", "0").strip() == "1")
+    script["motion_rendered"] = True   # Studio: older videos get a "new look" notice before re-render (DR-0020)
     for seg, warning in zip(script["segments"], warnings):
         seg.pop("clip_warning", None)
         if warning:

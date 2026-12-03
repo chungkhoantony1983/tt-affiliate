@@ -258,10 +258,23 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .scene-head b { font-size: var(--fs-body); font-weight: 650; }
 .chip { font-size: var(--fs-caption); padding: 2px 9px; border-radius: var(--r-pill); background: var(--soft); color: var(--muted); font-weight: 500; }
 .chip.re { background: var(--info-bg); color: var(--info); font-weight: 600; }
-.scene-img { display: flex; gap: var(--sp-3); align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.scene-img { display: flex; gap: var(--sp-3); align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
 .scene-img .acts { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
+.scene-thumbs { display: flex; gap: var(--sp-2); align-items: flex-start; flex: none; }
+.thumb-box { display: grid; gap: 4px; justify-items: center; flex: none; }
+.thumb-cap { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2; }
 .thumb { width: 72px; aspect-ratio: 9 / 16; border-radius: var(--r-sm); object-fit: cover; background: var(--soft);
   border: 1px dashed var(--line); display: grid; place-items: center; font-size: var(--fs-caption); color: var(--muted); text-align: center; }
+video.thumb { border-style: solid; background: #000; cursor: pointer; }
+video.thumb:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.thumb.backup { width: 48px; }
+.has-text-box { margin-top: 10px; }
+.cb-label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: var(--fs-small); font-weight: 500; }
+.cb-label input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; flex: none; }
+.scene .banner { margin: 10px 0 0; }
+.ai-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; margin: 0 0 var(--sp-3);
+  border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn); border: 1px solid var(--warn-dot);
+  font-size: var(--fs-small); font-weight: 600; line-height: 1.4; }
 .frame { width: 135px; flex: none; aspect-ratio: 9 / 16; border-radius: var(--r-sm); object-fit: cover; background: var(--soft);
   border: 1px dashed var(--line); display: grid; place-items: center; font-size: var(--fs-caption); color: var(--muted); text-align: center; }
 .scene-visual { display: flex; gap: var(--sp-3); align-items: flex-start; margin-top: 10px; flex-wrap: wrap; }
@@ -319,6 +332,7 @@ dialog .extra { font-weight: 600; color: var(--warn); }
 }
 .actionbar[hidden] { display: none; }
 .actionbar .why { color: var(--muted); font-size: var(--fs-note); flex: 1 1 200px; line-height: 1.4; }
+.actionbar .why-sub { display: block; color: var(--warn); margin-top: 2px; }
 .actionbar .quiet { margin-left: auto; color: var(--muted); }
 
 /* Dialogs */
@@ -1875,6 +1889,7 @@ function render() {
     <div id="voicenote"></div>
     <div class="card">
       <h3>Chữ đăng kèm video</h3>
+      ${v.kind !== "travel" && v.has_ai_content ? `<div class="ai-badge">Khi đăng: BẬT nhãn 'Nội dung do AI tạo'.</div>` : ""}
       <p class="sub">Dán vào TikTok khi đăng. ${v.kind === "travel" ? "Sửa lời giới thiệu xong cần bấm <b>Dựng lại video</b> để máy soát lại." : "Sửa phần này không cần dựng lại video."}</p>
       <label class="f" for="caption">Lời giới thiệu</label>
       <textarea id="caption" rows="3">${esc(v.caption)}</textarea>
@@ -1905,7 +1920,7 @@ function render() {
     </div>`}
   </div></div>`;
   bindCommon();
-  main.querySelectorAll("input, textarea").forEach((el) => el.addEventListener("input", () => {
+  main.querySelectorAll("input, textarea").forEach((el) => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
     dirty = true;
     if (el.id === "price" && $("#price-preview")) {
       $("#price-preview").innerHTML = pricePreviewMarkup($("#price").value, { allowEmpty: false, oldPrice: v.price });
@@ -1920,15 +1935,42 @@ function sceneMarkup(s) {
   const first = s.index === 0;
   const tag = first ? "Mở đầu" : KINDS[s.kind] || "Cảnh";
   const showText = (s.kind === "product" || s.kind === "topic" || s.kind === "outro") && !first;
-  let img = "";
-  if (s.kind === "story") {
-    const thumb = s.image_url ? `<img class="thumb" src="${esc(s.image_url)}" alt="Ảnh cảnh ${s.index + 1}">`
-                              : `<div class="thumb">Chưa có ảnh</div>`;
-    img = `<div class="scene-img">${thumb}<div><div class="acts">
-      <button class="btn small" data-upload="scene" data-index="${s.index}">${s.image_url ? "Đổi ảnh" : "Tải ảnh lên"}</button>
-      ${s.image_prompt ? `<button class="btn small" data-prompt="${s.index}">Chép gợi ý tạo ảnh</button>` : ""}</div>
-      <div class="hint">Ảnh dọc, người Việt, không có chữ trong ảnh.</div></div></div>`;
+  let media = "";
+  {   // DR-0020: every scene of a non-travel video can take a clip
+    let thumbs = "";
+    if (s.has_clip) {
+      const backup = s.has_image
+        ? `<div class="thumb-box"><img class="thumb backup" src="${esc(s.image_url)}" alt="Ảnh dự phòng cảnh ${s.index + 1}"><span class="thumb-cap">Ảnh dự phòng</span></div>`
+        : "";
+      thumbs = `<div class="scene-thumbs"><div class="thumb-box"><video class="thumb" src="${esc(s.clip_url)}" muted loop playsinline preload="metadata" tabindex="0" role="button" aria-label="Xem trước clip cảnh ${s.index + 1}" data-clip-preview="${s.index}"></video><span class="chip">Clip</span></div>${backup}</div>`;
+    } else if (s.has_image) {
+      thumbs = `<img class="thumb" src="${esc(s.image_url)}" alt="Ảnh cảnh ${s.index + 1}">`;
+    } else if (s.kind === "story") {
+      thumbs = `<div class="thumb">Chưa có ảnh</div>`;
+    }
+    const busy = jobBusy() ? "disabled" : "";
+    const storyBtns = s.kind === "story"
+      ? `<button type="button" class="btn small" data-upload="scene" data-index="${s.index}" ${busy}>${s.image_url ? "Đổi ảnh" : "Tải ảnh lên"}</button>
+         ${s.image_prompt ? `<button type="button" class="btn small" data-prompt="${s.index}">Chép gợi ý tạo ảnh</button>` : ""}`
+      : "";
+    const clipBtns = `<button type="button" class="btn small" data-upload-clip="${s.index}" ${busy}>${s.has_clip ? "Đổi clip" : "Tải clip"}</button>
+      ${s.has_clip ? `<button type="button" class="btn small" data-delete-clip="${s.index}" ${busy}>Bỏ clip</button>` : ""}`;
+    const durHint = s.scene_duration
+      ? `<div class="hint">Cảnh này dài ${esc(String(s.scene_duration).replace(".", ","))} giây; clip dài hơn sẽ bị cắt phần cuối.</div>` : "";
+    media = `<div class="scene-img">${thumbs}<div><div class="acts">${storyBtns}${clipBtns}</div>
+      <div class="hint">Ảnh/clip không có chữ hay phụ đề. Clip AI chỉ cho người, bối cảnh, vấn đề; không vẽ sản phẩm, không vẽ da/cơ thể trước-sau.</div>
+      ${durHint}</div></div>
+      <div class="has-text-box">
+        <label class="cb-label">
+          <input type="checkbox" data-has-text="${s.index}" ${s.image_has_text ? "checked" : ""}>
+          <span>Ảnh/clip đã có chữ sẵn (tắt phụ đề cảnh này)</span>
+        </label>
+        <div class="hint">Khuyên dùng: Nên tạo ảnh/clip không có chữ để video hiển thị đẹp nhất.</div>
+      </div>`;
   }
+  const clipWarn = s.clip_warning
+    ? `<div class="banner warn" role="status">Clip cảnh ${s.index + 1} không dùng được, video đang dùng ảnh. Hãy tải clip khác (MP4).</div>`
+    : "";
   return `<div class="scene" data-scene="${s.index}">
     <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(tag)}</span>
       <span class="chip">${esc(SPEAKERS[s.speaker] || s.speaker)}</span>
@@ -1937,7 +1979,7 @@ function sceneMarkup(s) {
     <textarea id="line-${s.index}" rows="2" data-line="${s.index}">${esc(s.line)}</textarea>
     ${showText ? `<label class="f" for="text-${s.index}">Chữ trên màn hình (ngắn, tối đa 4 từ)</label>
       <input type="text" id="text-${s.index}" data-text="${s.index}" value="${esc(s.text)}">` : ""}
-    ${img}</div>`;
+    ${clipWarn}${media}</div>`;
 }
 
 function productImagesMarkup() {
@@ -1972,6 +2014,19 @@ function bindCommon() {
   }));
   $("#main").querySelectorAll("[data-upload]").forEach((b) =>
     b.addEventListener("click", () => pickImage(b.dataset.upload, +b.dataset.index)));
+  $("#main").querySelectorAll("[data-upload-clip]").forEach((b) =>
+    b.addEventListener("click", () => pickClip(+b.dataset.uploadClip, b)));
+  $("#main").querySelectorAll("[data-delete-clip]").forEach((b) =>
+    b.addEventListener("click", () => deleteClip(+b.dataset.deleteClip)));
+  $("#main").querySelectorAll("[data-clip-preview]").forEach((vid) => {
+    const toggle = () => { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); };
+    vid.addEventListener("mouseenter", () => vid.play().catch(() => {}));
+    vid.addEventListener("mouseleave", () => vid.pause());
+    vid.addEventListener("click", toggle);
+    vid.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
+    });
+  });
   $("#main").querySelectorAll("[data-unupload]").forEach((b) =>
     b.addEventListener("click", () => removeSceneImage(+b.dataset.unupload, b.dataset.kind)));
   $("#main").querySelectorAll("[data-photo]").forEach((b) =>
@@ -2004,7 +2059,8 @@ function formValues() {
     segments: current.segments.map((s) => ({
       line: $(`[data-line="${s.index}"]`).value,
       text: $(`[data-text="${s.index}"]`)?.value ?? s.text,
-      ...(current.kind === "travel" ? { subs: travelSubsOf(s), subject: travelSubjectOf(s), card_text: travelCardOf(s) } : {}),
+      ...(current.kind === "travel" ? { subs: travelSubsOf(s), subject: travelSubjectOf(s), card_text: travelCardOf(s) }
+        : { image_has_text: $(`[data-has-text="${s.index}"]`) ? $(`[data-has-text="${s.index}"]`).checked : Boolean(s.image_has_text) }),
     })),
   };
 }
@@ -2018,6 +2074,7 @@ function formNeedsRender() {
   if (norm(f.hook) !== norm(v.hook) || f.price !== v.price) return true;
   if (v.kind === "travel" && f.caption.trim() !== v.caption) return true;
   return v.segments.some((s, i) => norm(f.segments[i].line) !== norm(s.line) || f.segments[i].text.trim() !== (s.text || "")
+    || (v.kind !== "travel" && Boolean(f.segments[i].image_has_text) !== Boolean(s.image_has_text))
     || (v.kind === "travel" && (travelSubsChanged(s, f.segments[i].subs) || travelSubjectChanged(s) || travelCardChanged(s))));
 }
 
@@ -2078,10 +2135,12 @@ function updateBar() {
   const stale = v.kind === "travel" && (v.stale_ids || []).length > 0;
   if (stale && !busy && !dirty && !v.needs_render) why = "Cần làm mới nguồn trước khi duyệt (xem khung vàng ở đầu trang).";
   const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && v.label !== "needs_words" && !v.legacy_pictures && !stale;
+  const legacyHint = v.is_legacy_render && v.kind !== "travel"
+    ? '<span class="why-sub">Video sẽ có kiểu mới (chuyển động, phụ đề), khác bản đang xem.</span>' : "";
   bar.hidden = false;
   const ownCredit = v.kind === "travel" && (v.segments || []).some((x) => x.upload_kind === "own")
     ? `<div class="banner warn" style="flex-basis:100%;width:100%">Video có ảnh bạn tự chụp. Khi đăng, nhớ dán dòng "Some photos taken by the creator." vào cuối caption.</div>` : "";
-  bar.innerHTML = `${ownCredit}<span class="why">${esc(why)}</span>
+  bar.innerHTML = `${ownCredit}<span class="why">${esc(why)}${legacyHint}</span>
     <button class="btn" id="b-save" ${!dirty || busy || priceInvalid ? "disabled" : ""}>Lưu thay đổi</button>
     <button class="btn ${needsRender && !busy && !priceInvalid ? "primary" : ""}" id="b-render" ${busy || priceInvalid ? "disabled" : ""}>Dựng lại video</button>
     ${v.kind === "travel" ? "" : v.label === "approved" ? '<span class="hint">Video đã duyệt, không sửa bố cục được</span>'
@@ -2130,6 +2189,54 @@ function pickImage(target, index, extra = "") {
     } catch (e) { showBanner("bad", e.message); }
   };
   input.click();
+}
+
+function pickClip(index, btn) {
+  if (!current || jobBusy()) return;
+  const input = document.createElement("input");
+  input.type = "file"; input.accept = ".mp4,.mov,video/mp4,video/quicktime";
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) { showBanner("bad", "Clip lớn hơn 15 MB. Hãy dùng clip ngắn khoảng 8 giây."); return; }
+    if (!/\.(mp4|mov)$/i.test(file.name)) { showBanner("bad", "Chỉ nhận clip MP4 hoặc MOV. Hãy tải lại file gốc từ Gemini."); return; }
+    const oldText = btn ? btn.textContent : "";
+    if (btn) { btn.disabled = true; btn.textContent = "Đang kiểm tra clip…"; }
+    try {
+      await save();
+      const result = await api(`/videos/${encodeURIComponent(current.folder)}/clip?index=${index}`,
+        { method: "POST", body: file, headers: { "Content-Type": "application/octet-stream" } });
+      current = result;
+      banner = {
+        kind: "warn",
+        html: result.clip_note
+          ? esc(result.clip_note)
+          : `Đã lưu clip cảnh ${index + 1}. Bấm <b>Dựng lại video</b> để áp dụng.`,
+      };
+      render();
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = oldText; }
+      showBanner("bad", e.message);
+    }
+  };
+  input.click();
+}
+
+async function deleteClip(index) {
+  if (!current || jobBusy()) return;
+  const ok = await ask({
+    title: "Bỏ clip cảnh này?",
+    text: "Bỏ clip cảnh này và quay lại dùng ảnh dự phòng?",
+    yes: "Bỏ clip",
+    no: "Giữ lại",
+  });
+  if (!ok) return;
+  try {
+    await save();
+    current = await api(`/videos/${encodeURIComponent(current.folder)}/clip?index=${index}`, { method: "DELETE" });
+    banner = { kind: "warn", html: `Đã bỏ clip cảnh ${index + 1}. Bấm <b>Dựng lại video</b> để áp dụng.` };
+    render();
+  } catch (e) { showBanner("bad", e.message); }
 }
 
 // ---------------- jobs ----------------
@@ -2225,6 +2332,11 @@ function watchJob() {
   tick();
 }
 
+function timeoutPrefix(job) {
+  const line = (job.notices || []).find((l) => l.includes("[JOB_TIMEOUT]"));
+  return line ? `${esc(line.replace(/^.*?\[JOB_TIMEOUT\]\s*/, ""))} ` : "";
+}
+
 async function jobFinished(job) {
   const log = `<details><summary>Xem chi tiết kỹ thuật</summary><pre>${esc(job.log.join("\n"))}</pre></details>`;
   const driveLink = job.drive_link ? ` <a href="${esc(job.drive_link)}" target="_blank" rel="noopener">Mở thư mục Drive</a>` : "";
@@ -2281,7 +2393,7 @@ async function jobFinished(job) {
     } else if (/capcut-mcp/.test(logText)) {
       banner = { kind: "bad", html: "Máy chưa cài công cụ CapCut. Mở Terminal trong thư mục dự án và chạy: <code>.venv/bin/pip install -e tools/capcut-mcp</code>" + log };
     } else {
-      banner = { kind: "bad", html: "Chưa xuất sang CapCut được. Video trên Studio vẫn nguyên, bạn vẫn dùng được video.mp4." + log };
+      banner = { kind: "bad", html: timeoutPrefix(job) + "Chưa xuất sang CapCut được. Video trên Studio vẫn nguyên, bạn vẫn dùng được video.mp4." + log };
     }
     await openVideo(job.folder, true);
   } else if (job.state === "done" && job.action === "render") {
@@ -2304,7 +2416,7 @@ async function jobFinished(job) {
   } else if (job.action === "create") {
     banner = {
       kind: "bad",
-      html: "Chưa viết được kịch bản. Bạn hãy kiểm tra lại thông tin ở dưới rồi bấm Viết kịch bản để thử lại." + log,
+      html: timeoutPrefix(job) + "Chưa viết được kịch bản. Bạn hãy kiểm tra lại thông tin ở dưới rồi bấm Viết kịch bản để thử lại." + log,
     };
     if (mode !== "create") {
       await openCreate(true);
@@ -2351,7 +2463,7 @@ async function jobFinished(job) {
   } else {
     // travel.py explains a refused scene picture in Vietnamese ("❌ Cảnh N: ..."): show it, not only in the log
     const scene = job.log.filter((l) => l.startsWith("❌ Cảnh ")).map((l) => l.slice(2));
-    banner = { kind: "bad", html: (job.action === "approve" ? "Duyệt bị lỗi." : "Dựng lại video bị lỗi.")
+    banner = { kind: "bad", html: timeoutPrefix(job) + (job.action === "approve" ? "Duyệt bị lỗi." : "Dựng lại video bị lỗi.")
       + " Thư mục video vẫn còn nguyên, có thể thử lại." + (scene.length ? `<pre>${esc(scene.join("\n"))}</pre>` : "") + log };
     if (videos.some((v) => v.folder === job.folder)) await openVideo(job.folder, true); else paintBanner();
   }
@@ -2776,7 +2888,7 @@ async function layoutJobFinished(job, log) {
     html = "Đọc giọng bị lỗi, chưa đổi gì. Chọn: thử lại sau, hoặc đọc lại toàn bộ video bằng giọng miễn phí (giọng mọi cảnh sẽ thay đổi)."
       + `<div class="acts"><button class="btn small" data-act="cont-edge">Dùng giọng miễn phí cho cả video</button>`
       + `<button class="btn small" data-act="dismiss">Để sau</button></div>`;
-  } else html = "Việc này chưa xong, dữ liệu của bạn vẫn nguyên. Thử lại sau ít phút.";
+  } else html = timeoutPrefix(job) + "Việc này chưa xong, dữ liệu của bạn vẫn nguyên. Thử lại sau ít phút.";
   banner = { kind: "bad", html: html + (kind === "revoice" || kind === "rewrite_failed" ? "" : log) };
   if (videos.some((v) => v.folder === f) || (current && current.folder === f)) await openVideo(f, true); else paintBanner();
 }

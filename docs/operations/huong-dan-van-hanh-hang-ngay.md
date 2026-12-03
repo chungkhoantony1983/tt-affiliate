@@ -232,18 +232,17 @@ Từ nay video sản phẩm và video chủ đề tự có chuyển động, b�
 
 **Ảnh phải không có chữ.** Ảnh có sẵn chữ sẽ bị phụ đề đè lên. Khi tạo ảnh trong Gemini, luôn thêm câu: *"Ảnh không có chữ, phụ đề, logo."* Ảnh cũ có chữ thì tạo lại ảnh không chữ rồi tải lên thay. Không nhờ AI vẽ sản phẩm, người cầm hộp sản phẩm, hay da/cơ thể "trước và sau": chỉ dùng AI cho người, bối cảnh, vấn đề.
 
-**Muốn một cảnh dùng clip thay ảnh** (chưa có nút trên Studio, tạm làm bằng tay):
+**Muốn một cảnh dùng clip thay ảnh (làm ngay trên Studio):**
 
-1. Tạo clip dọc khoảng 8 giây trong Gemini trên máy tính (clip làm trên điện thoại thì chuyển sang máy tính trước). Clip cũng phải không có chữ, không vẽ sản phẩm.
-2. Đổi tên clip thành `canh_` + số cảnh trên Studio, vd cảnh 1 → `canh_1.mp4` (nhận `.mp4` hoặc `.mov`).
-3. Chép clip vào thư mục của video đó, trong `Tài liệu (Documents) › tiktok_video › product` (video chủ đề: `sport`). Tên thư mục là ngày giờ + tên sản phẩm, giống tên trên Studio.
-4. Trên Studio, mở video đó, bấm **Dựng lại video**.
+1. Tạo clip dọc khoảng 8 giây trong Gemini (MP4 hoặc MOV, tối đa 15 MB, không có chữ, không vẽ sản phẩm, không vẽ da/cơ thể trước–sau).
+2. Mở video trên Studio, kéo xuống mục **Từng cảnh**, ở cảnh muốn thay bấm **Tải clip** (hoặc **Đổi clip**) và chọn file clip. Không cần tự đổi tên file.
+3. Đọc câu tóm tắt ở thanh dưới cùng ngay sau khi tải: máy kiểm tra clip luôn và báo sẽ làm gì (dùng phần đầu, chiếu chậm lại, hay nối thêm ảnh dự phòng). Nếu clip hỏng hoặc sai định dạng, máy từ chối ngay để bạn tải lại file gốc. Bấm/chạm vào khung **Clip** để xem thử.
+4. Nếu muốn quay lại dùng ảnh: bấm **Bỏ clip** và xác nhận. Ảnh cũ vẫn được giữ làm **Ảnh dự phòng**.
+5. **Ảnh/clip lỡ có chữ sẵn:** tích ô **Ảnh/clip đã có chữ sẵn (tắt phụ đề cảnh này)** để phụ đề không đè lên chữ cũ (khuyên dùng: vẫn nên tạo ảnh/clip không chữ để đẹp nhất). Khi bạn tải ảnh hoặc clip mới cho cảnh đó, ô này tự bỏ tích.
+6. Nếu thấy khung cảnh báo **"Clip cảnh N không dùng được, video đang dùng ảnh"**: file clip đó không giải mã được khi dựng nên máy đã tự dùng ảnh dự phòng — hãy bấm **Đổi clip** để tải file MP4 khác (hoặc **Bỏ clip**).
+7. Làm xong hết các cảnh cần đổi thì bấm **Dựng lại video** **một lần** để áp dụng.
 
-Clip dài hơn cảnh thì bị cắt bớt phần cuối; ngắn hơn thì chạy chậm lại một chút rồi chuyển sang ảnh của cảnh. Clip hỏng hoặc sai loại file thì video vẫn dựng xong, cảnh đó dùng ảnh như cũ: chép clip khác (MP4) rồi dựng lại.
-
-**Muốn cảnh đó dùng lại ảnh:** xoá file `canh_N.mp4` (hoặc `.mov`) trong thư mục video, rồi bấm **Dựng lại video**.
-
-Video có clip hoặc ảnh AI: khi đăng nhớ **bật nhãn "Nội dung do AI tạo"**.
+Video có clip hoặc ảnh AI: khung **Chữ đăng kèm video** có badge cam nhắc **Khi đăng: BẬT nhãn "Nội dung do AI tạo"**. Video cũ chưa dựng kiểu mới có dòng nhắc trước nút **Dựng lại video**.
 
 Nếu không thích kiểu mới: nhờ người hỗ trợ kỹ thuật thêm dòng `VIDEO_MOTION=0` vào file `.env`, khởi động lại Studio, rồi dựng lại (video về kiểu ảnh tĩnh cũ). Muốn có tiếng "vút": dòng `VIDEO_SFX=1`.
 
