@@ -50,8 +50,9 @@
   --aside-w: 348px;
   color-scheme: light;
 }
+/* Light by default; dark only when <html data-theme="dark"> is set */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="dark"] {
     --bg: #111318;
     --panel: #1a1d24;
     --panel-glass: rgba(26, 29, 36, .86);
@@ -290,6 +291,9 @@ dialog.zoom-dialog .frame { height: 80vh; width: auto; max-width: 100%; margin: 
   .scene-visual .zoom, .scene-visual .zoom .frame, .scene-visual > .frame { width: 100%; }
 }
 .photo-block { display: grid; gap: 6px; }
+.btn.add-photo { width: 100%; min-height: 48px; font-size: var(--fs-body); border: 2px dashed var(--accent);
+  background: var(--accent-soft); color: var(--accent-text); }
+.btn.add-photo:hover:not(:disabled) { background: var(--accent); color: var(--accent-ink); border-style: solid; }
 dialog.photo-dialog .photo-choices { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
 dialog.photo-dialog .photo-choices .btn { min-height: 44px; width: 100%; }
 dialog.photo-dialog fieldset { border: 0; padding: 0; margin: var(--sp-3) 0 0; }
@@ -613,7 +617,7 @@ function photoBlock(s) {
   const warn = s.upload_kind === "own" && s.own_warning
     ? '<div class="banner warn">Ảnh nhỏ/ngang sẽ bị cắt mạnh khi đưa vào khung dọc. Nên chụp dọc.</div>' : "";
   if (!s.uploaded) {
-    return `<div class="photo-block"><b>Ảnh của cảnh</b><div class="acts"><button type="button" class="btn small" data-photo="add" data-index="${s.index}">Thêm ảnh cho cảnh này</button></div>
+    return `<div class="photo-block"><b>Ảnh của cảnh</b><div class="acts"><button type="button" class="btn add-photo" data-photo="add" data-index="${s.index}">＋ Thêm ảnh cho cảnh này</button></div>
       <div class="hint">Ảnh bạn tự chụp dùng được ở mọi cảnh. Ảnh AI chỉ dùng được ở một số cảnh, cảnh nào không dùng được sẽ báo lý do.</div></div>`;
   }
   return `<div class="photo-block"><b>Ảnh của cảnh</b> <span class="chip">${kind}</span>${warn}
