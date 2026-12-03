@@ -16,7 +16,7 @@ Usage:
 
 Review (APPROVAL_MODE=web, default): new videos stop at status "review"; edit and approve them in the
 Studio page (http://127.0.0.1:8000/studio), which runs:
-  python demo.py --render-only DIR [--revoice-all edge|gemini]   # re-voice edited lines, re-render
+  python demo.py --render-only DIR [--revoice-all edge|gemini] [--reread-slow]   # re-voice edited lines, re-render
   python demo.py --approve DIR                            # post.txt → Drive → sheet status=done
   python demo.py --tts-status                             # Gemini TTS quota estimate, one JSON line
 """
@@ -997,6 +997,59 @@ def _tts_too_long(text: str, seconds: float) -> bool:
 assert _tts_too_long("w " * 8, 10.13) and not _tts_too_long("w " * 5, 2.9)
 
 
+def _spoken_words(text: str) -> int:
+    t = _clean_tts_text(text)
+    return len(t.split()) + sum(c.isdigit() for c in t)
+
+
+def slow_lines(segments: list, only=None, factor: float = 1.35, min_excess: float = 1.5) -> list:
+    """Indexes of Gemini clips far slower than the rest of the same video: seconds per word above
+    factor x the median AND at least min_excess seconds longer than the median pace would give.
+    The absolute check in _tts_too_long is loose for long lines (issue #40 follow-up); this one is
+    relative to the video, so it also catches a leak inside a 15-word line. only = indexes to judge."""
+    rates = sorted(s["duration"] / max(_spoken_words(s["line"]), 1) for s in segments if s.get("duration"))
+    if len(rates) < 3:
+        return []
+    med = rates[len(rates) // 2]
+    return [i for i, s in enumerate(segments)
+            if (only is None or i in only) and s.get("duration")
+            and s["duration"] / max(_spoken_words(s["line"]), 1) > factor * med
+            and s["duration"] - med * _spoken_words(s["line"]) >= min_excess]
+
+
+def reread_slow_lines(segments: list, out_dir: Path, persona: str, model: str, only=None) -> list:
+    """Gemini only, best effort: read each slow_lines() clip once more (1 request each, from the quota
+    ledger) and keep the new clip only when it is shorter. A failure leaves the old audio. Returns the
+    indexes that changed."""
+    from mutagen.mp3 import MP3
+
+    done = []
+    for i in slow_lines(segments, only):
+        seg = segments[i]
+        if not quota_reserve(model, 1):
+            print(f"   ⏭️  scene {i + 1} reads slowly but {model} has no request left → kept as is")
+            break
+        tmp = out_dir / f"_new_audio_{i}.mp3"
+        print(f"   ⚠️  scene {i + 1}: {seg['duration']:.1f}s for {_spoken_words(seg['line'])} words, "
+              "slow for this video → reading it once more (1 request)")
+        try:
+            time.sleep(7)
+            _gemini_tts(seg["line"], seg["speaker"], _segment_kind_for_tts(segments, i), str(tmp), persona, model)
+            new = float(MP3(str(tmp)).info.length)
+        except Exception as e:
+            quota_refund(model, 0 if getattr(e, "charged", True) else 1)
+            tmp.unlink(missing_ok=True)
+            print(f"   ⚠️  re-read of scene {i + 1} failed ({e}) → kept as is")
+            continue
+        if new < seg["duration"]:
+            tmp.replace(out_dir / f"audio_{i}.mp3")
+            seg["duration"] = new
+            done.append(i)
+        else:
+            tmp.unlink(missing_ok=True)
+    return done
+
+
 def _gemini_tts(text: str, speaker: str, kind: str, output_path: str, persona: str = "nu_nam",
                 model: str = None) -> None:
     """One Gemini TTS clip → output_path (mp3). The caller reserves and refunds one request; only the
@@ -1066,6 +1119,11 @@ def _clean_tts_text(text: str) -> str:
     text = re.sub(r"\[[^\]]*\]", "", text)   # strip [...]
     text = re.sub(r"\s{2,}", " ", text)        # collapse whitespace
     return text.strip()
+
+
+# Self-check on measured clips: 15 words 9.02s and 8 words 10.13s among normal ~0.4 s/word clips are flagged
+_t = [{"line": "w " * n, "duration": d} for n, d in ((10, 4.0), (12, 5.0), (15, 9.02), (8, 10.13), (9, 3.6), (11, 4.5))]
+assert slow_lines(_t) == [2, 3] and slow_lines(_t, only={3}) == [3] and not slow_lines(_t[:2])
 
 
 async def _tts(text: str, speaker: str, output_path: str, persona: str = "nu_nam") -> None:
@@ -1158,6 +1216,8 @@ def generate_voiceovers(segments: list, out_dir: Path, persona: str = "nu_nam", 
         seg["audio_line"] = seg["line"]
         seg["tts_model"] = used_model  # Studio re-voices edited lines with the same model
         seg["tts_fallback"] = fallback  # why this is not the first Gemini model: None | "quota" | "error"
+    if used_model:
+        reread_slow_lines(segments, out_dir, persona, used_model)
     total = sum(s["duration"] for s in segments) + GAP * len(segments)
     print(f"✅ Voiceover ({provider}{', ' + used_model if used_model else ''}): {total:.1f}s")
     if wanted_gemini:
@@ -1297,6 +1357,8 @@ def revoice_changed(script: dict, out_dir: Path) -> list:
         segments[i]["duration"] = float(MP3(str(dest)).info.length)
         segments[i]["audio_line"] = segments[i]["line"]
     script["tts_provider"] = provider
+    if provider == "gemini":
+        reread_slow_lines(segments, out_dir, persona, model or gemini_tts_models()[0], only=set(changed))
     return changed
 
 
@@ -2398,7 +2460,7 @@ EXIT_NOT_READY = 4        # --approve on a folder that still needs a render or s
 EXIT_DRIVE_FAILED = 7      # --approve: Drive upload failed; nothing is marked done, the folder stays (same code as travel.py)
 
 
-def render_only(out_dir: Path, revoice_all: str = None) -> dict:
+def render_only(out_dir: Path, revoice_all: str = None, reread_slow: bool = False) -> dict:
     """Studio "Dựng lại video": re-voice edited lines (or every line with revoice_all), render,
     refresh prompts.txt. Never asks for approval and never touches Drive."""
     script = json.loads((out_dir / "script.json").read_text(encoding="utf-8"))
@@ -2418,6 +2480,10 @@ def render_only(out_dir: Path, revoice_all: str = None) -> dict:
         script["tts_provider"] = generate_voiceovers(script["segments"], out_dir, persona, provider=revoice_all)
     else:
         revoice_changed(script, out_dir)
+    if reread_slow and script.get("tts_provider", "gemini") == "gemini":   # old clips made before the check
+        model = next((s["tts_model"] for s in script["segments"] if s.get("tts_model")), None)
+        reread_slow_lines(script["segments"], out_dir, script.get("voice_persona") or "nu_nam",
+                          model or gemini_tts_models()[0])
     clean_gemini_audio(script, out_dir)
     save_script(out_dir, script)  # keep new audio metadata even if the render below fails
     (out_dir / "post.txt").unlink(missing_ok=True)  # a new video needs a new approval
@@ -2673,6 +2739,8 @@ def main():
                         help="Re-voice edited lines and re-render a folder; no approval, no Drive (Studio)")
     parser.add_argument("--revoice-all", choices=["edge", "gemini"],
                         help="With --render-only / --continue: re-voice every line with this engine")
+    parser.add_argument("--reread-slow", action="store_true",
+                        help="With --render-only: read once more every Gemini line far slower than the rest (1 request each)")
     parser.add_argument("--continue", dest="continue_dir", metavar="DIR",
                         help="Layout step done (Studio): voice new/re-worded scenes, rename files, render (DR-0014)")
     parser.add_argument("--rewrite", metavar="DIR",
@@ -2776,6 +2844,8 @@ def main():
             sys.exit(e.exit_code)
         print(json.dumps(rec, ensure_ascii=False))
         return
+    if args.reread_slow and not args.render_only:
+        parser.error("--reread-slow needs --render-only DIR")
     if args.revoice_all and not args.render_only:
         parser.error("--revoice-all needs --render-only DIR or --continue DIR")
     if args.render_only or args.approve:
@@ -2788,7 +2858,7 @@ def main():
         product = json.loads((d / "product.json").read_text(encoding="utf-8"))
         if args.render_only:
             try:
-                r = render_only(d, args.revoice_all)
+                r = render_only(d, args.revoice_all, args.reread_slow)
             except RevoiceError as e:
                 print(f"❌ {e}")
                 sys.exit(EXIT_REVOICE_FAILED)
