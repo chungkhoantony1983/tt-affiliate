@@ -1,6 +1,6 @@
 # Quay video demo cho TikTok App Review
 
-Tài liệu này dành cho người vận hành app TT Content Publisher: cấu hình sandbox, chạy app, quay video và nộp review.
+Tài liệu này dành cho người vận hành app TT Affiliate: cấu hình sandbox, chạy app, quay video và nộp review.
 
 TikTok yêu cầu video demo thể hiện toàn bộ luồng, trên đúng domain đã khai, và app chưa từng được duyệt phải demo bằng sandbox.
 
@@ -68,7 +68,7 @@ Video OMNIEAR có người và giọng đọc do AI tạo, nên bật nhãn **N�
 Chuyển về **Production**, tải video lên, bỏ các sản phẩm và scope không dùng, rồi điền phần giải thích:
 
 ```
-TT Content Publisher helps creators prepare short product-review videos.
+TT Affiliate helps creators prepare short product-review videos.
 
 Login Kit (user.info.basic): the creator signs in with TikTok, and the app shows
 which account is connected.

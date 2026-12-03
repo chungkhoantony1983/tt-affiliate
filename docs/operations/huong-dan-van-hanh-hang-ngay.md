@@ -2,7 +2,7 @@
 
 Dành cho người đăng video TikTok Shop Affiliate hằng ngày. Không cần biết lập trình: chỉ cần làm theo từng bước, gõ đúng lệnh được cho sẵn.
 
-Áp dụng **sau khi TikTok đã duyệt app** TT Content Publisher.
+Áp dụng **sau khi TikTok đã duyệt app** TT Affiliate.
 
 ---
 
@@ -299,7 +299,7 @@ Video bài tập (nhãn **Chỉ xem**) làm bằng công cụ khác: chỉ xem v
 
 ### Bước 7. Đăng trên điện thoại
 
-1. Mở app TikTok → **Hộp thư** → thông báo *"Video của bạn từ TT Content Publisher đã sẵn sàng"*.
+1. Mở app TikTok → **Hộp thư** → thông báo *"Video của bạn từ TT Affiliate đã sẵn sàng"*.
 2. Bấm vào, bấm **Tiếp**.
 3. Dán caption, lấy từ `post.txt` hoặc đã copy ở bước 6. TikTok cho tối đa 5 hashtag.
 4. **Thêm liên kết → Sản phẩm** → chọn đúng sản phẩm trong showcase.

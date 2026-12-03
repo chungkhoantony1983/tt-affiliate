@@ -1,5 +1,5 @@
 """
-TT Content Publisher — CLI Demo
+TT Affiliate — CLI Demo
 Pipeline: Product (CLI / CSV) → Script segments (Groq) → Multi-voice TTS (edge-tts)
           → AI story images (optional) → Video (FFmpeg) → Manual upload kit
 
@@ -2722,7 +2722,7 @@ def _resolve_folder_args(args) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="TT Content Publisher — TikTok Shop affiliate video")
+    parser = argparse.ArgumentParser(description="TT Affiliate — TikTok Shop affiliate video")
     parser.add_argument("--sheet", nargs="?", const="", metavar="LINK",
                         help="Google Sheet link or ID (default: SPREADSHEET_ID in .env)")
     parser.add_argument("--sheet-row", type=int, metavar="ROW",
