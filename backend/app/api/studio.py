@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -39,12 +40,27 @@ if str(REPO_ROOT) not in sys.path:
 DEMO = REPO_ROOT / "demo.py"
 import layout_rules  # noqa: E402  (root module, stdlib only; shared with demo.py, DR-0014)
 import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
+import video_motion  # noqa: E402  (root module, stdlib only: probe_clip reads one frame, C-0020-5)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 PIL_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_IMAGE_SIDE = 8000
 MAX_PRODUCT_IMAGES = 10  # same as demo.MAX_PRODUCT_IMAGES (DR-0013 Q-5; was 3)
-SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$")
+SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$|^canh_\d+\.(mp4|mov)$")
+SCENE_CLIP_FILE = re.compile(r"^canh_\d+\.(mp4|mov)$")
+SCENE_CLIP_EXTS = (".mp4", ".mov")  # same as demo.CLIP_EXTS (DR-0016)
+CLIP_MAGIC = (b"ftyp", b"moov", b"wide", b"mdat", b"free")  # bytes 4..8 of an MP4/MOV file
+SCENE_GAP_S = 0.25  # demo.GAP: silence after each spoken line, part of the scene
+SCENE_END_HOLD_S = 0.8  # demo.END_HOLD: extra hold on the last scene
+STUDIO_JOB_TIMEOUT_S = 1200  # C-0020-4
+CLIP_BAD = "Chỉ nhận clip MP4 hoặc MOV. Hãy tải lại file gốc từ Gemini."
+CLIP_BROKEN = "Clip này không mở được (file hỏng hoặc không phải video). Hãy tải lại file gốc từ Gemini."
+CLIP_TOO_SHORT = (
+    "Clip quá ngắn (cần dài ít nhất "
+    + f"{video_motion.MIN_CLIP_S:.1f}".replace(".", ",")
+    + " giây). Hãy tải clip dài khoảng 8 giây."
+)
+CLIP_TOO_BIG = "Clip lớn hơn 15 MB. Hãy dùng clip ngắn khoảng 8 giây."
 CARD_FILE = re.compile(r"^_the_\d{1,3}\.png$")  # travel text cards (DR-0017)
 OWN_FILE = studio_travel.OWN_FILE   # DR-0019: tu_chup_N, served only for travel folders
 CLIP_FILE = re.compile(r"^clip_\d+\.mp4$")  # travel stock clips, previewed in the scene's 9:16 frame (DR-0015)
@@ -342,6 +358,20 @@ def _no_job_or_409() -> None:
                             detail=f"Đang có một việc khác chạy{f' ({what})' if what else ''}. Đợi xong rồi thử lại sau ít phút.")
 
 
+def _watch(proc: subprocess.Popen, log_path: Path) -> None:
+    """C-0020-4: a demo.py run that hangs is killed so the next job can start."""
+    try:
+        proc.wait(timeout=STUDIO_JOB_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        with open(log_path, "a", encoding="utf-8") as log:
+            log.write("\n[JOB_TIMEOUT] Việc này chạy quá 20 phút nên đã tự dừng. Hãy bấm làm lại.\n")
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            proc.kill()
+        proc.wait()
+
+
 def _start_job(action: str, folder: Path, args: list, before=None) -> dict:
     """before(): writes/validation that must happen under the same lock as the job start (C-0014-14)."""
     global _proc
@@ -355,9 +385,11 @@ def _start_job(action: str, folder: Path, args: list, before=None) -> dict:
         env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
         try:
             _proc = subprocess.Popen([sys.executable, str(DEMO), *args, str(folder)],
-                                     cwd=str(REPO_ROOT), stdout=log, stderr=subprocess.STDOUT, env=env)
+                                     cwd=str(REPO_ROOT), stdout=log, stderr=subprocess.STDOUT, env=env,
+                                     start_new_session=True)
         finally:
             log.close()  # the child keeps its own handle
+        threading.Thread(target=_watch, args=(_proc, log_path), daemon=True).start()
         _job.clear()
         _job.update(action=action, folder=folder.name, log=str(log_path))
         return job_status()
@@ -383,9 +415,11 @@ def _start_create_job(spec: Optional[dict], args: Optional[list] = None) -> dict
                 stdout=log,
                 stderr=subprocess.STDOUT,
                 env=env,
+                start_new_session=True,
             )
         finally:
             log.close()
+        threading.Thread(target=_watch, args=(_proc, log_path), daemon=True).start()
         _job.clear()
         _job.update(action="create", folder="", log=str(log_path))
         return job_status()
@@ -422,7 +456,7 @@ def job_status():
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
         return {**status, "state": "done", "drive_link": drive, "notices": fc[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
-    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] "] + (["❌ "] if code == 9 else [])
+    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[JOB_TIMEOUT] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
     return {**status, "state": "error", "error_kind": ERROR_KINDS.get(code, "failed"),
             "notices": notices[-8:], "repo_root": str(REPO_ROOT)}
@@ -483,6 +517,12 @@ def _scene_state(path: Path, seg: dict, kind: str, last: bool) -> dict:
             "locked": locked, "locked_reason": LOCK_REASONS[kind] if locked else ""}
 
 
+def _scene_seconds(seg: dict, last: bool) -> Optional[float]:
+    """Total duration of a scene (voice + GAP + END_HOLD on the last scene), or None when unvoiced."""
+    dur = float(seg.get("duration") or 0)
+    return dur + SCENE_GAP_S + (SCENE_END_HOLD_S if last else 0.0) if dur > 0 else None
+
+
 # One normaliser for Studio and demo.py (layout_rules, DR-0014 A2)
 norm_line = layout_rules.norm_line
 
@@ -520,10 +560,13 @@ def video_detail(folder: str):
         engine, known = product["voice"], True   # not voiced yet: the engine the operator picked
     prompts = _image_prompts(path)
     segments = []
+    any_clip = False
+    n_segs = len(script["segments"])
     for i, seg in enumerate(script["segments"]):
+        last = i == n_segs - 1
         image = (_scene_image(path, i, seg if staged else None)) if seg.get("kind") == "story" else None
         segments.append({
-            **(_scene_state(path, seg, kind, i == len(script["segments"]) - 1) if kind != "travel" else {}),
+            **(_scene_state(path, seg, kind, last) if kind != "travel" else {}),
             "index": i,
             "kind": seg.get("kind", "product"),
             "speaker": seg.get("speaker", "narrator"),
@@ -533,6 +576,15 @@ def video_detail(folder: str):
             "image_url": _file_url(path, image) if image else None,
             "image_prompt": prompts.get(i + 1, ""),
         })
+        if kind != "travel":   # DR-0020: one clip per scene; travel has its own media (DR-0015)
+            clip = _scene_clip(path, i)
+            any_clip = any_clip or bool(clip)
+            dur = _scene_seconds(seg, last)
+            segments[-1].update(
+                clip_name=clip, clip_url=_file_url(path, clip) if clip else None, has_clip=bool(clip),
+                has_image=bool(segments[-1]["image_url"]), image_has_text=bool(seg.get("image_has_text")),
+                clip_warning=seg.get("clip_warning"),
+                scene_duration=round(dur, 1) if dur is not None else None)
     result = {
         **detail,
         "kind": kind,
@@ -545,6 +597,9 @@ def video_detail(folder: str):
         "voice_engine_known": known,
         "needs_render": bool(script.get("needs_render")),
         "capcut": _read_json(path / "capcut.json") or None,  # DR-0013
+        # DR-0020: demo.py marks a motion build (DR-0016); older videos look different after "Dựng lại"
+        "is_legacy_render": has_video and not script.get("motion_rendered"),
+        "has_ai_content": any_clip or engine == "gemini" or any(s.get("image_url") for s in segments),
     }
     if studio_travel.is_travel(path):
         result.update(studio_travel.travel_detail(path, script))
@@ -580,7 +635,8 @@ def folder_file(folder: str, name: str):
                                           and studio_travel.is_travel(path))
     if not allowed or not (path / name).is_file():
         raise HTTPException(status_code=404, detail="Không có ảnh này")
-    return FileResponse(path / name, headers={"Cache-Control": "no-store"})
+    cache = "private, max-age=86400" if SCENE_CLIP_FILE.match(name) else "no-store"
+    return FileResponse(path / name, headers={"Cache-Control": cache})
 
 
 # ---------------------------------------------------------------------------
@@ -590,6 +646,7 @@ def folder_file(folder: str, name: str):
 class SegmentEdit(BaseModel):
     line: str
     text: str = ""
+    image_has_text: Optional[bool] = None  # DR-0020: the scene's picture/clip already shows words → no subtitle
     subs: Optional[Dict[str, str]] = None  # travel only: {language code: subtitle}
     subject: Optional[List[str]] = Field(None, max_length=10)  # travel only: what the scene's picture shows (DR-0015)
     card_text: Optional[str] = Field(None, max_length=120)  # travel only: words on a text card (DR-0017)
@@ -662,6 +719,9 @@ def _save_video(folder: str, edit: VideoEdit):
             if line != seg.get("line") or text != (seg.get("text") or ""):
                 seg.setdefault("audio_line", seg.get("line", ""))  # folders made before DR-0001
                 seg["line"], seg["text"] = line, text
+                needs_render = True
+            if new.image_has_text is not None and new.image_has_text != bool(seg.get("image_has_text")):
+                seg["image_has_text"] = new.image_has_text
                 needs_render = True
 
     if needs_render:
@@ -844,6 +904,8 @@ def _upload_image(folder: str, target: str, index: int, data: bytes, rights: int
     else:
         raise HTTPException(status_code=400, detail="target phải là scene, own_photo hoặc product")
 
+    if target == "scene":   # a new picture: the old "has text" tick no longer applies (C-0020-2)
+        script["segments"][index].pop("image_has_text", None)
     if not staged:   # in the layout step every change is rendered by --continue anyway
         script["needs_render"] = True
         _write_json(path / "script.json", script)
@@ -875,6 +937,111 @@ def delete_image(folder: str, target: str, index: int):
                 raise HTTPException(status_code=404, detail="Cảnh này chưa có ảnh tải lên")
             for ext in IMAGE_EXTS:
                 (path / f"canh_{index + 1}{ext}").unlink(missing_ok=True)
+        script["needs_render"] = True
+        _write_json(path / "script.json", script)
+        return video_detail(folder)
+
+
+def _scene_clip(folder: Path, index: int) -> Optional[str]:
+    return next((f"canh_{index + 1}{ext}" for ext in SCENE_CLIP_EXTS
+                 if (folder / f"canh_{index + 1}{ext}").is_file()), None)
+
+
+def _clip_scene_or_error(folder: str, index: int) -> tuple:
+    """C-0020-1: the checks shared by upload and delete. Returns (folder path, script)."""
+    path = _folder_or_404(folder)
+    _editable_or_409(path)
+    if studio_travel.is_travel(path):
+        raise HTTPException(status_code=400, detail="Video du lịch không dùng clip tự tải ở đây")
+    script = _read_json(path / "script.json")
+    if script.get("stage"):   # canh_N still follows the old order (C-0014-9)
+        raise HTTPException(status_code=409, detail="Hãy dựng video theo bố cục mới trước, rồi tải clip")
+    if not 0 <= index < len(script.get("segments") or []):
+        raise HTTPException(status_code=400, detail="Số cảnh không hợp lệ")
+    return path, script
+
+
+def _num(x: float) -> str:
+    return f"{x:.1f}".replace(".", ",")
+
+
+def _clip_note(index: int, secs: float, seg: dict, last: bool = False) -> str:
+    """What video_motion will do with the clip, in one sentence for the operator (DR-0020 § 2.1)."""
+    scene = _scene_seconds(seg, last)
+    head = f"Đã lưu clip cảnh {index + 1} ({_num(secs)} giây). "
+    if scene is None:
+        body = ""
+    elif secs >= scene:
+        body = f"Cảnh dài {_num(scene)} giây nên video dùng {_num(scene)} giây đầu của clip. "
+    elif secs * video_motion.MAX_SLOWDOWN >= scene:
+        body = f"Clip ngắn hơn cảnh ({_num(scene)} giây) nên video chiếu clip chậm lại một chút cho vừa. "
+    else:
+        body = (f"Clip ngắn hơn cảnh ({_num(scene)} giây) nên video chiếu clip chậm lại rồi nối thêm "
+                f"{_num(scene - secs * video_motion.MAX_SLOWDOWN)} giây hình tĩnh. ")
+    return head + body + "Bấm 'Dựng lại video' để áp dụng."
+
+
+@router.post("/videos/{folder}/clip", dependencies=[Depends(require_studio)])
+async def upload_clip(folder: str, index: int, request: Request):
+    """DR-0020: raw MP4/MOV bytes in the body, saved as canh_{index+1}.mp4|.mov; the scene picture stays
+    as the fallback. The clip is read once here (one frame) so a broken file is refused right away."""
+    _no_job_or_409()
+    if int(request.headers.get("content-length") or 0) > MAX_UPLOAD:
+        raise HTTPException(status_code=413, detail=CLIP_TOO_BIG)
+    buf = bytearray()
+    async for chunk in request.stream():   # no await while the lock is held
+        if len(buf) + len(chunk) > MAX_UPLOAD:
+            raise HTTPException(status_code=413, detail=CLIP_TOO_BIG)
+        buf.extend(chunk)
+    data = bytes(buf)
+    if len(data) < 12 or data[4:8] not in CLIP_MAGIC:
+        raise HTTPException(status_code=400, detail=CLIP_BAD)
+    return await run_in_threadpool(_upload_clip, folder, index, data)   # probe_clip may take seconds
+
+
+def _upload_clip(folder: str, index: int, data: bytes) -> dict:
+    _no_job_or_409()
+    ext = ".mov" if data[4:8] in (b"moov", b"wide") or data[8:12] == b"qt  " else ".mp4"
+    path, _ = _clip_scene_or_error(folder, index)
+    tmp = path / f"_clip_tmp_{os.urandom(4).hex()}{ext}"   # "_" prefix: never uploaded to Drive
+    try:
+        tmp.write_bytes(data)
+        try:   # outside the lock: reading can take up to 60 s
+            import imageio_ffmpeg
+            secs, _ = video_motion.probe_clip(imageio_ffmpeg.get_ffmpeg_exe(), tmp)
+        except video_motion.ClipError as e:
+            detail = CLIP_TOO_SHORT if str(e).startswith("clip is only ") else CLIP_BROKEN
+            raise HTTPException(status_code=400, detail=detail) from None
+        with _job_lock:
+            _no_job_or_409()
+            path, script = _clip_scene_or_error(folder, index)   # may have changed while reading the clip
+            for old in SCENE_CLIP_EXTS:
+                (path / f"canh_{index + 1}{old}").unlink(missing_ok=True)
+            os.replace(tmp, path / f"canh_{index + 1}{ext}")
+            seg = script["segments"][index]
+            seg.pop("image_has_text", None)   # C-0020-2
+            seg.pop("clip_warning", None)
+            script["needs_render"] = True
+            _write_json(path / "script.json", script)
+            return {**video_detail(folder),
+                    "clip_note": _clip_note(index, secs, seg, last=index == len(script["segments"]) - 1)}
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@router.delete("/videos/{folder}/clip", dependencies=[Depends(require_studio)])
+def delete_clip(folder: str, index: int):
+    """DR-0020: remove the scene clip only; canh_{index+1} pictures are never touched (C-0020-3)."""
+    with _job_lock:
+        _no_job_or_409()
+        path, script = _clip_scene_or_error(folder, index)
+        if not _scene_clip(path, index):
+            raise HTTPException(status_code=404, detail="Cảnh này chưa có clip")
+        for ext in SCENE_CLIP_EXTS:
+            (path / f"canh_{index + 1}{ext}").unlink(missing_ok=True)
+        seg = script["segments"][index]
+        seg.pop("image_has_text", None)
+        seg.pop("clip_warning", None)
         script["needs_render"] = True
         _write_json(path / "script.json", script)
         return video_detail(folder)

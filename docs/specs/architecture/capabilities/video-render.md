@@ -196,10 +196,12 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 | Method | Path | Việc |
 |--------|------|------|
 | GET | `/videos` | Danh sách thư mục có `video.mp4` hoặc đang soạn bố cục (`script.json → stage`), nhãn `layout` ("Đang soạn bố cục") / `review` ("Chờ duyệt đăng") / `needs_images` / `approved` / `view_only` |
-| GET | `/videos/{folder}` | Chi tiết: caption, hook, giá, từng cảnh, ảnh, bộ giọng, `needs_render` |
-| GET | `/videos/{folder}/video`, `/files/{name}` | Phát video; ảnh `canh_N`, `anh_sp_N`, `img_N` |
-| PUT | `/videos/{folder}` | Lưu sửa vào JSON, không dựng (kiểm tra giá theo C-0007-2) |
-| POST | `/videos/{folder}/image?target=scene\|product&index=` | Body là bytes ảnh. PNG/JPG/WEBP, ≤ 15 MB, kiểm bằng Pillow |
+| GET | `/videos/{folder}` | Chi tiết: caption, hook, giá, từng cảnh (kèm `clip_name`, `clip_url`, `has_clip`, `has_image`, `image_has_text`, `clip_warning`, `scene_duration`), ảnh, bộ giọng, `needs_render`, `is_legacy_render`, `has_ai_content` |
+| GET | `/videos/{folder}/video`, `/files/{name}` | Phát video; ảnh `canh_N`, `anh_sp_N`, `img_N` và clip `canh_N.(mp4\|mov)` (`video/mp4`, `video/quicktime`) |
+| PUT | `/videos/{folder}` | Lưu sửa vào JSON (gồm `image_has_text` theo cảnh), không dựng (kiểm tra giá theo C-0007-2) |
+| POST | `/videos/{folder}/image?target=scene\|product&index=` | Body là bytes ảnh. PNG/JPG/WEBP, ≤ 15 MB, kiểm bằng Pillow; tự xoá `image_has_text` của cảnh (C-0020-2) |
+| POST | `/videos/{folder}/clip?index=` | DR-0020. Body là bytes clip MP4/MOV, ≤ 15 MB, kiểm 4 byte magic + kiểm ngầm `video_motion.probe_clip` (1 khung, ≤ 60 s, không dựng; C-0020-5) trước khi lưu `canh_{N}.(mp4\|mov)`. Giữ ảnh dự phòng, tự xoá `image_has_text` và `clip_warning`, đặt `needs_render`, trả thêm câu tóm tắt `clip_note`. Chặn travel (400) và `stage` (409) |
+| DELETE | `/videos/{folder}/clip?index=` | DR-0020. Xoá `canh_{N}.(mp4\|mov)`, giữ nguyên ảnh `canh_{N}.*` (C-0020-3), xoá `clip_warning`, đặt `needs_render` |
 | POST | `/videos/{folder}/render` | Body `{"revoice_all": "edge"}` tuỳ chọn. Chạy `demo.py --render-only` nền |
 | POST | `/videos/{folder}/approve` | Chạy `demo.py --approve` nền |
 | GET | `/sheet-rows` | Danh sách dòng có sản phẩm trên Google Sheet / CSV (`row >= 2`, `name`, `price`, `status`, `has_video`, `images_count`) |
@@ -218,7 +220,8 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 - Mỗi lúc chỉ một job. Job thứ hai, hoặc sửa/tải ảnh/xem trước khi job đang chạy → 409 ("Đang có một việc khác chạy (<tên việc>)…"). Kiểm job và ghi file nằm trong cùng `_job_lock` (C-0014-14).
 - API ghi bắt buộc header `X-Studio: 1` và Host là `127.0.0.1`/`localhost` (C-0001-3). Header này không nằm trong CORS `allow_headers`.
 - Thư mục không có `product.json` hoặc `segments` (video bài tập làm ngoài repo) → `view_only`, API ghi trả 409.
-- `api/studio.py` không xử lý video (C-0001-2): chỉ đọc/ghi JSON, ảnh và chạy `demo.py` bằng `sys.executable`, cwd = repo root.
+- `api/studio.py` không xử lý video (C-0001-2): chỉ đọc/ghi JSON, ảnh/clip và chạy `demo.py` bằng `sys.executable`, cwd = repo root (ngoại lệ hẹp C-0020-5: gọi `video_motion.probe_clip` kiểm clip lúc tải). Subprocess `demo.py` có giới hạn chờ **20 phút** (`STUDIO_JOB_TIMEOUT_S = 1200`; C-0020-4): quá giờ tự kill tiến trình, ghi `[JOB_TIMEOUT]` vào log và nhả `_job_lock`.
+- Trên Studio (DR-0020, video sản phẩm/chủ đề): mọi cảnh có khung xem trước clip 9:16 (bấm/chạm phát–dừng, hiện "Ảnh dự phòng" nếu có ảnh), nút **Tải clip** / **Đổi clip**, **Bỏ clip** (có hộp xác nhận), ô tích **Ảnh/clip đã có chữ sẵn (tắt phụ đề cảnh này)** (`image_has_text`), banner khi có `clip_warning`, dòng nhắc kiểu mới trước nút **Dựng lại video** (`is_legacy_render`) và badge cam/vàng nhắc bật nhãn AI khi đăng (`has_ai_content`).
 
 ### Hình từng cảnh của video du lịch — DR-0015
 
@@ -285,7 +288,7 @@ Bộ dựng thật ở `demo.py render_video` → `video_motion.py` (bảng Vide
 | Chi phí | $0, dựng lại không gọi Groq/Gemini/edge-tts (C-0016-6) |
 | Đã biết | Dựng video 12 cảnh bằng imageio-ffmpeg dùng > 2 GB RAM (bộ cũ cũng vậy). CapCut không mang kiểu mới (xem `capcut-edit.md`) |
 
-Chưa làm: GĐ 2 Studio tải/bỏ clip, ô "đã có chữ"; GĐ 3 du lịch. Tự kiểm: `scripts/selfcheck_motion.py`, `scripts/selfcheck_layout.py`.
+GĐ 2 (DR-0020): đã có tải/bỏ clip, kiểm clip lúc tải, ô `image_has_text` và timeout 20 phút trên Studio. Chưa làm: GĐ 3 du lịch. Tự kiểm: `scripts/selfcheck_motion.py`, `scripts/selfcheck_layout.py`.
 
 ---
 

@@ -225,7 +225,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 
 - ✅ GĐ 1, nhánh `feat/issue-50-video-motion` (77eceeb, chưa PR): `video_motion.py` dựng theo lớp: mỗi ảnh đổi cú máy tối đa 3,5 s (cảnh đầu đổi ở ~1,5 s), mọi chuyển cảnh là hoà tan 0,3 s, phụ đề chia cụm bật theo giọng, chữ đứng yên phủ sau khi nối. Mỗi cảnh nhận clip `canh_{i+1}.mp4` / `.mov` (bỏ file vào thư mục video); clip hỏng thì dùng ảnh, `[CLIP_SKIPPED]` + `clip_warning`. `VIDEO_MOTION=0` quay về kiểu cũ; tiếng "vút" **mặc định tắt** (`VIDEO_SFX=1` để bật, người dùng chốt 2026-11-30). Chi phí $0, 0 Gemini. Tester vòng cuối PASS; người dùng xem video xà bông v2: "80% OK". Chi tiết: DR-0016 § 13
 - ✅ Sửa luôn 2 lỗi có sẵn trên `main`: tiếng ngắn dần so với hình (thời lượng lấy từ giải mã thật, cả kiểu cũ); xoá cảnh có cả `canh_N.png` và `canh_N.jpg` để sót một file gắn nhầm cảnh khác (khoá đổi tên có đuôi)
-- ⬜ GĐ 2: nút "Tải clip" / "Bỏ clip", ô "đã có chữ" trên Studio
+- 🟡 GĐ 2 (DR-0020, nhánh `feat/issue-50-studio-clip`, 2026-12-01): đã code xong — nút **Tải clip** / **Đổi clip** / **Bỏ clip** theo cảnh (kiểm clip lúc tải + câu tóm tắt), ô **Ảnh/clip đã có chữ sẵn** (`image_has_text`), banner `clip_warning`, nhắc video cũ & badge nhãn AI, timeout job Studio 20 phút (kill cả nhóm tiến trình); reviewer không có mục Chặn, tester D-30..D-47 + E-3 PASS (2026-12-03). Còn: người vận hành tự xem giao diện (phát clip thật, badge AI) và dựng thử một clip thật rồi nghe/xem video; xong thì PR
 - ⬜ GĐ 3: áp cho video du lịch (dissolve DR-0015)
 - ⬜ **[Bạn]** nghe/xem chuyển động trên thêm vài video; thử 1 clip quay bằng điện thoại
 - ⬜ Lỗi #54: đọc lặp (nghe thấy ở giây 13 và 18 video xà bông v2), đi đường `/bug`
