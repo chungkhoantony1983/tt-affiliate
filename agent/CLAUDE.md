@@ -50,6 +50,7 @@ cp .env.example .env                       # bắt buộc: GROQ_API_KEY
 
 # Video du lịch Việt Nam tiếng Anh (tab Travel, không bán hàng; DR-0002, DR-0008)
 .venv/bin/python demo.py --travel --sheet                       # 1 video/lần → status=review
+.venv/bin/python scripts/travel_daily.py --install              # launchd 07:00 mỗi ngày: 1 video tới review (bỏ qua khi ≥2 video chờ duyệt), nhắc giờ đăng từ tab "Lich dang"; --dry-run, --uninstall
 .venv/bin/python demo.py --travel --refresh-facts storage/videos/<thư mục> [--confirm id1,id2]  # làm mới dữ kiện quá 30 ngày; --confirm = đã kiểm tay trang chính thức
 # --approve / --render-only dùng chung lệnh trên, tự nhận thư mục travel qua topic.json
 
