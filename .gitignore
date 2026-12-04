@@ -27,3 +27,6 @@ google-drive-token.json
 
 # setuptools build output of tools/capcut-mcp
 tools/capcut-mcp/build/
+
+# poetry.py run state (local paths)
+content/poetry/state.json
