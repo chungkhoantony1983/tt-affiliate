@@ -452,7 +452,7 @@ def job_status():
         return {**status, "state": "running"}
     code = _proc.returncode if _proc else -1
     if code == 0:
-        drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive:" in line), None)
+        drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive: https://" in line), None)
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
         return {**status, "state": "done", "drive_link": drive, "notices": fc[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
