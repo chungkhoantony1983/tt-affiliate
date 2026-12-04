@@ -1,4 +1,4 @@
-"""Render TT Content Publisher app icon (1024x1024 PNG, no transparency)."""
+"""Render TT Affiliate app icon (1024x1024 PNG, no transparency)."""
 import sys
 from PIL import Image, ImageDraw, ImageFilter
 

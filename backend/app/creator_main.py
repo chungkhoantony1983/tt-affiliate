@@ -34,7 +34,7 @@ class PrivateNetworkAccess:
         await self.app(scope, receive, send_with_header)
 
 
-app = FastAPI(title="TT Content Publisher local service", docs_url=None, redoc_url=None)
+app = FastAPI(title="TT Affiliate local service", docs_url=None, redoc_url=None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[settings.CREATOR_WEB_ORIGIN],
