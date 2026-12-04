@@ -183,7 +183,7 @@ Subagent trong `agent/agents/` (gọi bằng Agent tool, `subagent_type` = tên)
 
 Model của từng agent khai báo ở trường `model:` / `effort:` trong frontmatter: `ba`, `techlead`, `reviewer` (phân tích, đề xuất, review) dùng `opus` + `effort: medium`; `dev`, `tester`, `marketing` (làm theo DR/checklist) dùng `sonnet` để tiết kiệm token. Alias `opus`/`sonnet` tự trỏ tới bản mới nhất. Đổi model = sửa frontmatter, không cần sửa lệnh.
 
-Quy trình chung (`/feature`, `/bug`): **1 issue GitHub = 1 nhánh = 1 PR** (`Fixes #N`). Nhánh `feat/issue-N-<slug>`, `fix/issue-N-<slug>`, `chore/<slug>`. Issue tạo trước (mẫu `.github/ISSUE_TEMPLATE/feature.md` hoặc `bug.md`). Chỉ `/feature` và `/bug` tạo worktree; làm video không bao giờ tạo worktree. Hook vẫn chặn `git checkout`/`switch` ở repo gốc, merge bằng `/merge-pr`.
+Quy trình chung (`/feature`, `/bug`): **1 issue GitHub = 1 nhánh = 1 PR** (`Fixes #N`). Nhánh `feat/issue-N-<slug>`, `fix/issue-N-<slug>`, `chore/<slug>`. Issue tạo trước (mẫu `.github/ISSUE_TEMPLATE/feature.md` hoặc `bug.md`). Nhánh tạo bằng `gh issue develop <N> --name <nhánh> --base main` để gắn vào mục **Development** của issue; PR gắn qua `Fixes #N`. Chỉ `/feature` và `/bug` tạo worktree; làm video không bao giờ tạo worktree. Hook vẫn chặn `git checkout`/`switch` ở repo gốc, merge bằng `/merge-pr`.
 
 Người điều phối chọn **cấp** ở Phase 0, báo người dùng một dòng (người dùng đổi được) để không gọi thừa agent:
 

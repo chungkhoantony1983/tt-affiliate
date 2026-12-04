@@ -23,9 +23,12 @@ $ARGUMENTS
 
    Phân vân giữa hai cấp thì chọn cấp thấp hơn rồi nâng lên nếu phát hiện lớn hơn (báo người dùng).
 4. Worktree và nhánh (hook chặn `git checkout`/`switch` ở repo gốc, và đẩy thẳng lên `main`). Tên nhánh: `feat/issue-<N>-<slug>` (tính năng), `fix/issue-<N>-<slug>` (lỗi), `chore/<slug>` hoặc `docs/<slug>` (việc không có hành vi, có thể chưa có issue). **Nếu worktree/nhánh của issue đã có thì dùng lại, không tạo worktree mới cho mỗi vòng.**
+   **Gắn nhánh vào mục Development của issue** (để theo dõi issue → nhánh → PR ngay trên trang issue): tạo nhánh bằng `gh issue develop` (tạo nhánh trên GitHub và gắn luôn), rồi mới tạo worktree từ nhánh đó.
    ```bash
-   git fetch -q && git worktree add .worktrees/issue-<N> -b feat/issue-<N>-<slug> origin/main
+   gh issue develop <N> --name feat/issue-<N>-<slug> --base main
+   git fetch -q && git worktree add .worktrees/issue-<N> -b feat/issue-<N>-<slug> origin/feat/issue-<N>-<slug>
    ```
+   Nếu `gh issue develop` lỗi quyền (tài khoản `gh` chỉ có quyền đọc) thì tạo nhánh như cũ (`git worktree add .worktrees/issue-<N> -b feat/issue-<N>-<slug> origin/main`) và báo người dùng một dòng: nhánh chưa gắn vào issue, gắn tay trên web (issue → Development → Link a branch) hoặc `! gh auth login` bằng tài khoản có quyền ghi. Nhánh đã có sẵn thì GitHub không gắn lại bằng API được, chỉ gắn tay; PR có `Fixes #<N>` vẫn tự hiện ở Development.
    Từ đây trở đi, mọi đường dẫn giao cho agent đều là đường dẫn tuyệt đối trong worktree này. Chỉ `/feature` (và `/bug`) tạo worktree. Làm video, `/video-review`, `/travel-review` **không** tạo worktree.
 5. Chạy `python3 scripts/branch_observer.py report --fetch`. Nếu nhánh khác đang sửa những file mà yêu cầu này nhiều khả năng cũng phải sửa, báo người dùng ngay để chọn: làm tiếp song song (merge sau và xử lý xung đột) hay chờ nhánh kia merge xong. Việc này tự nâng lên cấp L.
 
@@ -82,7 +85,7 @@ Báo người dùng bằng tiếng Việt, ngắn gọn:
 - Issue bug đã ghi trong lúc làm (link), nếu có.
 - Kết quả kiểm: số PASS / FAIL / "Cần người kiểm", và **liệt kê rõ những việc người dùng phải tự kiểm** (nghe giọng, xem giao diện thật…).
 - Việc còn lại, nếu có.
-- Hỏi người dùng có muốn commit, push nhánh và mở PR không. **Chỉ làm khi người dùng đồng ý.** Commit message viết tiếng Anh. Thân PR có dòng `Fixes #<N>` (hoặc `Fixes #?` nếu chưa có issue, bổ sung sau). Không bao giờ push lên `main`. Merge PR bằng `/merge-pr`.
+- Hỏi người dùng có muốn commit, push nhánh và mở PR không. **Chỉ làm khi người dùng đồng ý.** Commit message viết tiếng Anh. Thân PR có dòng `Fixes #<N>` (hoặc `Fixes #?` nếu chưa có issue, bổ sung sau) để PR tự gắn vào mục Development của issue. Sau khi mở PR, kiểm bằng `gh issue view <N> --json closedByPullRequestsReferences` (và `gh issue develop <N> --list` cho nhánh); chưa gắn thì báo người dùng. Không bao giờ push lên `main`. Merge PR bằng `/merge-pr`.
 
 ## Lưu ý
 
