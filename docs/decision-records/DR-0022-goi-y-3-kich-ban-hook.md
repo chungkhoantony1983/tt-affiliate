@@ -15,11 +15,11 @@ Video tạo từ link TikTok thường chỉ có 1 ảnh. Nguyên nhân: TikTok 
 | # | Quyết định |
 |---|-----------|
 | Q-1 | Khi đọc được trang đầy đủ: lấy thêm ảnh SKU (`skus`/`sku_list`) và ảnh khối mô tả (`desc_blocks` loại `image`), ảnh gallery trước, khử trùng, tối đa 10 ảnh. Đường captcha/`og_info` giữ nguyên. |
-| Q-2 | `demo.py --suggest-json FILE`: 1 lượt Groq trả 3 kịch bản mở đầu `{hook_style, hook, opening_line, visual, image_prompt}`. Studio gọi qua `POST /api/studio/suggest-concepts` (subprocess, timeout 90 giây). |
+| Q-2 | `demo.py --suggest-json FILE`: 1 lượt Groq (thử lại tối đa 1 lần, tức tối đa 2 lượt) trả 3 kịch bản mở đầu `{hook_style, hook, opening_line, visual, image_prompt}`. Studio gọi qua `POST /api/studio/suggest-concepts` (subprocess, timeout 90 giây). |
 | Q-3 | Studio (Bước 2-3 tạo video sản phẩm): nút "Gợi ý 3 kịch bản mở đầu", 3 thẻ để chọn; người dùng chọn ảnh mở đầu (thành ảnh 1); "Dùng kịch bản này" lưu `concept`, gửi cùng `POST /create`. |
 | Q-4 | `generate_script` nhận `product["concept"]` và bắt buộc cảnh 1 giữ đúng ý hook đã chọn. Không chọn kịch bản thì chạy như cũ. |
 
-Chi phí: $0, mỗi lần bấm gợi ý tốn 1 lượt Groq miễn phí; không tốn lượt Gemini.
+Chi phí: $0, mỗi lần bấm gợi ý tốn 1-2 lượt Groq miễn phí; không tốn lượt Gemini.
 
 ## 3. Ràng buộc
 
@@ -32,7 +32,7 @@ Chi phí: $0, mỗi lần bấm gợi ý tốn 1 lượt Groq miễn phí; khôn
 | Ca | Mong đợi |
 |----|----------|
 | Groq trả concept hỏng / quá dài / kiểu lạ | Lọc, cắt độ dài, kiểu lạ thành `question`, tối đa 3 |
-| Groq lỗi 3 lần | `--suggest-json` exit 1; API 502 với thông báo tiếng Việt |
+| Groq lỗi 2 lần | `--suggest-json` exit 1; API 502 với thông báo tiếng Việt |
 | Thiếu `X-Studio` / tên trống / giá 1..999 | 403 / 400 / 400 |
 | Tạo video có `concept` | Prompt kịch bản chứa kịch bản đã chọn; `concept` lưu trong `product.json` |
 | Tạo video không có `concept` | Hành vi như cũ |

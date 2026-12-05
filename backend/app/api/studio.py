@@ -20,6 +20,7 @@ import signal
 import subprocess
 import sys
 import threading
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Union
@@ -1754,10 +1755,15 @@ def _create_topic(req: CreateVideoRequest) -> dict:
 
 def _clean_concept(c) -> Optional[dict]:
     """Keep only known string fields, capped (demo.clean_concept does the same again)."""
-    if not isinstance(c, dict) or not str(c.get("hook") or "").strip():
+    if not isinstance(c, dict) or not isinstance(c.get("hook"), str) or not c["hook"].strip():
         return None
     caps = {"hook_style": 20, "hook": 80, "opening_line": 140, "visual": 200, "image_prompt": 400}
-    return {k: str(c.get(k) or "").strip()[:n] for k, n in caps.items()}
+    if any(c.get(k) is not None and not isinstance(c[k], str) for k in caps):
+        return None
+    out = {k: (c.get(k) or "").strip()[:n] for k, n in caps.items()}
+    if out["hook_style"] not in ("question", "shock", "relatable", "bold_claim", "story"):   # = demo.CONCEPT_STYLES
+        out["hook_style"] = "question"
+    return out
 
 
 @router.post("/suggest-concepts", dependencies=[Depends(require_studio)])
@@ -1770,16 +1776,20 @@ def suggest_concepts(req: SuggestRequest):
     _no_job_or_409()
     points = [p.strip().lstrip("-• ").strip() for p in re.split(r"[\n|]+", req.selling_points or "") if p.strip()]
     _logs_root().mkdir(parents=True, exist_ok=True)
-    path = _logs_root() / "suggest-input.json"
+    path = _logs_root() / f"suggest-{uuid.uuid4().hex}.json"
     _write_json(path, {"name": name, "price": req.price or 0, "category": (req.category or "").strip(),
                        "selling_points": points, "notes": (req.notes or "").strip()})
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     try:
         r = subprocess.run([sys.executable, str(DEMO), "--suggest-json", str(path)], cwd=str(REPO_ROOT),
                            capture_output=True, text=True, timeout=90, env=env)
-        concepts = json.loads(r.stdout.strip().splitlines()[-1])["concepts"] if r.returncode == 0 else None
-    except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError):
+        raw = json.loads(r.stdout.strip().splitlines()[-1])["concepts"] if r.returncode == 0 else None
+        concepts = [x for x in raw if isinstance(x, dict) and isinstance(x.get("hook"), str) and x["hook"].strip()
+                    and isinstance(x.get("opening_line"), str) and x["opening_line"].strip()] if isinstance(raw, list) else None
+    except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError, TypeError, AttributeError):
         concepts = None
+    finally:
+        path.unlink(missing_ok=True)
     if not concepts:
         raise HTTPException(status_code=502, detail="Chưa nhờ AI gợi ý được lúc này (có thể hết lượt Groq hoặc mạng chậm). Đợi một lát rồi bấm lại.")
     return {"concepts": concepts}

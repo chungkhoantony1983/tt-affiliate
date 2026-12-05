@@ -40,7 +40,7 @@ try:
     demo.suggest_concepts({"name": "x"})
     raise AssertionError("expected RuntimeError")
 except RuntimeError:
-    assert len(calls) == 3
+    assert len(calls) == 2
 print("1 suggest_concepts OK")
 
 # ---- clean_concept / _concept_block
@@ -50,6 +50,9 @@ assert set(c) == {"hook_style", "hook", "opening_line", "visual", "image_prompt"
 assert demo._concept_block(None) == "" and demo._concept_block({"hook": ""}) == ""
 blk = demo._concept_block(c)
 assert "<<<Hi>>>" in blk and "bắt buộc" in blk
+assert demo.clean_concept({"hook": "Hi", "visual": ["x"]}) is None and demo.clean_concept({"hook": ["Hi"]}) is None
+assert demo.clean_concept({"hook": "Hi", "hook_style": "weird"})["hook_style"] == "question"
+assert demo.clean_concept({"hook": "Hi", "hook_style": "shock"})["hook_style"] == "shock"
 print("2 clean_concept / _concept_block OK")
 
 # ---- generate_script prompt carries the concept
@@ -72,7 +75,14 @@ base = {"name": "Máy A", "price": 100000, "category": "x", "selling_points": ["
 demo.generate_script({**base, "concept": c}, "simple")
 demo.generate_script(base, "simple")
 assert "Kịch bản mở đầu NGƯỜI DÙNG ĐÃ CHỌN" in seen[0] and "Kịch bản mở đầu NGƯỜI DÙNG ĐÃ CHỌN" not in seen[1]
-print("3 generate_script prompt OK")
+segs = [{"sid": "s1", "kind": "story", "line": "a", "text": "", "brief": "b"}, {"sid": "s2", "kind": "cta", "line": "c", "text": "", "brief": "d"}]
+pc = {**base, "concept": c}
+assert "NGƯỜI DÙNG ĐÃ CHỌN" in demo._scenes_prompt(pc, segs, ["s1"], False)
+assert "NGƯỜI DÙNG ĐÃ CHỌN" in demo._scenes_prompt(pc, segs, ["s2"], True)
+assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt(pc, segs, ["s2"], False)
+assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt({**pc, "kind": "topic"}, segs, ["s1"], True)
+assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt(base, segs, ["s1"], True)
+print("3 generate_script / _scenes_prompt OK")
 
 # ---- extra product images (fake page data, schema unverified)
 info = {"images": [{"uri": "g1"}, {"uri": "g2"}],
@@ -117,6 +127,14 @@ assert "--suggest-json" in ran[0][0] and ran[0][1]["timeout"] == 90
 rc[0] = 1
 r = client.post("/api/studio/suggest-concepts", json={"name": "Máy A", "selling_points": "x\ny"}, headers=H)
 assert r.status_code == 502 and "gợi ý" in r.json()["detail"], r.text
+# bad reply shapes must give 502, never a crash; temp file removed
+for bad_out in ('{"concepts": 5}', '{"concepts": ["x", {"hook": "h"}, {"hook": "h", "opening_line": 3}]}', '{"concepts": null}', '[1]'):
+    studio.subprocess.run = lambda cmd, bo=bad_out, **kw: subprocess.CompletedProcess(cmd, 0, bo + "\n", "")
+    r = client.post("/api/studio/suggest-concepts", json={"name": "Máy A"}, headers=H)
+    assert r.status_code == 502, (bad_out, r.status_code, r.text)
+assert not list((T / "storage" / "studio-logs").glob("suggest-*.json"))
+studio.subprocess.run = fake_run
+rc[0] = 0
 specs = []
 studio._start_create_job = lambda spec, args=None: specs.append(spec) or {"state": "running"}
 body = {"name": "Máy A", "images": ["http://i/1.jpg"], "concept": {**good, "evil": "x"}}
@@ -124,5 +142,9 @@ assert client.post("/api/studio/create", json=body, headers=H).status_code == 20
 assert specs[0]["concept"]["hook_style"] == "shock" and "evil" not in specs[0]["concept"] and len(specs[0]["concept"]["hook"]) == 80
 client.post("/api/studio/create", json={"name": "Máy A", "images": ["http://i/1.jpg"]}, headers=H)
 assert specs[1]["concept"] is None
+client.post("/api/studio/create", json={**body, "concept": {"hook": ["x"]}}, headers=H)
+assert specs[2]["concept"] is None
+client.post("/api/studio/create", json={**body, "concept": {"hook": "h", "hook_style": "zzz"}}, headers=H)
+assert specs[3]["concept"]["hook_style"] == "question"
 print("5 API OK")
 print("OK")
