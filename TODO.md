@@ -242,6 +242,11 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] Viết nội dung đợt 2 vào `poems.json`
 - [ ] Nối duyệt/Drive/Studio cho thư mục thơ; tự ghi `status` về tab `Poetry`
 
+### M2j — Gợi ý 3 kịch bản mở đầu + thêm ảnh sản phẩm (DR-0022, issue #87, 2026-12-05)
+
+- [x] Code xong: `demo.py --suggest-json`, `POST /suggest-concepts`, 3 thẻ trên Studio, thêm ảnh SKU/mô tả; `scripts/selfcheck_concepts.py` OK
+- [ ] **[Bạn]** thử 1 link TikTok đọc được trang đầy đủ (kiểm ảnh SKU/mô tả) và xem giao diện 3 thẻ trên Studio
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

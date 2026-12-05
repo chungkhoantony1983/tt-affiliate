@@ -37,6 +37,7 @@ cp .env.example .env                       # bắt buộc: GROQ_API_KEY
 .venv/bin/python demo.py --product "Tên SP" --price 189000 --images a.jpg,b.jpg \
                          --points "Ý 1|Ý 2|Ý 3" --style simple
 .venv/bin/python demo.py --create-json storage/studio-logs/create-input.json  # Studio: viết kịch bản video mới (kind product|topic), dừng ở bước soạn bố cục
+.venv/bin/python demo.py --suggest-json FILE.json   # Studio (DR-0022): in 3 kịch bản mở đầu (1 lượt Groq) dạng JSON ra stdout
 .venv/bin/python demo.py --rerender storage/videos/<thư mục>   # sau khi thêm canh_N.png; không gọi lại AI
 .venv/bin/python demo.py --render-only storage/videos/<thư mục> [--revoice-all edge]  # Studio: đọc lại câu đã sửa + dựng
 .venv/bin/python demo.py --continue storage/videos/<thư mục> [--revoice-all edge]  # Studio (DR-0014): dựng theo bố cục đã soạn; chỉ đọc giọng cảnh mới/đổi lời
@@ -106,6 +107,7 @@ input (Sheet / CSV / CLI)
 - `api/studio.py` chỉ đọc/ghi JSON, ảnh, rồi chạy `demo.py --create-json` / `--render-only` / `--approve` bằng subprocess (C-0001-2). Một job một lúc; log ở `storage/studio-logs/`, ảnh chuẩn bị tạo mới ở `storage/studio-logs/staging/`.
 - Giá & ảnh người dùng nhập/tải trên Studio luôn ưu tiên hơn dữ liệu tự đọc từ Sheet/TikTok (C-0007-1); chỉ nhận giá `0` (ẩn giá) hoặc `>= 1000` VND (C-0007-2); ảnh sản phẩm tải lên lưu thành `anh_sp_{1..10}.<ext>` trong thư mục video (C-0007-3).
 - Sửa lời đọc: chỉ đọc lại câu có `line != audio_line`, bằng `script.json → tts_provider` của video. Lỗi thì không đổi audio nào (exit 3), Studio đưa lựa chọn `--revoice-all edge`. Không trộn 2 bộ giọng (C-0001-1).
+- **Gợi ý kịch bản mở đầu (DR-0022)**: nút "Gợi ý 3 kịch bản mở đầu" (`POST /suggest-concepts`, 1 lượt Groq) → chọn thẻ + ảnh mở đầu (AI không nhìn ảnh) → `concept` đi cùng `POST /create` vào prompt kịch bản.
 - API ghi bắt buộc header `X-Studio: 1`, không mở qua CORS (C-0001-3). Thư mục không có `product.json` → "Chỉ xem".
 - **Soạn bố cục (DR-0014)**: video tạo từ Studio (`--create-json`, `kind` = `product` | `topic`) chỉ gọi Groq rồi dừng ở `script.json → stage = script_review` (nhãn "Đang soạn bố cục", 0 TTS, chưa dựng; Sheet ghi `script_review`). Người sửa/thêm/xoá/đổi chỗ cảnh (`PUT /layout`), AI viết lại (`--rewrite`, theo `sid`), rồi "Dựng video theo bố cục này" (`--continue`). Video đã dựng quay lại bằng "Sửa bố cục". CLI (`--sheet`, `--csv`, `--product`, `--travel`, `--exercise`) chạy như cũ, không dừng.
 - Bố cục: mỗi cảnh có `sid` (`^s[1-9]\d{0,3}$`, chỉ máy cấp) + `brief`; luật ở `layout_rules.py` (dùng chung Studio và `demo.py`). Sau mỗi lệnh thành công `basename(audio_path) == audio_{i}.mp3` và `canh_{i+1}.*` thuộc cảnh `i`; chỉ `demo.py` đổi tên file, theo nhật ký `_rename_plan.json` (bị ngắt thì `--continue` làm tiếp). Cảnh xoá → `_bo_*`, xoá khi `--approve`; Drive bỏ qua mọi file tên bắt đầu `_`.

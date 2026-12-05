@@ -165,6 +165,39 @@ def _og_info_fallback(*urls: str) -> dict:
     return {}
 
 
+def _collect_uris(node, out: list, depth: int = 0, limit: int = 40) -> None:
+    """Defensive walk: gather string "uri" values from nested dict/list (schema of SKU / desc blocks is unverified)."""
+    if depth > 4 or len(out) >= limit:
+        return
+    if isinstance(node, dict):
+        if isinstance(node.get("uri"), str) and node["uri"].strip():
+            out.append(node["uri"].strip())
+        for v in node.values():
+            if isinstance(v, (dict, list)):
+                _collect_uris(v, out, depth + 1, limit)
+    elif isinstance(node, list):
+        for v in node[:limit]:
+            _collect_uris(v, out, depth + 1, limit)
+
+
+def _product_images(info: dict, cap: int = 10) -> list:
+    """Gallery images first, then SKU images and description-block images; de-duplicated, capped (DR-0022)."""
+    uris = []
+    _collect_uris(info.get("images"), uris)
+    extra = []
+    for key in ("skus", "sku_list"):
+        _collect_uris(info.get(key), extra)
+    for block in (info.get("desc_blocks") or []):
+        if isinstance(block, dict) and block.get("type") == "image":
+            _collect_uris(block, extra)
+    out = []
+    for u in uris + extra:
+        url = u if u.startswith("http") else f"{IMAGE_HOST}{u}~tplv-aphluv4xwc-origin-jpeg.jpeg"
+        if url not in out:
+            out.append(url)
+    return out[:cap]
+
+
 def fetch_tiktok_product(url: str) -> dict:
     """Read a public TikTok Shop product page (share link or pdp link).
 
@@ -208,8 +241,7 @@ def fetch_tiktok_product(url: str) -> dict:
         "price": _vnd(price.get("min_sku_price")),
         "original_price": _vnd(price.get("min_sku_original_price")),
         "sold_count": info.get("sold_count") or 0,
-        "images": [f"{IMAGE_HOST}{img['uri']}~tplv-aphluv4xwc-origin-jpeg.jpeg"
-                   for img in info.get("images", []) if img.get("uri")],
+        "images": _product_images(info),
         "description": "\n".join(lines),
         "specs": [f"{s['name']}: {s['value']}" for s in info.get("specifications", [])
                   if s.get("name") and s.get("value")],
