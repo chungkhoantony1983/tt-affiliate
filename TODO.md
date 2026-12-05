@@ -234,6 +234,8 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 
 ### M2i — Video thơ Đường – Tống, không bán hàng (DR-0021, 2026-12-04)
 
+- [x] DR-0021 đã được người dùng duyệt ngày 2026-12-05 (dòng trạng thái trong file DR vẫn ghi "Chờ duyệt" vì DR đã merge là bất biến; lấy dòng này làm chuẩn)
+
 - [x] `poetry.py` + `content/poetry/poems.json` (8 bài đợt 1) + tài nguyên trong `content/poetry/assets` (font, bàn tay, nhạc, tiếng bút)
 - [x] Tab `Poetry` trên Google Sheet: danh sách ~40 bài, cột `dot` (đợt 1–4)
 - [ ] Chạy `.venv/bin/python poetry.py --all` trên máy Mac (cần mạng cho edge-tts), xem lại 8 video
