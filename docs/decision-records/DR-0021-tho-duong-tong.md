@@ -2,7 +2,7 @@
 
 | Trạng thái | Ngày | Đề xuất | Duyệt |
 |-----------|------|---------|-------|
-| 🟡 Chờ duyệt | 2026-12-04 | Claude (theo yêu cầu người dùng) | Người dùng |
+| 🟡 Đã duyệt | 2026-12-04 | Claude (theo yêu cầu người dùng) | Người dùng |
 
 Capability: `video-render` (nội dung không bán hàng, cùng nhóm với video bài tập) · Cấp: M
 
