@@ -232,6 +232,14 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - ⬜ Lỗi #54: đọc lặp (nghe thấy ở giây 13 và 18 video xà bông v2), đi đường `/bug`
 - Nợ kỹ thuật: cặp từ không ngắt phụ đề (`CAPTION_PAIRS`, `demo.py`) là danh sách cố định; RAM dựng video 12 cảnh bằng imageio-ffmpeg > 2 GB (bộ cũ cũng vậy); gộp `video_motion.py` với `clipkit.py`; CapCut chưa nhận clip `canh_N.mp4` và thời lượng cảnh lệch nhẹ so với `video.mp4`
 
+### M2i — Video thơ Đường – Tống, không bán hàng (DR-0021, 2026-12-04)
+
+- [x] `poetry.py` + `content/poetry/poems.json` (8 bài đợt 1) + tài nguyên trong `content/poetry/assets` (font, bàn tay, nhạc, tiếng bút)
+- [x] Tab `Poetry` trên Google Sheet: danh sách ~40 bài, cột `dot` (đợt 1–4)
+- [ ] Chạy `.venv/bin/python poetry.py --all` trên máy Mac (cần mạng cho edge-tts), xem lại 8 video
+- [ ] Viết nội dung đợt 2 vào `poems.json`
+- [ ] Nối duyệt/Drive/Studio cho thư mục thơ; tự ghi `status` về tab `Poetry`
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

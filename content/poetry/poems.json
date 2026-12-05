@@ -1,0 +1,1325 @@
+{
+ "series": "Thơ Đường – Tống",
+ "poems": [
+  {
+   "id": "tinh-da-tu",
+   "dynasty": "duong",
+   "title_vi": "Tĩnh dạ tứ",
+   "title_zh": "静夜思",
+   "title_meaning": "Cảm nghĩ trong đêm thanh tĩnh",
+   "draw": {
+    "title": "moon_window",
+    "context": "house_moon",
+    "meaning": "moon_window"
+   },
+   "hook": "Chỉ hai mươi chữ thôi, nhưng làm bao người xa quê rưng rưng. Đây là bài Tĩnh dạ tứ của Lý Bạch.",
+   "author": {
+    "name": "Lý Bạch (701 – 762)",
+    "zh": "李白",
+    "era": "Thời Thịnh Đường",
+    "bullets": [
+     "Tự Thái Bạch, hiệu Thanh Liên cư sĩ",
+     "Được tôn là \"Thi Tiên\", cùng Đỗ Phủ là hai nhà thơ lớn nhất đời Đường",
+     "Tính phóng khoáng, mê rượu, cả đời thích ngao du"
+    ],
+    "say": "Tác giả là Lý Bạch, được người đời tôn là Thi Tiên. Ông phóng khoáng, mê rượu, cả đời đi khắp non sông."
+   },
+   "context": {
+    "title": "Năm 726 – ở Dương Châu",
+    "year": "726",
+    "place": "Dương Châu, xa quê nhà đất Thục",
+    "bullets": [
+     "Năm 25 tuổi, Lý Bạch rời quê đất Thục, đi du ngoạn khắp nơi",
+     "Năm 726, ông trọ ở Dương Châu, sống xa nhà, có lúc ốm đau",
+     "Một đêm trăng sáng, nỗi nhớ quê dâng lên và bài thơ ra đời"
+    ],
+    "say": "Năm bảy trăm hai mươi sáu, Lý Bạch hai mươi sáu tuổi, đang trọ ở Dương Châu, cách quê nhà rất xa. Một đêm trăng sáng, nhìn ánh trăng trước giường, ông viết nên bài thơ này."
+   },
+   "lines": [
+    [
+     "床前明月光，",
+     "Sàng tiền minh nguyệt quang,",
+     "Trước giường ánh trăng sáng,"
+    ],
+    [
+     "疑是地上霜。",
+     "Nghi thị địa thượng sương.",
+     "Ngỡ là sương phủ trên mặt đất."
+    ],
+    [
+     "举头望明月，",
+     "Cử đầu vọng minh nguyệt,",
+     "Ngẩng đầu nhìn vầng trăng sáng,"
+    ],
+    [
+     "低头思故乡。",
+     "Đê đầu tư cố hương.",
+     "Cúi đầu nhớ quê nhà."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "思故乡",
+    "caption": "Ngẩng đầu nhìn trăng – cúi đầu nhớ quê",
+    "bullets": [
+     "Nỗi nhớ quê giản dị mà sâu lắng của người xa nhà",
+     "Lời thơ mộc mạc, chỉ 20 chữ, ai đọc cũng hiểu",
+     "Là bài thơ Đường trẻ em Trung Quốc học thuộc sớm nhất"
+    ],
+    "say": "Bài thơ chỉ có hai mươi chữ, lời lẽ mộc mạc, nhưng nói trúng nỗi lòng của mọi người xa quê. Vì vậy hơn một nghìn năm nay, gần như ai ở Trung Quốc cũng thuộc lòng."
+   },
+   "outro": "Lý Bạch · năm 726 · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "tuong-tien-tuu",
+   "dynasty": "duong",
+   "title_vi": "Tương tiến tửu",
+   "title_zh": "将进酒",
+   "title_meaning": "Xin mời uống rượu",
+   "draw": {
+    "title": "wine",
+    "context": "friends",
+    "meaning": "cup"
+   },
+   "hook": "Bài thơ uống rượu ngông nhất lịch sử: đã uống là phải ba trăm chén! Cùng tìm hiểu Tương tiến tửu của Lý Bạch.",
+   "author": {
+    "name": "Lý Bạch (701 – 762)",
+    "zh": "李白",
+    "era": "Thời Thịnh Đường",
+    "bullets": [
+     "Tự Thái Bạch, hiệu Thanh Liên cư sĩ",
+     "Được tôn là \"Thi Tiên\" – cùng Đỗ Phủ là hai nhà thơ lớn nhất đời Đường",
+     "Tính phóng khoáng, mê rượu, thích ngao du; còn để lại hơn 900 bài thơ"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả vẫn là Lý Bạch, Thi Tiên của đời Đường. Ông mê rượu đến mức người ta gọi là Tửu Tiên, và để lại hơn chín trăm bài thơ."
+   },
+   "context": {
+    "title": "Khoảng năm 752",
+    "year": "752",
+    "place": "Vùng Tung Sơn (Hà Nam)",
+    "bullets": [
+     "Năm 744, Lý Bạch bị \"ban vàng cho về\", rời kinh đô Trường An, chí lớn dang dở",
+     "Khoảng tám năm sau, ông uống rượu cùng hai bạn là Sầm Huân và Nguyên Đan Khâu",
+     "\"Tương tiến tửu\" vốn là tên một khúc nhạc phủ đời Hán, nghĩa là \"Xin mời uống rượu\""
+    ],
+    "hold": 7.0,
+    "say": "Năm bảy trăm bốn mươi bốn, Lý Bạch bị ban vàng cho về, rời kinh đô Trường An, chí lớn dang dở. Khoảng tám năm sau, ông uống rượu cùng hai người bạn là Sầm Huân và Nguyên Đan Khâu, rồi cất lên khúc ca mời rượu này."
+   },
+   "lines": [
+    [
+     "君不见黄河之水天上来，奔流到海不复回。",
+     "Quân bất kiến Hoàng Hà chi thủy thiên thượng lai, Bôn lưu đáo hải bất phục hồi.",
+     "Anh chẳng thấy nước Hoàng Hà từ trời đổ xuống, chảy xiết ra biển chẳng quay về."
+    ],
+    [
+     "君不见高堂明镜悲白发，朝如青丝暮成雪。",
+     "Quân bất kiến cao đường minh kính bi bạch phát, Triêu như thanh ti mộ thành tuyết.",
+     "Anh chẳng thấy trước gương nhà cao buồn tóc bạc, sáng còn xanh như tơ, chiều đã trắng như tuyết."
+    ],
+    [
+     "人生得意须尽欢，莫使金樽空对月。",
+     "Nhân sinh đắc ý tu tận hoan, Mạc sử kim tôn không đối nguyệt.",
+     "Đời người lúc đắc ý hãy vui cho thỏa, chớ để chén vàng trơ trọi dưới trăng."
+    ],
+    [
+     "天生我材必有用，千金散尽还复来。",
+     "Thiên sinh ngã tài tất hữu dụng, Thiên kim tán tận hoàn phục lai.",
+     "Trời sinh ta có tài ắt có chỗ dùng, nghìn vàng tiêu hết rồi lại có."
+    ],
+    [
+     "烹羊宰牛且为乐，会须一饮三百杯。",
+     "Phanh dương tể ngưu thả vi lạc, Hội tu nhất ẩm tam bách bôi.",
+     "Mổ dê giết trâu cứ vui đi đã, đã uống thì phải một lần ba trăm chén."
+    ],
+    [
+     "岑夫子，丹丘生，将进酒，杯莫停。",
+     "Sầm phu tử, Đan Khâu sinh, Tương tiến tửu, bôi mạc đình.",
+     "Sầm phu tử, Đan Khâu sinh ơi, mời rượu đây, chén đừng ngừng."
+    ],
+    [
+     "与君歌一曲，请君为我倾耳听。",
+     "Dữ quân ca nhất khúc, Thỉnh quân vị ngã khuynh nhĩ thính.",
+     "Ta hát tặng các anh một khúc, xin các anh lắng tai nghe."
+    ],
+    [
+     "钟鼓馔玉不足贵，但愿长醉不复醒。",
+     "Chung cổ soạn ngọc bất túc quý, Đãn nguyện trường túy bất phục tỉnh.",
+     "Chuông trống, cỗ ngọc chẳng đáng quý, chỉ mong say mãi không tỉnh lại."
+    ],
+    [
+     "古来圣贤皆寂寞，惟有饮者留其名。",
+     "Cổ lai thánh hiền giai tịch mịch, Duy hữu ẩm giả lưu kỳ danh.",
+     "Xưa nay thánh hiền đều quạnh quẽ, chỉ có người uống rượu là lưu danh."
+    ],
+    [
+     "陈王昔时宴平乐，斗酒十千恣欢谑。",
+     "Trần Vương tích thời yến Bình Lạc, Đấu tửu thập thiên tứ hoan hước.",
+     "Trần Vương thuở trước mở tiệc ở Bình Lạc, rượu mười nghìn một đấu, mặc sức vui đùa."
+    ],
+    [
+     "主人何为言少钱，径须沽取对君酌。",
+     "Chủ nhân hà vi ngôn thiểu tiền, Kính tu cô thủ đối quân chước.",
+     "Chủ nhân sao lại nói thiếu tiền? Cứ mua rượu về, cùng anh rót uống."
+    ],
+    [
+     "五花马，千金裘，呼儿将出换美酒，与尔同销万古愁。",
+     "Ngũ hoa mã, thiên kim cừu, Hô nhi tương xuất hoán mỹ tửu, Dữ nhĩ đồng tiêu vạn cổ sầu.",
+     "Ngựa năm hoa, áo cừu nghìn vàng, gọi con đem đổi lấy rượu ngon, cùng anh tiêu tan nỗi sầu muôn thuở."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "天生我材必有用",
+    "motif_size": 60,
+    "caption": "Cùng anh tiêu tan nỗi sầu muôn thuở",
+    "bullets": [
+     "Đời người ngắn ngủi như sông Hoàng Hà chảy mãi không quay lại – hãy sống hết mình",
+     "Niềm tự tin mãnh liệt: \"Trời sinh ta có tài ắt có chỗ dùng\"",
+     "Sau tiếng cười say là nỗi \"vạn cổ sầu\" của người tài không gặp thời"
+    ],
+    "say": "Bài thơ mở đầu bằng dòng Hoàng Hà chảy mãi không quay lại, như đời người ngắn ngủi. Lý Bạch tự tin hét lên: trời sinh ta có tài ắt có chỗ dùng. Nhưng sau tiếng cười say ấy là nỗi sầu muôn thuở của người tài không gặp thời."
+   },
+   "outro": "Lý Bạch · khoảng năm 752 · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "upbeat"
+  },
+  {
+   "id": "dang-u-chau-dai-ca",
+   "dynasty": "duong",
+   "title_vi": "Đăng U Châu đài ca",
+   "title_zh": "登幽州台歌",
+   "title_meaning": "Bài ca lên đài U Châu",
+   "draw": {
+    "title": "terrace",
+    "context": "terrace",
+    "meaning": "timeline"
+   },
+   "hook": "Chỉ bốn câu, hai mươi hai chữ, mà nói hết nỗi cô đơn của người tài không gặp thời. Đây là Đăng U Châu đài ca của Trần Tử Ngang.",
+   "author": {
+    "name": "Trần Tử Ngang (661 – 702)",
+    "zh": "陈子昂",
+    "era": "Thời Sơ Đường",
+    "bullets": [
+     "Tự Bá Ngọc, người Xạ Hồng, Tử Châu (nay thuộc Tứ Xuyên)",
+     "Nhà thơ tiêu biểu nhất thời Sơ Đường",
+     "Phản đối lối thơ hoa mỹ, đề cao khí cốt mạnh mẽ – mở đường cho thơ Thịnh Đường"
+    ],
+    "hold": 5.5,
+    "say": "Trần Tử Ngang là nhà thơ tiêu biểu thời Sơ Đường. Ông phản đối lối thơ hoa mỹ, đề cao khí cốt mạnh mẽ, mở đường cho thơ Thịnh Đường."
+   },
+   "context": {
+    "title": "Năm 696 – đời Võ Tắc Thiên",
+    "year": "696",
+    "place": "Đài U Châu (gần Bắc Kinh ngày nay)",
+    "bullets": [
+     "Quân Khiết Đan nổi dậy, Võ Du Nghi được cử cầm quân đi dẹp",
+     "Trần Tử Ngang theo quân làm tham mưu, nhiều lần hiến kế nhưng không được dùng, còn bị giáng chức",
+     "Ông lên đài U Châu – nơi Yên Chiêu vương xưa chiêu mộ hiền tài – cảm khái mà viết bài thơ"
+    ],
+    "hold": 7.0,
+    "say": "Năm sáu trăm chín mươi sáu, quân Khiết Đan nổi dậy. Trần Tử Ngang theo quân làm tham mưu, nhiều lần hiến kế nhưng không được dùng, còn bị giáng chức. Ông lên đài U Châu, nơi Yên Chiêu vương xưa chiêu mộ hiền tài, và cảm khái viết bài thơ này."
+   },
+   "lines": [
+    [
+     "前不见古人，",
+     "Tiền bất kiến cổ nhân,",
+     "Phía trước, không thấy người xưa"
+    ],
+    [
+     "后不见来者。",
+     "Hậu bất kiến lai giả.",
+     "Phía sau, không thấy người sẽ đến"
+    ],
+    [
+     "念天地之悠悠，",
+     "Niệm thiên địa chi du du,",
+     "Nghĩ trời đất mênh mông vô tận"
+    ],
+    [
+     "独怆然而涕下。",
+     "Độc thương nhiên nhi thế hạ.",
+     "Một mình đau xót, nước mắt tuôn rơi"
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "天地悠悠",
+    "left": "Người xưa",
+    "right": "Người sau",
+    "caption": "Một mình giữa thời gian vô tận",
+    "bullets": [
+     "Nỗi cô đơn của người có tài, có chí mà không gặp thời, không gặp minh chủ",
+     "Con người nhỏ bé trước thời gian và trời đất vô cùng",
+     "Giọng thơ bi tráng, được xem là tiếng nói mở đầu khí phách của thơ Đường"
+    ],
+    "hold": 7.0,
+    "say": "Phía trước không thấy người xưa trọng hiền tài, phía sau cũng chưa thấy người đến. Một mình giữa trời đất mênh mông, nhà thơ bật khóc. Giọng thơ bi tráng ấy được xem là tiếng nói mở đầu khí phách của thơ Đường."
+   },
+   "outro": "Trần Tử Ngang · năm 696 · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "epic"
+  },
+  {
+   "id": "luong-chau-tu-vuong-han",
+   "dynasty": "duong",
+   "title_vi": "Lương Châu từ",
+   "title_zh": "凉州词",
+   "title_meaning": "Khúc hát Lương Châu",
+   "draw": {
+    "title": "desert",
+    "context": "desert",
+    "meaning": "cup"
+   },
+   "hook": "Rượu ngon, chén ngọc, tiếng tỳ bà giục ra trận. Một trong những bài thơ biên tái hào sảng nhất đời Đường: Lương Châu từ của Vương Hàn.",
+   "author": {
+    "name": "Vương Hàn (687 – 735)",
+    "zh": "王翰",
+    "era": "Thời Thịnh Đường",
+    "bullets": [
+     "Tự Tử Vũ, người Tấn Dương (nay là Thái Nguyên, Sơn Tây)",
+     "Đỗ tiến sĩ, tính hào phóng, thích rượu, nuôi ngựa, mở tiệc",
+     "Thơ còn lại không nhiều, nổi tiếng nhất là bài Lương Châu từ"
+    ],
+    "say": "Tác giả là Vương Hàn, người Tấn Dương. Ông đỗ tiến sĩ, tính tình hào phóng, thích rượu, nuôi ngựa và mở tiệc. Thơ ông còn lại không nhiều, nhưng chỉ bài này cũng đủ lưu danh."
+   },
+   "context": {
+    "title": "Đầu thế kỷ 8 – biên ải tây bắc",
+    "year": "~720",
+    "place": "Lương Châu (nay là Vũ Uy, Cam Túc)",
+    "bullets": [
+     "Lương Châu từ là tên một khúc nhạc thịnh hành thời Đường",
+     "Lương Châu thuộc vùng biên ải tây bắc, giáp sa mạc",
+     "Bài thơ tả tướng sĩ nâng chén rượu bồ đào trước giờ ra trận"
+    ],
+    "say": "Lương Châu từ là tên một khúc nhạc rất thịnh hành thời Đường, gắn với vùng Lương Châu nơi biên ải tây bắc. Bài thơ tả cảnh tướng sĩ nâng chén rượu bồ đào ngay trước giờ ra trận. Năm sáng tác không rõ, chỉ biết vào khoảng đầu thế kỷ tám."
+   },
+   "lines": [
+    [
+     "葡萄美酒夜光杯，",
+     "Bồ đào mỹ tửu dạ quang bôi,",
+     "Rượu bồ đào ngon rót chén dạ quang,"
+    ],
+    [
+     "欲饮琵琶马上催。",
+     "Dục ẩm tỳ bà mã thượng thôi.",
+     "Toan uống, tỳ bà trên ngựa đã giục."
+    ],
+    [
+     "醉卧沙场君莫笑，",
+     "Túy ngọa sa trường quân mạc tiếu,",
+     "Say nằm sa trường, anh chớ cười,"
+    ],
+    [
+     "古来征战几人回？",
+     "Cổ lai chinh chiến kỷ nhân hồi?",
+     "Xưa nay chinh chiến mấy ai về?"
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "醉卧沙场",
+    "caption": "Xưa nay chinh chiến mấy ai về",
+    "bullets": [
+     "Khí phách hào sảng, coi nhẹ sống chết của người lính",
+     "Sau tiếng cười say là nỗi bi thương của chiến tranh",
+     "Thường được xếp vào hàng tuyệt cú hay nhất đời Đường"
+    ],
+    "say": "Người lính uống cạn chén rượu, cười mà nói: say nằm trên sa trường thì anh đừng cười, xưa nay đi đánh trận mấy ai trở về. Câu thơ vừa hào sảng vừa bi thương, vì thế được xếp vào hàng tuyệt cú hay nhất đời Đường."
+   },
+   "outro": "Vương Hàn · đầu thế kỷ 8 · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "epic"
+  },
+  {
+   "id": "thanh-binh-dieu-1",
+   "dynasty": "duong",
+   "title_vi": "Thanh bình điệu",
+   "title_zh": "清平调",
+   "title_meaning": "Bài thứ nhất · ca ngợi Dương Quý Phi",
+   "draw": {
+    "title": "peony",
+    "context": "pavilion",
+    "meaning": "peony"
+   },
+   "hook": "Đang say rượu mà vẫn viết ra câu khen người đẹp hay nhất ngàn năm. Đây là Thanh bình điệu của Lý Bạch, viết tặng Dương Quý Phi.",
+   "author": {
+    "name": "Lý Bạch (701 – 762)",
+    "zh": "李白",
+    "era": "Thời Thịnh Đường",
+    "bullets": [
+     "Được tôn là \"Thi Tiên\" của đời Đường",
+     "Năm 742 được triệu vào cung làm Hàn lâm cung phụng",
+     "Nổi tiếng làm thơ nhanh, càng say càng viết hay"
+    ],
+    "say": "Tác giả là Lý Bạch. Năm bảy trăm bốn mươi hai, ông được Đường Huyền Tông triệu vào cung làm Hàn lâm cung phụng, chuyên viết thơ văn cho nhà vua."
+   },
+   "context": {
+    "title": "Năm 743 – đình Trầm Hương",
+    "year": "743",
+    "place": "Đình Trầm Hương, cung Hưng Khánh",
+    "bullets": [
+     "Huyền Tông cùng Dương Quý Phi ngắm hoa mẫu đơn trong cung",
+     "Nhà vua muốn có lời ca mới, cho triệu Lý Bạch đến",
+     "Lý Bạch đang say, cầm bút viết liền ba bài Thanh bình điệu"
+    ],
+    "say": "Mùa xuân năm bảy trăm bốn mươi ba, Đường Huyền Tông cùng Dương Quý Phi ngắm hoa mẫu đơn ở đình Trầm Hương. Nhà vua muốn có lời ca mới, liền cho triệu Lý Bạch. Lúc ấy ông đang say, vậy mà cầm bút viết liền ba bài."
+   },
+   "lines": [
+    [
+     "云想衣裳花想容，",
+     "Vân tưởng y thường hoa tưởng dung,",
+     "Thấy mây nhớ xiêm áo, thấy hoa nhớ dung nhan,"
+    ],
+    [
+     "春风拂槛露华浓。",
+     "Xuân phong phất hạm lộ hoa nùng.",
+     "Gió xuân lướt lan can, hoa đẫm sương đêm."
+    ],
+    [
+     "若非群玉山头见，",
+     "Nhược phi Quần Ngọc sơn đầu kiến,",
+     "Nếu không gặp trên đỉnh núi Quần Ngọc,"
+    ],
+    [
+     "会向瑶台月下逢。",
+     "Hội hướng Dao Đài nguyệt hạ phùng.",
+     "Thì hẳn gặp dưới trăng nơi Dao Đài."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "云想衣裳",
+    "caption": "Đẹp như tiên nữ chốn Dao Đài",
+    "bullets": [
+     "Ca ngợi vẻ đẹp của Dương Quý Phi như tiên nữ",
+     "Mây, hoa và người đẹp hòa làm một trong câu thơ",
+     "Minh chứng cho tài ứng tác của Thi Tiên"
+    ],
+    "say": "Lý Bạch không tả trực tiếp người đẹp. Ông nói nhìn mây thì nhớ xiêm áo, nhìn hoa thì nhớ dung nhan, rồi khẳng định người đẹp ấy chỉ có thể gặp ở chốn tiên. Mây, hoa và người hòa làm một, đó là tài ứng tác của Thi Tiên."
+   },
+   "outro": "Lý Bạch · năm 743 · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "upbeat"
+  },
+  {
+   "id": "pha-tran-tu",
+   "dynasty": "tong",
+   "title_vi": "Phá trận tử",
+   "title_zh": "破阵子",
+   "title_meaning": "Bài từ tráng chí gửi Trần Đồng Phủ",
+   "draw": {
+    "title": "sword",
+    "context": "two_friends",
+    "meaning": "sword"
+   },
+   "hook": "Say rồi khêu đèn ngắm kiếm, trong mơ nghe tù và vang khắp doanh trại. Bài từ hào hùng bậc nhất đời Tống: Phá trận tử của Tân Khí Tật.",
+   "author": {
+    "name": "Tân Khí Tật (1140 – 1207)",
+    "zh": "辛弃疾",
+    "era": "Thời Nam Tống",
+    "bullets": [
+     "Tự Ấu An, hiệu Giá Hiên, người Lịch Thành, Sơn Đông",
+     "Vừa là tướng cầm quân chống Kim, vừa là từ nhân lớn",
+     "Cùng Tô Thức tiêu biểu cho phái từ hào phóng"
+    ],
+    "say": "Tác giả là Tân Khí Tật, thời Nam Tống. Ông vừa là tướng từng cầm quân chống quân Kim, vừa là một trong những từ nhân lớn nhất, cùng Tô Thức tiêu biểu cho phái từ hào phóng."
+   },
+   "context": {
+    "title": "Khoảng năm 1188",
+    "year": "1188",
+    "place": "Thượng Nhiêu, Giang Tây",
+    "bullets": [
+     "Tân Khí Tật bị bãi quan, sống nhàn ở Thượng Nhiêu",
+     "Bạn ông là Trần Lượng, tự Đồng Phủ, đến thăm, cùng bàn chuyện khôi phục đất Bắc",
+     "Sau đó ông viết bài từ tráng chí này gửi bạn"
+    ],
+    "say": "Khoảng năm một nghìn một trăm tám mươi tám, Tân Khí Tật bị bãi quan, phải sống nhàn ở Thượng Nhiêu. Người bạn Trần Lượng đến thăm, hai người cùng bàn chuyện lấy lại đất Bắc. Sau đó ông viết bài từ đầy tráng chí này gửi bạn."
+   },
+   "lines": [
+    [
+     "醉里挑灯看剑，梦回吹角连营。",
+     "Túy lý khiêu đăng khán kiếm, mộng hồi xuy giác liên doanh.",
+     "Say rồi khêu đèn ngắm kiếm, trong mơ nghe tù và vang khắp doanh trại."
+    ],
+    [
+     "八百里分麾下炙，五十弦翻塞外声。沙场秋点兵。",
+     "Bát bách lý phân huy hạ chích, ngũ thập huyền phiên tái ngoại thanh. Sa trường thu điểm binh.",
+     "Thịt bò nướng chia cho quân dưới cờ, đàn năm mươi dây tấu khúc biên ải. Mùa thu điểm binh nơi sa trường."
+    ],
+    [
+     "马作的卢飞快，弓如霹雳弦惊。",
+     "Mã tác Đích Lô phi khoái, cung như tích lịch huyền kinh.",
+     "Ngựa phi nhanh như ngựa Đích Lô, cung bật dây vang như sấm sét."
+    ],
+    [
+     "了却君王天下事，赢得生前身后名。可怜白发生！",
+     "Liễu khước quân vương thiên hạ sự, doanh đắc sinh tiền thân hậu danh. Khả liên bạch phát sinh!",
+     "Lo xong việc thiên hạ cho vua, để lại tiếng thơm lúc sống và sau khi mất. Tiếc thay, tóc đã bạc rồi!"
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài từ",
+    "motif": "沙场秋点兵",
+    "motif_size": 62,
+    "caption": "Tiếc thay tóc đã bạc rồi",
+    "bullets": [
+     "Giấc mộng chiến trường hào hùng, khát vọng lấy lại giang sơn",
+     "Câu kết đột ngột: tóc đã bạc mà chí chưa thành",
+     "Tiêu biểu cho phong cách hào phóng của từ Tống"
+    ],
+    "say": "Cả bài từ là một giấc mộng chiến trường: kiếm, tù và, ngựa phi, cung bật như sấm. Nhưng câu cuối kéo người đọc về hiện thực: tóc đã bạc mà chí lớn vẫn chưa thành. Đó là nỗi đau của cả một thế hệ anh hùng Nam Tống."
+   },
+   "outro": "Tân Khí Tật · khoảng năm 1188 · Từ Tống",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#tutong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "epic"
+  },
+  {
+   "id": "thuy-dieu-ca-dau",
+   "dynasty": "tong",
+   "title_vi": "Thủy điệu ca đầu",
+   "title_zh": "水调歌头",
+   "title_meaning": "Minh nguyệt kỷ thời hữu · Trăng sáng có từ bao giờ",
+   "draw": {
+    "title": "moon_big",
+    "context": "two_moon",
+    "meaning": "moon_big"
+   },
+   "hook": "Câu chúc Trung thu hay nhất ngàn năm đến từ chính bài từ này: Thủy điệu ca đầu của Tô Đông Pha.",
+   "author": {
+    "name": "Tô Thức (1037 – 1101)",
+    "zh": "苏轼",
+    "era": "Thời Bắc Tống",
+    "bullets": [
+     "Tự Tử Chiêm, hiệu Đông Pha cư sĩ, người Mi Sơn, Tứ Xuyên",
+     "Một trong Đường Tống bát đại gia",
+     "Giỏi cả thơ, từ, văn, thư pháp và hội họa"
+    ],
+    "say": "Tác giả là Tô Thức, hiệu Đông Pha, thời Bắc Tống. Ông là một trong Đường Tống bát đại gia, giỏi cả thơ, từ, văn xuôi, thư pháp lẫn hội họa."
+   },
+   "context": {
+    "title": "Trung thu năm 1076",
+    "year": "1076",
+    "place": "Mật Châu (nay thuộc Sơn Đông)",
+    "bullets": [
+     "Tô Thức làm quan ở Mật Châu, xa em trai Tô Triệt nhiều năm",
+     "Đêm Trung thu, ông uống rượu vui đến sáng",
+     "Say rồi viết bài từ này, vừa ngắm trăng vừa nhớ em"
+    ],
+    "say": "Đêm Trung thu năm một nghìn không trăm bảy mươi sáu, Tô Thức đang làm quan ở Mật Châu, đã nhiều năm không gặp em trai là Tô Triệt. Ông uống rượu vui đến sáng, say rồi viết bài từ này, vừa ngắm trăng vừa nhớ em."
+   },
+   "lines": [
+    [
+     "明月几时有？把酒问青天。",
+     "Minh nguyệt kỷ thời hữu? Bả tửu vấn thanh thiên.",
+     "Trăng sáng có từ bao giờ? Nâng chén hỏi trời xanh."
+    ],
+    [
+     "不知天上宫阙，今夕是何年。",
+     "Bất tri thiên thượng cung khuyết, kim tịch thị hà niên.",
+     "Chẳng biết cung điện trên trời, đêm nay là năm nào."
+    ],
+    [
+     "我欲乘风归去，又恐琼楼玉宇，高处不胜寒。",
+     "Ngã dục thừa phong quy khứ, hựu khủng quỳnh lâu ngọc vũ, cao xứ bất thắng hàn.",
+     "Ta muốn cưỡi gió bay về, lại sợ lầu quỳnh điện ngọc, chốn cao lạnh lẽo khôn kham."
+    ],
+    [
+     "起舞弄清影，何似在人间。",
+     "Khởi vũ lộng thanh ảnh, hà tự tại nhân gian.",
+     "Đứng dậy múa đùa với bóng, sao bằng ở chốn nhân gian."
+    ],
+    [
+     "转朱阁，低绮户，照无眠。",
+     "Chuyển chu các, đê ỷ hộ, chiếu vô miên.",
+     "Trăng vòng qua gác son, xuống thấp bên song cửa, soi người không ngủ."
+    ],
+    [
+     "不应有恨，何事长向别时圆？",
+     "Bất ưng hữu hận, hà sự trường hướng biệt thời viên?",
+     "Trăng chẳng nên có hận, cớ sao cứ tròn vào lúc biệt ly?"
+    ],
+    [
+     "人有悲欢离合，月有阴晴圆缺，此事古难全。",
+     "Nhân hữu bi hoan ly hợp, nguyệt hữu âm tình viên khuyết, thử sự cổ nan toàn.",
+     "Người có buồn vui tan hợp, trăng có mờ tỏ tròn khuyết, xưa nay khó vẹn toàn."
+    ],
+    [
+     "但愿人长久，千里共婵娟。",
+     "Đãn nguyện nhân trường cửu, thiên lý cộng thiền quyên.",
+     "Chỉ mong người mãi bình an, nghìn dặm vẫn cùng ngắm trăng đẹp."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài từ",
+    "motif": "千里共婵娟",
+    "motif_size": 64,
+    "caption": "Nghìn dặm vẫn cùng một vầng trăng",
+    "bullets": [
+     "Từ nỗi nhớ em đến triết lý chấp nhận buồn vui, tan hợp",
+     "\"Đãn nguyện nhân trường cửu\" thành lời chúc Trung thu quen thuộc",
+     "Được xem là bài từ Trung thu hay nhất"
+    ],
+    "say": "Từ nỗi nhớ em, Tô Đông Pha đi đến một triết lý nhẹ nhàng: người có buồn vui tan hợp, trăng có tròn khuyết, chuyện ấy xưa nay khó vẹn toàn. Chỉ mong người mãi bình an, cách nghìn dặm vẫn cùng ngắm một vầng trăng."
+   },
+   "outro": "Tô Thức · năm 1076 · Từ Tống",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#tutong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "phong-kieu-da-bac",
+   "dynasty": "duong",
+   "title_vi": "Phong Kiều dạ bạc",
+   "title_zh": "枫桥夜泊",
+   "title_meaning": "Đêm đỗ thuyền ở bến Phong Kiều",
+   "draw": {
+    "title": "boat",
+    "context": "boat",
+    "meaning": "boat"
+   },
+   "hook": "Nửa đêm, tiếng chuông chùa vọng đến thuyền khách. Bài thơ khiến cả một ngôi chùa nổi tiếng: Phong Kiều dạ bạc của Trương Kế.",
+   "author": {
+    "name": "Trương Kế (thế kỷ 8)",
+    "zh": "张继",
+    "era": "Thời Thịnh – Trung Đường",
+    "bullets": [
+     "Tự Ý Tôn, người Tương Châu (nay thuộc Hồ Bắc)",
+     "Đỗ tiến sĩ năm 753, năm sinh năm mất không rõ",
+     "Thơ còn lại không nhiều, nổi tiếng nhất là bài này"
+    ],
+    "say": "Tác giả là Trương Kế, đỗ tiến sĩ năm bảy trăm năm mươi ba. Năm sinh năm mất của ông không rõ, thơ còn lại không nhiều, nhưng chỉ một bài này đã đủ lưu danh ngàn năm."
+   },
+   "context": {
+    "title": "Khoảng năm 756 – thời loạn",
+    "year": "~756",
+    "place": "Cầu Phong Kiều, ngoài thành Tô Châu",
+    "bullets": [
+     "Loạn An Sử nổ ra, nhiều văn nhân chạy xuống Giang Nam",
+     "Trương Kế đi thuyền qua Tô Châu, đỗ lại ở bến Phong Kiều",
+     "Đêm thu không ngủ được, ông nghe tiếng chuông chùa Hàn Sơn"
+    ],
+    "say": "Khoảng năm bảy trăm năm mươi sáu, loạn An Sử nổ ra, nhiều văn nhân chạy xuống Giang Nam lánh nạn. Trương Kế đi thuyền qua Tô Châu, đỗ lại ở bến Phong Kiều. Đêm thu không ngủ được, ông nghe tiếng chuông chùa Hàn Sơn vọng đến."
+   },
+   "lines": [
+    [
+     "月落乌啼霜满天，",
+     "Nguyệt lạc ô đề sương mãn thiên,",
+     "Trăng lặn, quạ kêu, sương giăng đầy trời,"
+    ],
+    [
+     "江枫渔火对愁眠。",
+     "Giang phong ngư hỏa đối sầu miên.",
+     "Hàng phong, đèn chài, đối giấc ngủ buồn."
+    ],
+    [
+     "姑苏城外寒山寺，",
+     "Cô Tô thành ngoại Hàn San tự,",
+     "Ngoài thành Cô Tô, chùa Hàn Sơn,"
+    ],
+    [
+     "夜半钟声到客船。",
+     "Dạ bán chung thanh đáo khách thuyền.",
+     "Nửa đêm tiếng chuông vọng đến thuyền khách."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "夜半钟声",
+    "caption": "Tiếng chuông nửa đêm vọng đến thuyền khách",
+    "bullets": [
+     "Nỗi buồn của người lữ khách giữa thời loạn lạc",
+     "Cảnh, âm thanh và tâm trạng hòa quyện trong 28 chữ",
+     "Nhờ bài thơ, chùa Hàn Sơn và cầu Phong Kiều nổi tiếng đến nay"
+    ],
+    "say": "Chỉ hai mươi tám chữ, mà có trăng lặn, quạ kêu, sương lạnh, đèn chài và tiếng chuông nửa đêm. Tất cả hòa vào nỗi buồn của người lữ khách thời loạn. Nhờ bài thơ này, chùa Hàn Sơn và cầu Phong Kiều nổi tiếng đến tận hôm nay."
+   },
+   "outro": "Trương Kế · khoảng năm 756 · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "dang-quan-tuoc-lau",
+   "dynasty": "duong",
+   "title_vi": "Đăng Quán Tước lâu",
+   "title_zh": "登鹳雀楼",
+   "title_meaning": "Lên lầu Quán Tước",
+   "draw": {
+    "title": "terrace",
+    "context": "terrace",
+    "meaning": "timeline"
+   },
+   "hook": "Câu thơ \"muốn nhìn xa ngàn dặm, hãy lên thêm một tầng lầu\" xuất phát từ bài thơ chỉ có hai mươi chữ này của Vương Chi Hoán.",
+   "author": {
+    "name": "Vương Chi Hoán (688 – 742)",
+    "zh": "王之涣",
+    "era": "Thời Thịnh Đường",
+    "bullets": [
+     "Nhà thơ đời Đường, nổi tiếng với thơ biên tái",
+     "Thơ còn lại rất ít, nhưng bài nào cũng được truyền tụng",
+     "Bài này là một trong những bài thơ ngũ ngôn nổi tiếng nhất"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả là Vương Chi Hoán, nhà thơ thời Thịnh Đường. Thơ ông để lại không nhiều, nhưng bài nào cũng được truyền tụng, và bài này là một trong những bài ngũ ngôn nổi tiếng nhất."
+   },
+   "context": {
+    "title": "Lầu Quán Tước",
+    "year": "Đường",
+    "place": "Bồ Châu, nay thuộc Sơn Tây",
+    "bullets": [
+     "Lầu Quán Tước đứng bên bờ sông Hoàng Hà",
+     "Tương truyền chim quán tước thường đậu trên lầu nên có tên ấy",
+     "Nhà thơ lên lầu, nhìn Hoàng Hà chảy ra biển"
+    ],
+    "hold": 7.0,
+    "say": "Lầu Quán Tước đứng bên bờ Hoàng Hà, ở Bồ Châu, nay thuộc Sơn Tây. Tương truyền chim quán tước thường đậu trên lầu nên có tên như vậy. Vương Chi Hoán lên lầu, nhìn mặt trời xuống núi, sông Hoàng Hà chảy ra biển, rồi viết bài thơ này."
+   },
+   "lines": [
+    [
+     "白日依山尽，黄河入海流。",
+     "Bạch nhật y sơn tận, Hoàng Hà nhập hải lưu.",
+     "Mặt trời sáng dựa núi mà lặn, Hoàng Hà đổ vào biển mà chảy."
+    ],
+    [
+     "欲穷千里目，更上一层楼。",
+     "Dục cùng thiên lý mục, Cánh thượng nhất tằng lâu.",
+     "Muốn nhìn tận ngàn dặm, hãy lên thêm một tầng lầu."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "更上一层楼",
+    "motif_size": 60,
+    "caption": "Muốn nhìn xa hơn, hãy lên thêm một tầng lầu",
+    "bullets": [
+     "Hai câu đầu tả cảnh lớn: mặt trời lặn sau núi, sông chảy ra biển",
+     "Hai câu sau là lời khuyên: muốn thấy rộng hơn, phải đứng cao hơn",
+     "Ngày nay, câu cuối được dùng để nói về việc không ngừng tiến lên"
+    ],
+    "say": "Hai câu đầu tả một cảnh rất lớn: mặt trời lặn sau núi, Hoàng Hà chảy ra biển. Hai câu sau là lời khuyên: muốn nhìn xa hơn thì phải đứng cao hơn. Vì vậy, ngày nay người ta dùng câu cuối để nói về việc không ngừng vươn lên."
+   },
+   "outro": "Vương Chi Hoán · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "epic"
+  },
+  {
+   "id": "xuan-hieu",
+   "dynasty": "duong",
+   "title_vi": "Xuân hiểu",
+   "title_zh": "春晓",
+   "title_meaning": "Sáng mùa xuân",
+   "draw": {
+    "title": "peony",
+    "context": "pavilion",
+    "meaning": "peony"
+   },
+   "hook": "Chỉ hai mươi chữ, mà ai học tiếng Trung cũng thuộc: Xuân hiểu của Mạnh Hạo Nhiên, bài thơ về một buổi sáng ngủ quên.",
+   "author": {
+    "name": "Mạnh Hạo Nhiên (689 – 740)",
+    "zh": "孟浩然",
+    "era": "Thời Thịnh Đường",
+    "bullets": [
+     "Người Tương Dương, sống ẩn dật nhiều năm",
+     "Là nhà thơ tiêu biểu của phái điền viên, cùng thời với Vương Duy",
+     "Thơ giản dị, lời ít mà ý sâu"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả là Mạnh Hạo Nhiên, người Tương Dương, thời Thịnh Đường. Ông sống ẩn dật nhiều năm, là nhà thơ tiêu biểu của phái điền viên, thơ giản dị, lời ít mà ý sâu."
+   },
+   "context": {
+    "title": "Một sáng mùa xuân",
+    "year": "Đường",
+    "place": "Vùng quê, thời Đường",
+    "bullets": [
+     "Bài thơ không ghi rõ năm làm",
+     "Nhà thơ ngủ say đến sáng, tỉnh dậy nghe chim hót",
+     "Đêm qua có mưa gió, ông nhớ đến hoa ngoài vườn"
+    ],
+    "hold": 7.0,
+    "say": "Bài thơ không ghi rõ năm làm. Chỉ biết một sáng mùa xuân, nhà thơ ngủ say đến khi trời sáng, tỉnh dậy thì nghe chim hót khắp nơi, và nhớ đêm qua có mưa gió."
+   },
+   "lines": [
+    [
+     "春眠不觉晓，处处闻啼鸟。",
+     "Xuân miên bất giác hiểu, Xứ xứ văn đề điểu.",
+     "Giấc xuân ngủ chẳng hay trời sáng, nơi nơi nghe tiếng chim hót."
+    ],
+    [
+     "夜来风雨声，花落知多少。",
+     "Dạ lai phong vũ thanh, Hoa lạc tri đa thiểu.",
+     "Đêm qua có tiếng gió mưa, chẳng biết hoa rụng bao nhiêu."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "花落知多少",
+    "motif_size": 60,
+    "caption": "Hoa rụng bao nhiêu, ai biết được?",
+    "bullets": [
+     "Bốn câu thơ như một cảnh ngắn: ngủ quên, chim hót, nhớ mưa đêm",
+     "Niềm vui thảnh thơi của mùa xuân đi cùng chút tiếc hoa rụng",
+     "Lời giản dị, nên trẻ em Trung Quốc thường học thuộc từ nhỏ"
+    ],
+    "say": "Bốn câu thơ như một cảnh ngắn: ngủ quên, nghe chim hót, rồi nhớ đến mưa gió đêm qua. Niềm vui thảnh thơi của mùa xuân đi cùng một chút tiếc thương hoa rụng. Lời thơ giản dị nên bài này thường là bài thơ đầu tiên trẻ em Trung Quốc học thuộc."
+   },
+   "outro": "Mạnh Hạo Nhiên · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "giang-tuyet",
+   "dynasty": "duong",
+   "title_vi": "Giang tuyết",
+   "title_zh": "江雪",
+   "title_meaning": "Tuyết trên sông",
+   "draw": {
+    "title": "boat",
+    "context": "boat",
+    "meaning": "boat"
+   },
+   "hook": "Cả ngọn núi, cả con đường đều vắng bóng người, chỉ còn một ông lão ngồi câu giữa tuyết: Giang tuyết của Liễu Tông Nguyên.",
+   "author": {
+    "name": "Liễu Tông Nguyên (773 – 819)",
+    "zh": "柳宗元",
+    "era": "Thời Trung Đường",
+    "bullets": [
+     "Một trong Đường Tống bát đại gia",
+     "Bị biếm đến Vĩnh Châu, sau đến Liễu Châu",
+     "Thơ ngắn, lạnh và cô đơn, rất nổi tiếng"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả là Liễu Tông Nguyên, thời Trung Đường, một trong Đường Tống bát đại gia. Ông bị biếm đi xa, sống nhiều năm ở Vĩnh Châu rồi Liễu Châu, và thơ ông thường lạnh và cô đơn."
+   },
+   "context": {
+    "title": "Những năm bị biếm",
+    "year": "Đường",
+    "place": "Vĩnh Châu, nay thuộc Hồ Nam",
+    "bullets": [
+     "Liễu Tông Nguyên bị biếm đến Vĩnh Châu, xa kinh đô",
+     "Nơi ấy ông sống nhiều năm trong buồn bã",
+     "Bài thơ tả một ông lão câu cá, cũng là hình bóng chính nhà thơ"
+    ],
+    "hold": 7.0,
+    "say": "Liễu Tông Nguyên bị biếm đến Vĩnh Châu, nay thuộc Hồ Nam, xa kinh đô, và sống nhiều năm trong buồn bã ở đó. Nhiều người cho rằng ông lão câu cá trong thơ cũng là hình bóng của chính nhà thơ."
+   },
+   "lines": [
+    [
+     "千山鸟飞绝，万径人踪灭。",
+     "Thiên sơn điểu phi tuyệt, Vạn kính nhân tung diệt.",
+     "Ngàn núi chim bay hết, muôn nẻo dấu người không còn."
+    ],
+    [
+     "孤舟蓑笠翁，独钓寒江雪。",
+     "Cô chu thoa lạp ông, Độc điếu hàn giang tuyết.",
+     "Thuyền lẻ, ông lão áo tơi nón lá, một mình câu tuyết trên sông lạnh."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "独钓寒江雪",
+    "motif_size": 60,
+    "caption": "Một mình câu tuyết trên sông lạnh",
+    "bullets": [
+     "Hai câu đầu: cảnh tuyết trắng vắng lặng, không chim, không người",
+     "Hai câu sau: chỉ còn một chiếc thuyền và một ông lão",
+     "Cô đơn mà không khuất phục, đó là hình ảnh nhà thơ tự vẽ"
+    ],
+    "say": "Hai câu đầu vẽ cảnh tuyết trắng vắng lặng, không một con chim, không một dấu chân người. Hai câu sau chỉ còn một chiếc thuyền và một ông lão. Cô đơn nhưng không khuất phục, nhiều người xem đó là hình ảnh nhà thơ tự vẽ về mình."
+   },
+   "outro": "Liễu Tông Nguyên · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "du-tu-ngam",
+   "dynasty": "duong",
+   "title_vi": "Du tử ngâm",
+   "title_zh": "游子吟",
+   "title_meaning": "Khúc ngâm của người con xa nhà",
+   "draw": {
+    "title": "house_moon",
+    "context": "house_moon",
+    "meaning": "cup"
+   },
+   "hook": "Bài thơ về mẹ hay nhất đời Đường chỉ có sáu câu: Du tử ngâm của Mạnh Giao.",
+   "author": {
+    "name": "Mạnh Giao (751 – 814)",
+    "zh": "孟郊",
+    "era": "Thời Trung Đường",
+    "bullets": [
+     "Người Hồ Châu, đi thi nhiều lần, đến gần năm mươi tuổi mới đỗ tiến sĩ",
+     "Cuộc sống nghèo khó, thơ nhiều nỗi buồn",
+     "Bài này là bài thơ về tình mẹ được nhớ nhiều nhất"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả là Mạnh Giao, thời Trung Đường. Ông thi nhiều lần, gần năm mươi tuổi mới đỗ tiến sĩ, sống nghèo khó. Bài thơ này là bài thơ về tình mẹ được nhớ nhiều nhất."
+   },
+   "context": {
+    "title": "Đón mẹ về nhà",
+    "year": "Đường",
+    "place": "Lật Dương, nay thuộc Giang Tô",
+    "bullets": [
+     "Tương truyền Mạnh Giao làm bài này khi đón mẹ đến nơi ông nhận chức",
+     "Ông nhớ lại cảnh mẹ khâu áo cho mình trước lúc đi xa",
+     "Bài thơ là lời biết ơn mẹ của người con"
+    ],
+    "hold": 7.0,
+    "say": "Theo truyền thuyết, Mạnh Giao làm bài thơ này khi đón mẹ đến nơi ông nhận chức ở Lật Dương. Ông nhớ lại cảnh mẹ khâu áo cho mình trước lúc đi xa, và viết nên lời biết ơn này."
+   },
+   "lines": [
+    [
+     "慈母手中线，游子身上衣。",
+     "Từ mẫu thủ trung tuyến, Du tử thân thượng y.",
+     "Sợi chỉ trong tay mẹ hiền, là áo trên người con đi xa."
+    ],
+    [
+     "临行密密缝，意恐迟迟归。",
+     "Lâm hành mật mật phùng, Ý khủng trì trì quy.",
+     "Lúc đi khâu thật dày mũi, vì sợ con về muộn."
+    ],
+    [
+     "谁言寸草心，报得三春晖。",
+     "Thùy ngôn thốn thảo tâm, Báo đắc tam xuân huy.",
+     "Ai bảo lòng cỏ nhỏ, đền được ánh nắng ba xuân."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "谁言寸草心",
+    "motif_size": 60,
+    "caption": "Lòng cỏ nhỏ sao đền được nắng xuân",
+    "bullets": [
+     "Sợi chỉ và chiếc áo là cách mẹ thương con không cần nói",
+     "Mũi khâu dày chứa nỗi lo con đi xa lâu mới về",
+     "Con như ngọn cỏ nhỏ, mẹ như nắng xuân, biết bao giờ đền đáp hết"
+    ],
+    "say": "Sợi chỉ và chiếc áo là cách người mẹ thương con mà không cần nói. Mũi khâu dày chứa nỗi lo con đi xa lâu mới về. Con như ngọn cỏ nhỏ, mẹ như nắng ba mùa xuân, biết bao giờ đền đáp cho hết."
+   },
+   "outro": "Mạnh Giao · Thơ Đường",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "nhu-mong-lenh",
+   "dynasty": "tong",
+   "title_vi": "Như mộng lệnh",
+   "title_zh": "如梦令",
+   "title_meaning": "Điệu từ Như mộng lệnh",
+   "draw": {
+    "title": "peony",
+    "context": "pavilion",
+    "meaning": "peony"
+   },
+   "hook": "Chỉ ba mươi tám chữ, mà một cô gái hỏi người cuốn rèm về hoa hải đường: Như mộng lệnh của nữ từ nhân Lý Thanh Chiếu.",
+   "author": {
+    "name": "Lý Thanh Chiếu (1084 – khoảng 1155)",
+    "zh": "李清照",
+    "era": "Thời Tống",
+    "bullets": [
+     "Hiệu Dị An cư sĩ, người Tế Nam",
+     "Được xem là nữ từ nhân lớn nhất lịch sử Trung Quốc",
+     "Từ sớm của bà trong trẻo, về sau nhiều nỗi buồn"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả là Lý Thanh Chiếu, hiệu Dị An cư sĩ, thời Tống. Bà được xem là nữ từ nhân lớn nhất lịch sử Trung Quốc. Từ thời trẻ của bà trong trẻo, về sau nhiều nỗi buồn."
+   },
+   "context": {
+    "title": "Thời trẻ của bà",
+    "year": "Tống",
+    "place": "Vùng Tế Nam, Sơn Đông",
+    "bullets": [
+     "Bài từ thường được xếp vào thời trẻ của Lý Thanh Chiếu",
+     "Một đêm mưa gió, sáng ra cô vẫn còn say giấc",
+     "Cô hỏi người cuốn rèm xem hoa hải đường ngoài sân ra sao"
+    ],
+    "hold": 7.0,
+    "say": "Bài từ này thường được xếp vào thời trẻ của Lý Thanh Chiếu. Một đêm mưa gió, sáng ra cô vẫn còn say giấc, liền hỏi người cuốn rèm xem hoa hải đường ngoài sân ra sao."
+   },
+   "lines": [
+    [
+     "昨夜雨疏风骤，浓睡不消残酒。",
+     "Tạc dạ vũ sơ phong sậu, Nùng thụy bất tiêu tàn tửu.",
+     "Đêm qua mưa thưa gió gấp, ngủ say vẫn chưa tan hết hơi rượu."
+    ],
+    [
+     "试问卷帘人，却道海棠依旧。",
+     "Thí vấn quyển liêm nhân, Khước đạo hải đường y cựu.",
+     "Thử hỏi người cuốn rèm, lại bảo hải đường vẫn như cũ."
+    ],
+    [
+     "知否，知否？应是绿肥红瘦。",
+     "Tri phủ, tri phủ? Ưng thị lục phì hồng sấu.",
+     "Biết chăng, biết chăng? Hẳn là lá xanh đã đầy, hoa đỏ đã gầy."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "绿肥红瘦",
+    "motif_size": 60,
+    "caption": "Lá xanh đã đầy, hoa đỏ đã gầy",
+    "bullets": [
+     "Người cuốn rèm bảo hoa vẫn như cũ, nhưng cô biết điều đó không đúng",
+     "Sau mưa gió, lá thêm xanh còn hoa rụng bớt, xuân sắp qua",
+     "Hai chữ \"phì\" và \"sấu\" (đầy, gầy) được khen là rất tinh tế"
+    ],
+    "say": "Người cuốn rèm bảo hoa vẫn như cũ, nhưng cô biết không phải vậy. Sau mưa gió, lá thêm xanh, hoa rụng bớt, mùa xuân sắp qua. Hai chữ phì và sấu, nghĩa là đầy và gầy, thường được khen là rất tinh tế."
+   },
+   "outro": "Lý Thanh Chiếu · Từ đời Tống",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "calm"
+  },
+  {
+   "id": "thi-nhi",
+   "dynasty": "tong",
+   "title_vi": "Thị nhi",
+   "title_zh": "示儿",
+   "title_meaning": "Dặn các con",
+   "draw": {
+    "title": "sword",
+    "context": "two_friends",
+    "meaning": "sword"
+   },
+   "hook": "Lúc sắp mất, ông chỉ dặn con một điều: ngày quân ta lấy lại đất Bắc, nhớ báo cho cha. Thị nhi của Lục Du.",
+   "author": {
+    "name": "Lục Du (1125 – 1210)",
+    "zh": "陆游",
+    "era": "Thời Nam Tống",
+    "bullets": [
+     "Tự Vụ Quán, hiệu Phóng Ông, người Sơn Âm, Việt Châu",
+     "Nhà thơ yêu nước, để lại hơn chín nghìn bài thơ",
+     "Cả đời chủ trương chống quân Kim, mong lấy lại phương Bắc"
+    ],
+    "hold": 5.5,
+    "say": "Tác giả là Lục Du, hiệu Phóng Ông, thời Nam Tống. Ông là nhà thơ yêu nước, để lại hơn chín nghìn bài thơ, cả đời mong quân Tống lấy lại đất phương Bắc từ tay quân Kim."
+   },
+   "context": {
+    "title": "Cuối đời",
+    "year": "1210",
+    "place": "Sơn Âm, Việt Châu, nay thuộc Chiết Giang",
+    "bullets": [
+     "Theo truyền thống, đây là bài thơ Lục Du viết lúc sắp mất",
+     "Ông mất năm 1210, thọ 85 tuổi",
+     "Giữa lúc ấy, đất Bắc vẫn nằm trong tay quân Kim"
+    ],
+    "hold": 7.0,
+    "say": "Theo truyền thống, đây là bài thơ Lục Du viết lúc sắp mất. Ông mất năm một nghìn hai trăm mười, thọ tám mươi lăm tuổi, khi đất Bắc vẫn còn nằm trong tay quân Kim."
+   },
+   "lines": [
+    [
+     "死去元知万事空，但悲不见九州同。",
+     "Tử khứ nguyên tri vạn sự không, Đãn bi bất kiến cửu châu đồng.",
+     "Chết đi vốn biết muôn sự đều không, chỉ buồn không thấy chín châu thống nhất."
+    ],
+    [
+     "王师北定中原日，家祭无忘告乃翁。",
+     "Vương sư bắc định Trung Nguyên nhật, Gia tế vô vong cáo nãi ông.",
+     "Ngày quân triều đình dẹp yên Trung Nguyên phía Bắc, lễ nhà đừng quên báo cho cha."
+    ]
+   ],
+   "meaning": {
+    "title": "Ý nghĩa bài thơ",
+    "motif": "王师北定中原日",
+    "motif_size": 60,
+    "caption": "Ngày lấy lại Trung Nguyên, nhớ báo cho cha",
+    "bullets": [
+     "Ông biết chết là hết, chỉ tiếc không thấy đất nước thống nhất",
+     "Lời dặn con giản dị nhưng chứa cả lòng yêu nước cả đời",
+     "Bài thơ thường được xem là tuyệt bút của Lục Du"
+    ],
+    "say": "Ông biết chết là hết mọi sự, điều duy nhất ông tiếc là không thấy đất nước thống nhất. Lời dặn con rất giản dị nhưng chứa cả lòng yêu nước của một đời người. Vì vậy bài thơ thường được xem là tuyệt bút của Lục Du."
+   },
+   "outro": "Lục Du · Thơ Tống",
+   "outro_say": "Bạn thích câu nào nhất? Bình luận cho mình biết, và theo dõi kênh để nghe thêm thơ Đường Tống mỗi ngày nhé!",
+   "hashtags": [
+    "#thoduong",
+    "#thoduongtong",
+    "#hoctiengtrung",
+    "#vanhoctrungquoc",
+    "#xuhuong"
+   ],
+   "music": "epic"
+  }
+ ],
+ "intro": {
+  "id": "gioi-thieu",
+  "dynasty": "duong",
+  "music": "upbeat",
+  "voice_rate": "+14%",
+  "title_vi": "Giới thiệu chuỗi Thơ Đường – Tống",
+  "title_zh": "唐诗宋词",
+  "author": {
+   "name": "Thơ Đường – Tống"
+  },
+  "hook": "Xem phim xuyên không mà không hiểu thơ nhân vật chính ngâm? Chuỗi video này dành cho bạn!",
+  "caption": "Thơ Đường – Tống trong phim xuyên không, nghe mãi vẫn không hiểu? Chuỗi video này dành cho bạn!",
+  "hashtags": [
+   "#thoduongtong",
+   "#phimxuyenkhong",
+   "#phimngantrungquoc",
+   "#hoctiengtrung",
+   "#xuhuong"
+  ],
+  "scenes": [
+   {
+    "line1": "XEM PHIM NGẮN",
+    "line2": "XUYÊN KHÔNG?",
+    "sub": "…nhân vật chính nâng chén, ngâm một câu thơ",
+    "say": "Xem phim ngắn xuyên không Trung Quốc, chắc chắn bạn đã gặp cảnh này: nhân vật chính nâng chén rượu, ngâm một câu thơ, và cả triều đình im phăng phắc!"
+   },
+   {
+    "label": "NÓI THẬT ĐI…",
+    "title": "Nghe mãi vẫn không rõ!",
+    "bullets": [
+     "Không nghe rõ từng chữ",
+     "Không biết tên bài, tác giả là ai",
+     "Không hiểu bài thơ hay ở chỗ nào"
+    ],
+    "say": "Nhưng nói thật đi, bạn đã nghe rõ chưa? Nhiều bạn tua đi tua lại mấy lần vẫn không nghe ra chữ nào, không biết bài đó tên gì, của ai, và rốt cuộc nó hay ở chỗ nào."
+   },
+   {
+    "label": "VẬY NÊN CÓ CHUỖI VIDEO NÀY",
+    "title": "Thơ Đường – Tống",
+    "items": [
+     "Tên bài & tác giả",
+     "Bối cảnh ra đời",
+     "Chữ Hán + phiên âm Hán Việt",
+     "Dịch nghĩa từng câu",
+     "Ý nghĩa phía sau"
+    ],
+    "say": "Vậy nên chuỗi video Thơ Đường Tống ra đời! Mỗi video là một bài thơ: tên bài và tác giả, bối cảnh ra đời, nguyên văn chữ Hán kèm phiên âm Hán Việt, dịch nghĩa từng câu, và ý nghĩa sâu xa phía sau."
+   },
+   {
+    "label": "MỞ MÀN VỚI",
+    "title": "8 bài thơ quen thuộc nhất phim",
+    "say": "Mở màn là tám bài quen thuộc: Tĩnh dạ tứ, Tương tiến tửu, Đăng U Châu đài ca, Lương Châu từ, Thanh bình điệu, Phá trận tử, Thủy điệu ca đầu và Phong Kiều dạ bạc."
+   },
+   {
+    "line1": "Cùng tìm hiểu nhé!",
+    "cta": [
+     "Theo dõi kênh để không bỏ lỡ",
+     "Bình luận bài thơ bạn muốn nghe"
+    ],
+    "say": "Lần sau xem phim, bạn sẽ là người hiểu thơ nhất hội! Theo dõi kênh để không bỏ lỡ, và bình luận tên bài thơ bạn muốn tìm hiểu nhé!"
+   }
+  ]
+ },
+ "extras": {
+  "tho-va-tu": {
+   "id": "tho-va-tu",
+   "dynasty": "tong",
+   "music": "upbeat",
+   "voice_rate": "+12%",
+   "title_vi": "Phân biệt Thơ và Từ",
+   "title_zh": "诗与词",
+   "author": {
+    "name": "Thơ Đường – Tống"
+   },
+   "hook": "Cùng là văn chương Trung Quốc, thơ và từ khác nhau ở đâu?",
+   "caption": "Thơ (诗) và Từ (词) khác nhau thế nào? Một phút là phân biệt được!",
+   "hashtags": [
+    "#thoduongtong",
+    "#thovatu",
+    "#vanhoctrungquoc",
+    "#hoctiengtrung",
+    "#xuhuong"
+   ],
+   "scenes": [
+    {
+     "line1": "THƠ hay TỪ?",
+     "sub": "Cùng là văn chương Trung Quốc, khác nhau ở đâu?",
+     "say": "Trong chuỗi này có bài gọi là thơ, có bài lại gọi là từ. Vậy thơ và từ khác nhau chỗ nào? Chỉ một phút thôi là bạn phân biệt được!"
+    },
+    {
+     "label": "THƠ (THI)",
+     "title": "Đỉnh cao đời Đường",
+     "grid": [
+      "床前明月光",
+      "疑是地上霜",
+      "举头望明月",
+      "低头思故乡"
+     ],
+     "caption": "Tĩnh dạ tứ: 4 câu × 5 chữ, đều tăm tắp",
+     "bullets": [
+      "Thịnh nhất đời Đường (618 – 907)",
+      "Câu đều nhau: 5 chữ (ngũ ngôn) hoặc 7 chữ (thất ngôn)",
+      "Tuyệt cú 4 câu, luật thi 8 câu, vần và luật bằng trắc chặt chẽ",
+      "Tên bài nói nội dung bài thơ"
+     ],
+     "say": "Trước hết là thơ, đỉnh cao của đời Đường. Thơ Đường luật có câu đều nhau, mỗi câu năm chữ hoặc bảy chữ. Như Tĩnh dạ tứ: bốn câu, câu nào cũng năm chữ, đều tăm tắp. Tuyệt cú có bốn câu, luật thi có tám câu, gieo vần và theo luật bằng trắc rất chặt. Tên bài thì nói luôn nội dung."
+    },
+    {
+     "label": "TỪ",
+     "title": "Cực thịnh đời Tống",
+     "lines": [
+      "明月几时有",
+      "把酒问青天",
+      "不知天上宫阙",
+      "今夕是何年",
+      "我欲乘风归去"
+     ],
+     "caption": "Thủy điệu ca đầu: câu dài, câu ngắn xen nhau",
+     "bullets": [
+      "Vốn là lời ca để hát theo nhạc",
+      "Câu dài ngắn không đều, nên còn gọi là \"trường đoản cú\"",
+      "Mỗi bài theo một \"từ bài\", tức tên điệu nhạc: Thủy điệu ca đầu, Phá trận tử…",
+      "Thường chia hai khổ: thượng khuyết và hạ khuyết"
+     ],
+     "say": "Còn từ, cực thịnh vào đời Tống. Từ vốn là lời ca để hát theo nhạc, nên câu dài câu ngắn xen nhau, người xưa còn gọi là trường đoản cú. Mỗi bài từ viết theo một từ bài, tức là tên một điệu nhạc, như Thủy điệu ca đầu hay Phá trận tử. Một bài từ thường chia làm hai khổ."
+    },
+    {
+     "label": "SO SÁNH NHANH",
+     "title": "Thơ và Từ khác nhau ở đâu?",
+     "rows": [
+      [
+       "Thời thịnh",
+       "Đời Đường",
+       "Đời Tống"
+      ],
+      [
+       "Độ dài câu",
+       "Đều 5 hoặc 7 chữ",
+       "Dài ngắn xen kẽ"
+      ],
+      [
+       "Tên bài",
+       "Nói nội dung",
+       "Tên điệu nhạc (từ bài)"
+      ],
+      [
+       "Gốc",
+       "Để ngâm, đọc",
+       "Để hát theo nhạc"
+      ],
+      [
+       "Phong cách",
+       "Trang trọng",
+       "Uyển chuyển, nhiều tình"
+      ]
+     ],
+     "motto_zh": "诗庄词媚",
+     "motto_vi": "\"Thi trang, từ mị\": thơ trang trọng, từ mềm mại",
+     "say": "Tóm lại: thơ thịnh đời Đường, từ thịnh đời Tống. Thơ câu đều, từ câu dài ngắn. Tên bài thơ nói nội dung, còn tên bài từ là tên điệu nhạc. Người xưa có câu: thi trang, từ mị. Thơ thì trang trọng, còn từ thì uyển chuyển, nhiều tình cảm."
+    },
+    {
+     "label": "MẸO NHẬN BIẾT",
+     "title": "3 giây là đoán được",
+     "tips": [
+      [
+       "Đếm chữ mỗi câu",
+       "Đều nhau là thơ, dài ngắn xen kẽ thường là từ"
+      ],
+      [
+       "Nhìn tên bài",
+       "Có tên điệu nhạc và dấu \"·\" là từ: Thủy điệu ca đầu · Minh nguyệt kỷ thời hữu"
+      ],
+      [
+       "Cẩn thận ngoại lệ",
+       "Thơ cổ phong như Tương tiến tửu cũng có câu dài ngắn, nên xem tên điệu là chắc nhất"
+      ]
+     ],
+     "say": "Mẹo nhỏ để nhận ra ngay: thứ nhất, đếm chữ mỗi câu, đều nhau là thơ, dài ngắn xen kẽ thường là từ. Thứ hai, nhìn tên bài, có tên điệu nhạc kèm dấu chấm giữa là từ. Nhưng cẩn thận nhé, thơ cổ phong như Tương tiến tửu cũng có câu dài ngắn, nên nhìn tên điệu là chắc chắn nhất."
+    },
+    {
+     "line1": "Giờ bạn đã phân biệt được rồi!",
+     "cta": [
+      "Xem tiếp chuỗi Thơ Đường – Tống",
+      "Bình luận: bài bạn thích là thơ hay từ?"
+     ],
+     "say": "Vậy là giờ bạn đã phân biệt được thơ và từ rồi! Xem tiếp chuỗi Thơ Đường Tống, và bình luận cho mình biết bài bạn thích nhất là thơ hay từ nhé!"
+    }
+   ]
+  }
+ }
+}
