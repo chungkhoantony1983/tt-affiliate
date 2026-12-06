@@ -2,7 +2,7 @@
 
 | Trạng thái | Ngày | Đề xuất | Duyệt |
 |-----------|------|---------|-------|
-| 🟡 Chờ duyệt | 2026-12-05 | Dev (Issue #87) | Người dùng (đã duyệt kế hoạch) |
+| ✅ Đã duyệt | 2026-12-05 | Dev (Issue #87) | Người dùng, 2026-12-06 |
 
 Capability: `video-render` · GitHub issue: #87 · Nhánh: `feat/issue-87-hook-concepts` · Cấp: M
 

@@ -244,6 +244,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 
 ### M2j — Gợi ý 3 kịch bản mở đầu + thêm ảnh sản phẩm (DR-0022, issue #87, 2026-12-05)
 
+- [x] DR-0022 đã được người dùng duyệt ngày 2026-12-06
 - [x] Code xong: `demo.py --suggest-json`, `POST /suggest-concepts`, 3 thẻ trên Studio, thêm ảnh SKU/mô tả; `scripts/selfcheck_concepts.py` OK
 - [ ] **[Bạn]** thử 1 link TikTok đọc được trang đầy đủ (kiểm ảnh SKU/mô tả) và xem giao diện 3 thẻ trên Studio
 
