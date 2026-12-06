@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -157,16 +158,19 @@ def call_agent(agent: str, prompt: str) -> str:
     if not shutil.which(cmd[0]):
         raise AgentError(f"Chưa cài {cmd[0]}")
     use_stdin = agent == "claude"
-    # Same process group as demo.py on purpose: the Studio guard's killpg then reaches the agent too. Empty cwd, no keys.
+    # Own session so a timeout can killpg the agent's children too. Empty cwd, no keys.
     with tempfile.TemporaryDirectory(prefix="review_") as cwd:
         p = subprocess.Popen(cmd + ([] if use_stdin else [prompt]), stdin=subprocess.PIPE if use_stdin else subprocess.DEVNULL,
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8",
-                             cwd=cwd, env=safe_env())
+                             cwd=cwd, env=safe_env(), start_new_session=True)
         try:
             out, err = p.communicate(prompt if use_stdin else None, timeout=timeout_s())
         except subprocess.TimeoutExpired:
-            p.kill()
-            p.communicate()
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except OSError:
+                p.kill()
+            p.wait()
             raise AgentError("Quá thời gian")
     if p.returncode != 0:
         raise AgentError(f"{cmd[0]} lỗi mã {p.returncode}: {(err or out or '').strip()[:150]}")

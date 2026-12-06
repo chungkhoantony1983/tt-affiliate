@@ -2834,8 +2834,8 @@ function reviewBarInner(v) {
   if (r.status === "error" || r.status === "skipped")
     return `<div class="banner warn" role="status">${esc(reviewErrText(r))}${again}${r.reason && r.reason !== "busy" ? `<details><summary>Chi tiết kỹ thuật</summary>${esc(r.reason)}</details>` : ""}</div>`;
   const sc = r.scenes || [];
-  const words = sc.filter((x) => x.nature === "flag" || x.voice === "flag").length, pics = sc.filter((x) => x.images === "missing").length;
-  const parts = [words ? `${words} cảnh cần xem lời` : "", pics ? `${pics} cảnh thiếu hình` : ""].filter(Boolean);
+  const words = sc.filter((x) => x.nature === "flag" || x.voice === "flag").length, pics = sc.filter((x) => x.images === "missing").length, unc = sc.filter(reviewUnchecked).length;
+  const parts = [words ? `${words} cảnh cần xem lời` : "", pics ? `${pics} cảnh thiếu hình` : "", unc ? `${unc} cảnh chưa chấm` : ""].filter(Boolean);
   const note = '<div class="hint">Chỉ là gợi ý của máy, bạn vẫn cần tự xem.</div>';
   return parts.length ? `<div class="banner warn" role="status">Review xong: ${parts.join(", ")}.${again}${note}</div>`
     : `<div class="banner ok" role="status">Review xong: máy chưa thấy lỗi.${again}${note}</div>`;
