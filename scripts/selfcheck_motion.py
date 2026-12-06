@@ -304,5 +304,9 @@ segs[2]["clip_warning"] = "broken"
 assert demo.write_image_prompts(segs, d) == [2, 3]
 print("10 prompts OK")
 
+import inspect   # #90: every render path, including a fresh --continue voicing, strips the Gemini burst first
+assert "clean_gemini_audio(" in inspect.getsource(demo.render_and_check)
+print("11 burst clean before render OK")
+
 shutil.rmtree(T, ignore_errors=True)
 print("ALL OK")

@@ -2435,6 +2435,7 @@ def save_script(out_dir: Path, script: dict) -> None:
 
 def render_and_check(out_dir: Path, script: dict, product: dict) -> list:
     """Render video.mp4, refresh prompts.txt; return the story scenes still missing an image."""
+    clean_gemini_audio(script, out_dir)  # idempotent; fresh Gemini clips can keep a burst the first trim missed (#90)
     render_video(script, product, str(out_dir / "video.mp4"))
     script.pop("needs_render", None)  # set by the Studio page when an edit needs a new render
     save_script(out_dir, script)

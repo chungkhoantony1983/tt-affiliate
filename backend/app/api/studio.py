@@ -549,6 +549,9 @@ def video_detail(folder: str):
         "hashtags": hashtags,
         "post_text": f"{(script.get('caption') or '').strip()} {hashtags}".strip(),
         "drive": bool(settings.DRIVE_FOLDER_ID),
+        # shown as a link so the operator can open the shop page and copy images (http/https only)
+        "product_url": next((u for u in [str(product.get("product_url") or "").strip()]
+                             if u.lower().startswith(("http://", "https://"))), None),
         **_voice(script),  # also for view-only folders (exercise videos)
     }
     if detail["label"] == "view_only":
