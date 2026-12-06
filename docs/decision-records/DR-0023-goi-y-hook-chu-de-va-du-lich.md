@@ -184,6 +184,12 @@ Không có. Người dùng đã uỷ quyền chọn phương án nhỏ nhất.
 
 (Điền sau khi Dev, Reviewer, Tester, MKTG xong.)
 
+### 13.1 Lệch phạm vi / ghi chú sau review
+
+1. **Lệch phạm vi (chấp nhận)**: nhãn nút "Viết kịch bản theo hook đã chọn" và phần hướng dẫn bước (`stepsMarkup`) trong `backend/app/web/studio.html` (commit `029ac5b`, issue #89) áp cho **cả video sản phẩm** (DR-0022), không chỉ video chủ đề. Chấp nhận như cải thiện UX nhỏ: chỉ đổi chữ hiển thị, không đổi luồng DR-0014 (vẫn dừng ở Soạn bố cục, 0 TTS).
+2. **Hướng dẫn kiểm E-2**: với `hook_style=answer_first`, người duyệt đọc kỹ câu đầu của cảnh 2 (`answer`) và so với quote nguồn trong `facts.json`. Soát lời DR-0018 chỉ gắn cờ, và khi Groq lỗi thì trạng thái là `unchecked` (không chặn duyệt), nên không thể dựa hoàn toàn vào nó.
+3. **Rủi ro còn mở (R-1)**: chưa kiểm với Groq thật (a) câu đầu của `answer` có là câu trả lời thẳng không, (b) 3 thẻ hook của video chủ đề có tránh hứa hẹn y tế không. Kiểm ở lần tạo thật đầu tiên rồi ghi kết quả vào đây.
+
 ## 14. Liên quan
 
 DR-0022 (gợi ý hook sản phẩm), DR-0010 (C-0010-4), DR-0015 (story, series), DR-0002 (C-0002-1/2/4), DR-0018 (soát lời), DR-0014 (Soạn bố cục, video chủ đề). Chẩn đoán: `storage/analytics/hook-visa-diagnosis-2026-12.md`. Code: `demo.py` (`suggest_concepts`, `_concept_block`, `_scenes_prompt`, `run_topic`), `travel.py` (`write_script`, `_shape_story`, `build_script`, `run_row`), `backend/app/api/studio.py` (`_create_topic`, `suggest_concepts`, `list_travel_rows`).
