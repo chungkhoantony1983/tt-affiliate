@@ -254,8 +254,8 @@ def fetch_tiktok_product(url: str) -> dict:
 # ---------------------------------------------------------------------------
 
 TRAVEL_SHEET_COLUMNS = ["question", "destination", "audience", "pillar", "source_urls", "notes",
-                        "facts_manual", "status", "series"]
-TRAVEL_OPTIONAL_COLUMNS = {"series"}   # older tabs have no such column
+                        "facts_manual", "status", "series", "hook_style"]
+TRAVEL_OPTIONAL_COLUMNS = {"series", "hook_style"}   # older tabs have no such column
 
 
 class TravelSheet:

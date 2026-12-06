@@ -749,7 +749,8 @@ function creditLine(c) {
 // DR-0017 addendum: what the AI second reading found, beside the quote. All model text goes through esc().
 function claimMarkup(claim, index, factIds) {
   if (!claim) return "";
-  if (claim.status === "unchecked") return '<div class="hint">Chưa soát được lời với câu trích. Tự đối chiếu trước khi duyệt, hoặc bấm Dựng lại video để máy soát lại.</div>';
+  if (claim.status === "unchecked") return `<div class="hint">Chưa soát được lời với câu trích. Tự đối chiếu với câu trích trước khi duyệt, hoặc bấm Dựng lại video để máy soát lại.
+    <div class="acts"><button type="button" class="btn small" data-keep="${index}">Đúng rồi, giữ nguyên</button></div></div>`;
   if (claim.status === "kept") return '<div class="hint">Bạn đã xác nhận giữ nguyên lời này.</div>';
   const quotes = current.facts.filter((f) => factIds.includes(f.id)).map((f) => `<div>Câu trích: “${esc(f.quote)}”</div>`).join("");
   const found = claim.problems.map((p) => `<li><b>${esc(p.phrase)}</b>: ${esc(p.reason)}</li>`).join("");
@@ -1384,8 +1385,8 @@ function createSlotsMarkup() {
 const HOOK_STYLE_LABELS = { question: "Đặt câu hỏi", shock: "Gây sốc nhẹ", relatable: "Đồng cảm", bold_claim: "Nêu điểm nổi bật", story: "Kể chuyện" };
 
 function conceptCardMarkup() {
-  const c = createState.concept, list = createState.suggestions;
-  const hero = createState.slots.map((sl, k) => sl
+  const c = createState.concept, list = createState.suggestions, topic = createState.kind === "topic";
+  const hero = topic ? "" : createState.slots.map((sl, k) => sl
     ? `<button type="button" class="btn small${k === 0 ? " primary" : ""}" data-c-hero="${k}" aria-pressed="${k === 0}" aria-label="Dùng ảnh ${k + 1} làm ảnh mở đầu"><img src="${esc(sl.url)}" alt="" style="width:44px;height:44px;object-fit:cover;vertical-align:middle"> Ảnh ${k + 1}</button>` : "").join(" ");
   const cards = list.map((x, i) => {
     const on = c && c.hook === x.hook && c.opening_line === x.opening_line;
@@ -1394,23 +1395,23 @@ function conceptCardMarkup() {
       <p><b>Chữ lớn:</b> ${esc(x.hook)}</p>
       <p><b>Câu mở đầu:</b> ${esc(x.opening_line)}</p>
       <p><b>Hình cần:</b> ${esc(x.visual)}</p>
-      ${x.image_prompt ? `<p class="hint">Hình này khó có từ ảnh sản phẩm. Bạn có thể tạo ảnh trong Gemini app rồi tải vào một ô ảnh ở Bước 2 (không tự tạo ảnh):</p>
+      ${!topic && x.image_prompt ? `<p class="hint">Hình này khó có từ ảnh sản phẩm. Bạn có thể tạo ảnh trong Gemini app rồi tải vào một ô ảnh ở Bước 2 (không tự tạo ảnh):</p>
         <textarea rows="3" readonly aria-label="Mô tả để tạo ảnh">${esc(x.image_prompt)}</textarea>
         <button type="button" class="btn small" data-c-copy="${i}">Sao chép mô tả</button>` : ""}
-      <p class="hint">AI không nhìn được ảnh, bạn chọn ảnh mở đầu hợp với kịch bản này (bấm ảnh để đưa lên ô Ảnh 1; ảnh đang là Ảnh 1 được đánh dấu):</p>
-      <div>${hero || "Chưa có ảnh ở Bước 2"}</div>
+      ${topic ? "" : `<p class="hint">AI không nhìn được ảnh, bạn chọn ảnh mở đầu hợp với kịch bản này (bấm ảnh để đưa lên ô Ảnh 1; ảnh đang là Ảnh 1 được đánh dấu):</p>
+      <div>${hero || "Chưa có ảnh ở Bước 2"}</div>`}
       <div class="acts" style="margin-top:8px"><button type="button" class="btn ${on ? "" : "primary"}" data-c-pick="${i}" aria-pressed="${!!on}">${on ? "Đang dùng kịch bản này (bấm để bỏ)" : "Dùng kịch bản này"}</button></div>
     </div>`;
   }).join("");
   return `<div class="card" id="c-concepts" tabindex="-1">
     <h3>Gợi ý kịch bản mở đầu (không bắt buộc)</h3>
-    <p class="sub">AI đề xuất 3 cách mở đầu 3–5 giây để giữ người xem. Tốn 1-2 lượt Groq miễn phí, không tốn lượt giọng đọc. Cần nhập Tên sản phẩm trước.</p>
+    <p class="sub">AI đề xuất 3 cách mở đầu 3–5 giây để giữ người xem. Tốn 1-2 lượt Groq miễn phí, không tốn lượt giọng đọc. ${topic ? "Cần nhập Tên chủ đề và Kịch bản sườn (2 đến 12 dòng) trước." : "Cần nhập Tên sản phẩm trước."}</p>
     <button type="button" class="btn" id="b-suggest" ${createState.suggesting ? "disabled" : ""}>
       ${createState.suggesting ? '<span class="spinner"></span>Đang nghĩ kịch bản…' : (list.length ? "Gợi ý lại 3 kịch bản" : "Gợi ý 3 kịch bản mở đầu")}
     </button>
     <div aria-live="polite" id="c-suggest-live">
       ${createState.suggestErr ? `<div class="price-preview bad-text">${esc(createState.suggestErr)}</div>` : ""}
-      ${c ? `<div class="banner ok">Đang dùng kịch bản: "${esc(c.hook)}". Câu mở đầu: ${esc(c.opening_line)}</div>` : ""}
+      ${c ? `<div class="banner ok">Đang dùng kịch bản: "${esc(c.hook)}". Câu mở đầu: ${esc(c.opening_line)}<br>Bấm <b>Viết kịch bản theo hook đã chọn</b> ở thanh dưới${topic ? " (AI viết lời đọc cho từng dòng sườn, cảnh đầu giữ đúng ý hook này)" : ""}. Sau đó bạn xem/sửa bố cục rồi mới dựng video.</div>${stepsMarkup(1)}` : ""}
     </div>
     ${cards}
   </div>`;
@@ -1440,7 +1441,7 @@ function travelFormMarkup() {
   }
   const body = rows.length
     ? `<label class="f" for="tr-row">Câu hỏi (dòng còn trống ô status)</label>
-       <select id="tr-row">${rows.map((r) => `<option value="${r.row}">Dòng ${r.row}: ${esc(r.question)}${r.series ? ` (series ${esc(r.series)})` : ""}</option>`).join("")}</select>
+       <select id="tr-row">${rows.map((r) => `<option value="${r.row}">Dòng ${r.row}: ${esc(r.question)}${r.series ? ` (series ${esc(r.series)})` : ""}${r.hook_style === "answer_first" ? " (mở đầu: trả lời ngay)" : ""}</option>`).join("")}</select>
        <div class="hint">Máy viết kịch bản tiếng Anh có nguồn, tìm hình, đọc giọng miễn phí và dựng luôn (vài phút). Xong, video vào mục Chờ duyệt; bạn xác nhận từng hình rồi mới duyệt được.</div>`
     : `<p class="sub">${esc(createState.travelMsg || "Không còn câu hỏi nào chưa làm. Thêm dòng mới vào tab Travel trên Google Sheet.")}</p>`;
   return `<div class="card"><h3>Chọn câu hỏi</h3>${body}</div>`;
@@ -1532,7 +1533,7 @@ function renderCreate() {
     <div id="banner">${banner ? bannerMarkup() : ""}</div>
     <div class="create-wrap">
       ${kindTilesMarkup()}
-      ${createState.kind === "travel" ? travelFormMarkup() : createState.kind === "topic" ? topicFormMarkup() : `
+      ${createState.kind === "travel" ? travelFormMarkup() : createState.kind === "topic" ? topicFormMarkup() + conceptCardMarkup() : `
       <div class="card">
         <h3>Bước 1: Chọn sản phẩm</h3>
         <p class="sub">Dán link sản phẩm TikTok Shop hoặc chọn một dòng có sẵn trên Google Sheet.</p>
@@ -1621,14 +1622,21 @@ function renderCreate() {
 
 async function suggestConcepts() {
   syncCreateDomToState();
-  if (!createState.name.trim()) { showBanner("bad", "Hãy nhập Tên sản phẩm (Bước 3) trước khi xin gợi ý."); $("#c-name")?.focus(); return; }
+  const topic = createState.kind === "topic";
+  if (topic) {
+    const err = !createState.tName.trim() ? "Hãy nhập Tên chủ đề trước khi xin gợi ý." : outlineProblem(createState.tOutline);
+    if (err) { showBanner("bad", err); (createState.tName.trim() ? $("#t-outline") : $("#t-name"))?.focus(); return; }
+  } else if (!createState.name.trim()) { showBanner("bad", "Hãy nhập Tên sản phẩm (Bước 3) trước khi xin gợi ý."); $("#c-name")?.focus(); return; }
   createState.suggesting = true; createState.suggestErr = "";
   renderCreate();
   try {
-    const res = await api("/suggest-concepts", { method: "POST", json: {
-      name: createState.name.trim(), price: parsePriceRaw(createState.priceRaw).value ?? null,
-      category: createState.category.trim() || null, selling_points: createState.sellingPoints.trim() || null,
-      notes: createState.notes.trim() || null } });
+    const body = topic
+      ? { kind: "topic", name: createState.tName.trim(), audience: createState.tAudience.trim() || null,
+          outline: createState.tOutline, notes: createState.tNotes.trim() || null }
+      : { name: createState.name.trim(), price: parsePriceRaw(createState.priceRaw).value ?? null,
+          category: createState.category.trim() || null, selling_points: createState.sellingPoints.trim() || null,
+          notes: createState.notes.trim() || null };
+    const res = await api("/suggest-concepts", { method: "POST", json: body });
     createState.suggestions = res.concepts || [];
     createState.concept = null;
   } catch (e) { createState.suggestErr = e.message; }
@@ -1674,11 +1682,12 @@ function clearConceptsOnEdit() {   // name / price / notes changed: the suggesti
   if (!createState.suggestions.length && !createState.concept) return;
   createState.suggestions = []; createState.concept = null; createState.suggestErr = "";
   paintConceptCard();
+  updateCreateBar();
 }
 
 function bindCreateEvents() {
   bindConceptEvents();
-  ["#c-name", "#c-price", "#c-notes"].forEach((id) => $(id)?.addEventListener("input", clearConceptsOnEdit));
+  ["#c-name", "#c-price", "#c-notes", "#t-name", "#t-audience", "#t-outline", "#t-notes"].forEach((id) => $(id)?.addEventListener("input", clearConceptsOnEdit));
   $("#back")?.addEventListener("click", async () => {
     if (!(await leaveOk())) return;
     current = null; mode = null; dirty = false; banner = null;
@@ -1693,6 +1702,7 @@ function bindCreateEvents() {
     syncCreateDomToState();
     if (createState.kind === b.dataset.kind) return;
     createState.kind = b.dataset.kind;
+    createState.concept = null; createState.suggestions = []; createState.suggestErr = "";   // concepts differ per kind
     try { localStorage.setItem("studio.kind", createState.kind); } catch { /* private mode: not remembered */ }
     renderCreate();
   }));
@@ -1879,7 +1889,7 @@ function updateTopicBar() {
   const can = !busy && !outErr && nameOk;
   const why = busy ? "Đang xử lý, đợi một chút…" : !nameOk ? "Nhập tên chủ đề." : outErr ? outErr : NEXT_STEP_NOTE;
   bar.hidden = false;
-  bar.innerHTML = `<span class="why">${esc(why)}</span><button class="btn primary" id="b-create" ${can ? "" : "disabled"}>Viết kịch bản</button>`;
+  bar.innerHTML = `<span class="why">${esc(why)}</span><button class="btn primary" id="b-create" ${can ? "" : "disabled"}>${c.concept ? "Viết kịch bản theo hook đã chọn" : "Viết kịch bản"}</button>`;
   $("#b-create").onclick = () => startCreate();
 }
 
@@ -1905,7 +1915,7 @@ function updateCreateBar() {
 
   bar.hidden = false;
   bar.innerHTML = `<span class="why">${esc(why)}</span>
-    <button class="btn primary" id="b-create" ${canCreate ? "" : "disabled"}>Viết kịch bản</button>`;
+    <button class="btn primary" id="b-create" ${canCreate ? "" : "disabled"}>${createState.concept ? "Viết kịch bản theo hook đã chọn" : "Viết kịch bản"}</button>`;
   $("#b-create").onclick = () => startCreate();
 }
 
@@ -1917,7 +1927,7 @@ async function startCreateTopic() {
     await api("/create", { method: "POST", json: {
       kind: "topic", name: c.tName.trim(), audience: c.tAudience.trim() || null, outline: c.tOutline,
       notes: c.tNotes.trim() || null, images: c.slots.filter(Boolean).map((x) => x.source),
-      voice: c.tVoice, voice_gender: c.tGender } });
+      voice: c.tVoice, voice_gender: c.tGender, concept: c.concept } });
     watchJob();
   } catch (e) { showBanner("bad", e.message); }
 }

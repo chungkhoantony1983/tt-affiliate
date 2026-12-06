@@ -1138,7 +1138,7 @@ def keep_claim(folder: str, req: ClaimKeep):
             record = script.get("caption_check")
         else:
             record = segments[req.index].get("claim_check") if 0 <= req.index < len(segments) else None
-        if not isinstance(record, dict) or record.get("status") != "flag" or record.get("hash") != req.seen:
+        if not isinstance(record, dict) or record.get("status") not in ("flag", "unchecked") or record.get("hash") != req.seen:
             raise HTTPException(status_code=409, detail="Cảnh báo đã đổi, tải lại trang")
         record["status"] = "kept"
         record["at"] = datetime.now().isoformat(timespec="seconds")
@@ -1195,8 +1195,10 @@ def approve(folder: str):
             raise HTTPException(status_code=409, detail=f"Còn cảnh {', '.join(map(str, unseen))} chưa xác nhận hình. "
                                 "Xem từng hình rồi bấm Dùng hình này hoặc Hình sai, đổi hình khác.")
         if studio_travel.claim_flags(script):
-            raise HTTPException(status_code=409, detail="Còn cảnh báo soát lời chưa xử lý. "
-                                "Sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
+            raise HTTPException(status_code=409, detail="Còn cảnh báo soát lời chưa xử lý"
+                                + (" (video mở đầu bằng câu trả lời: máy chưa soát được cũng phải có người đọc đối chiếu câu trích). "
+                                   if script.get("hook_style") == "answer_first" else ". ")
+                                + "Sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
     return _start_job("approve", path, ["--approve"], lambda: _not_staged_or_409(path))
 
 
@@ -1430,6 +1432,9 @@ class SuggestRequest(BaseModel):
     category: Optional[str] = Field(None, max_length=100)
     selling_points: Optional[str] = Field(None, max_length=3000)
     notes: Optional[str] = Field(None, max_length=2000)
+    kind: str = Field("product", max_length=20)   # DR-0023: "topic" also needs audience + outline
+    audience: Optional[str] = Field(None, max_length=200)
+    outline: Optional[str] = Field(None, max_length=4000)
 
 
 @router.get("/sheet-rows")
@@ -1486,7 +1491,8 @@ def list_travel_rows():
     except HTTPException as e:
         return {"available": False, "rows": [], "message": e.detail}
     return {"available": True, "rows": [{"row": int(r["_row"]), "question": r["question"].strip(),
-                                         "series": (r.get("series") or "").strip()} for r in rows]}
+                                         "series": (r.get("series") or "").strip(),
+                                         "hook_style": (r.get("hook_style") or "").strip().lower()} for r in rows]}
 
 
 @router.post("/create-travel", dependencies=[Depends(require_studio)])
@@ -1753,6 +1759,7 @@ def _create_topic(req: CreateVideoRequest) -> dict:
     return _start_create_job({"kind": "topic", "name": name, "outline": outline,
                               "audience": norm_line(req.audience)[:200], "notes": (req.notes or "").strip() or None,
                               "images": images, "voice": voice, "voice_gender": gender,
+                              "concept": _clean_concept(req.concept),
                               "output_dir": str(video_paths.base_dir("sport"))})
 
 
@@ -1772,16 +1779,31 @@ def _clean_concept(c) -> Optional[dict]:
 @router.post("/suggest-concepts", dependencies=[Depends(require_studio)])
 def suggest_concepts(req: SuggestRequest):
     """DR-0022: 3 hook concepts from one Groq call, run as demo.py --suggest-json (C-0001-2)."""
-    name = (req.name or "").strip()
-    if not name:
+    if req.kind not in ("product", "topic"):
+        raise HTTPException(status_code=400, detail="Loại video không hợp lệ")
+    topic = req.kind == "topic"
+    name = norm_line(req.name) if topic else (req.name or "").strip()
+    if topic:   # DR-0023 Q-2: same checks as _create_topic, before any Groq call
+        if not 1 <= len(name) <= 120:
+            raise HTTPException(status_code=400, detail="Hãy nhập Tên chủ đề (1 đến 120 ký tự) trước khi xin gợi ý.")
+        outline = layout_rules.clean_outline(req.outline or "")
+        errors = layout_rules.check_outline(outline)
+        if errors:
+            raise HTTPException(status_code=400, detail=" ".join(errors))
+    elif not name:
         raise HTTPException(status_code=400, detail="Hãy nhập Tên sản phẩm trước khi xin gợi ý.")
-    _validate_price(req.price)
+    else:
+        _validate_price(req.price)
     _no_job_or_409()
     points = [p.strip().lstrip("-• ").strip() for p in re.split(r"[\n|]+", req.selling_points or "") if p.strip()]
     _logs_root().mkdir(parents=True, exist_ok=True)
     path = _logs_root() / f"suggest-{uuid.uuid4().hex}.json"
-    _write_json(path, {"name": name, "price": req.price or 0, "category": (req.category or "").strip(),
-                       "selling_points": points, "notes": (req.notes or "").strip()})
+    if topic:
+        _write_json(path, {"kind": "topic", "name": name, "audience": norm_line(req.audience)[:200], "outline": outline,
+                           "notes": (req.notes or "").strip()[:500]})
+    else:
+        _write_json(path, {"name": name, "price": req.price or 0, "category": (req.category or "").strip(),
+                           "selling_points": points, "notes": (req.notes or "").strip()})
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     try:
         r = subprocess.run([sys.executable, str(DEMO), "--suggest-json", str(path)], cwd=str(REPO_ROOT),

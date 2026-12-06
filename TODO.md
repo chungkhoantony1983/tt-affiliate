@@ -177,6 +177,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [x] **DR-0019 ảnh từng cảnh cho video du lịch (issue [#72](https://github.com/chungkhoantony1983/tt-affiliate/issues/72), nhánh `feat/issue-72-travel-scene-images`, chờ PR, 2026-12-02)**: mỗi cảnh (trừ cảnh cuối) có khối "Ảnh của cảnh": "Thêm ảnh cho cảnh này" → "Ảnh tôi tự chụp" (mọi cảnh, kể cả visa/hộ chiếu; lưu `tu_chup_N`, không nhãn AI, không tính vào 4 ảnh AI; tick cam kết + câu hỏi giấy tờ/tên/mặt lúc tải; xoay EXIF, bỏ GPS, thu nhỏ 2160 px) hoặc "Ảnh AI" (như cũ); "Thay ảnh", "Bỏ ảnh này". Vẫn phải "Dùng hình này". `post.txt` có mục "GHI CÔNG ẢNH" ("Some photos taken by the creator."). Người dùng: Q-1 cho phép, Q-2 không giới hạn (nhắc mềm > 4), Q-3 hỏi lúc tải + khi duyệt. $0, 0 Gemini. Tester 2 vòng không FAIL; reviewer vòng 2: 0 Chặn. Kết quả: DR-0019 § 12
 - [ ] **[Bạn]** Kiểm giao diện DR-0019 trên trình duyệt thật (máy tính và điện thoại/375 px): hộp "Ảnh tôi tự chụp" (ô tick tắt sẵn, nút Chọn ảnh chỉ bật sau khi tick + "Không có"), cảnh báo đỏ ở cảnh visa, "Ảnh AI" bị khoá ở cảnh giấy tờ, "Dùng hình này" khoá khi chưa dựng, câu "Bỏ ảnh này" nói đúng cảnh quay về gì (D-26..D-31, E-6, E-8, E-11: tester không có trình duyệt tự động)
 - [ ] Tối ưu (reviewer #72 vòng 2): `_clean_own_photo` chạy trong `_job_lock`, `upload_staging_image` (async) lấy `_job_lock` ngay trên event loop nên service có thể treo khoảng 0,5 s; ICC của ảnh xám gắn vào ảnh đã đổi sang RGB
+- [ ] Bug riêng, ngoài phạm vi DR-0023 (review #89, chưa có issue → cần `/bug`): nhánh `--sheet` của tab Travel (kể cả launchd 07:00 `travel_daily.py`) luôn làm dòng đầu còn trống status; dòng đầu lỗi (`hook_style` lạ, `destination` sai) thì giữ nguyên status nên không làm được video nào, ngày nào cũng kẹt ở dòng đó
 - [ ] Nợ kỹ thuật N-1 (Tech Lead, #72): DR làm Soạn bố cục cho travel (GĐ 3 DR-0015, **vẫn chưa làm**) phải đưa `tu_chup_N` và `own_photo.file` vào `_rename_plan.json` khi đổi chỗ/xoá cảnh (C-0014-1)
 - [ ] Nợ kỹ thuật (Tech Lead #2, DR-0015): dọn clip/ảnh stock thừa (đã bị loại hoặc bị ảnh AI thay) trong thư mục video
 - [x] Bug [#49](https://github.com/chungkhoantony1983/tt-affiliate/issues/49) (đã sửa trên nhánh `fix/issue-49-month-names`, chờ PR): "tháng N" trong phụ đề VI được qua khi nguồn có tên tháng EN tương ứng (`travel.py` `source_months`; "may"/"march"/"mar" chỉ tính khi viết hoa), số khác kiểm chặt như cũ; log `[FACT_CHECK]` giờ in câu phụ đề + câu trích. Còn việc tay: xoá ô status dòng 24 tab Travel rồi tạo lại bài Tết
@@ -247,6 +248,11 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [x] DR-0022 đã được người dùng duyệt ngày 2026-12-06
 - [x] Code xong: `demo.py --suggest-json`, `POST /suggest-concepts`, 3 thẻ trên Studio, thêm ảnh SKU/mô tả; `scripts/selfcheck_concepts.py` OK
 - [ ] **[Bạn]** thử 1 link TikTok đọc được trang đầy đủ (kiểm ảnh SKU/mô tả) và xem giao diện 3 thẻ trên Studio
+
+### M2k — Hook cho video chủ đề và du lịch, đo theo kiểu hook (DR-0023, issue #89, 2026-12-06)
+
+- [ ] DR-0023 chờ duyệt: gợi ý 3 hook cho form Bài tập; cột `hook_style` tab Travel (`question` | `answer_first`, câu trả lời có nguồn ở cảnh 2, giữ luật bridge C-0010-4); `post.txt` ghi `hook_style`
+- [ ] **[Bạn]** Thử T-A (H2) / T-B (H4) / T-C (H7) theo DR-0023 § 2.1. Sau 48 giờ ghi vào § 4: cột Hook style lấy từ `post.txt`, Ghi chú theo mẫu `xem hết X% · giữ 3s Y% · For You Z%`. Chạy `--refresh-facts` trước nếu sau 2026-12-16
 
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
