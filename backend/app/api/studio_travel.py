@@ -385,8 +385,10 @@ def _claim(record) -> Optional[dict]:
 
 def claim_flags(script: dict) -> list:
     """Scene numbers / "caption" still flagged. An edit made on Studio drops the record, so none is out of date."""
+    blocking = ("flag", "unchecked") if script.get("hook_style") == "answer_first" else ("flag",)   # DR-0023
+
     def flagged(record) -> bool:
-        return isinstance(record, dict) and record.get("status") == "flag"
+        return isinstance(record, dict) and record.get("status") in blocking
     out = [n for n, s in enumerate(script.get("segments") or [], 1) if flagged(s.get("claim_check"))]
     return out + (["caption"] if flagged(script.get("caption_check")) else [])
 

@@ -1135,7 +1135,7 @@ def keep_claim(folder: str, req: ClaimKeep):
             record = script.get("caption_check")
         else:
             record = segments[req.index].get("claim_check") if 0 <= req.index < len(segments) else None
-        if not isinstance(record, dict) or record.get("status") != "flag" or record.get("hash") != req.seen:
+        if not isinstance(record, dict) or record.get("status") not in ("flag", "unchecked") or record.get("hash") != req.seen:
             raise HTTPException(status_code=409, detail="Cảnh báo đã đổi, tải lại trang")
         record["status"] = "kept"
         record["at"] = datetime.now().isoformat(timespec="seconds")
@@ -1192,8 +1192,10 @@ def approve(folder: str):
             raise HTTPException(status_code=409, detail=f"Còn cảnh {', '.join(map(str, unseen))} chưa xác nhận hình. "
                                 "Xem từng hình rồi bấm Dùng hình này hoặc Hình sai, đổi hình khác.")
         if studio_travel.claim_flags(script):
-            raise HTTPException(status_code=409, detail="Còn cảnh báo soát lời chưa xử lý. "
-                                "Sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
+            raise HTTPException(status_code=409, detail="Còn cảnh báo soát lời chưa xử lý"
+                                + (" (video mở đầu bằng câu trả lời: máy chưa soát được cũng phải có người đọc đối chiếu câu trích). "
+                                   if script.get("hook_style") == "answer_first" else ". ")
+                                + "Sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
     return _start_job("approve", path, ["--approve"], lambda: _not_staged_or_409(path))
 
 

@@ -1464,9 +1464,11 @@ Return only JSON, compact on one line, under 900 tokens, with one entry for EVER
 
 
 def pending_claims(script: dict, facts: list) -> list:
-    """Ids (scene number or "caption") flagged on their CURRENT words and not yet accepted by a person."""
+    """Ids (scene number or "caption") flagged on their CURRENT words and not yet accepted by a person.
+    answer_first (DR-0023): the early answer must be read by a person, so "unchecked" blocks like "flag"."""
+    blocking = ("flag", "unchecked") if script.get("hook_style") == "answer_first" else ("flag",)
     return [iid for holder, key, iid, fields, quotes in _claim_items(script, facts)
-            if (holder.get(key) or {}).get("status") == "flag" and holder[key].get("hash") == _claim_hash(fields, quotes)]
+            if (holder.get(key) or {}).get("status") in blocking and holder[key].get("hash") == _claim_hash(fields, quotes)]
 
 
 # ---------------------------------------------------------------------------
@@ -2811,7 +2813,9 @@ def approve(d: Path, keep_local: bool = False) -> int:
     flagged = pending_claims(script, facts)
     if flagged:
         where = ", ".join("chữ đăng kèm" if i == "caption" else f"cảnh {i}" for i in flagged)
-        log(f"❌ Còn cảnh báo soát lời chưa xử lý ({where}). Mở Studio: sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
+        log(f"❌ Còn cảnh báo soát lời chưa xử lý ({where}). Mở Studio: sửa lời hoặc bấm Đúng rồi, giữ nguyên."
+            + (" Video mở đầu bằng câu trả lời nên máy chưa soát được cũng phải có người đọc đối chiếu câu trích."
+               if script.get("hook_style") == "answer_first" else ""))
         return EXIT_NOT_READY
     errs = check_script(script, facts, snap, topic["question"], strict=False)
     if errs:
@@ -2883,6 +2887,10 @@ def run_row(row: dict, args, base_dir: Path, tab: str) -> dict:
     if hook_style not in HOOK_STYLES:   # C-0023-3: stop before Groq and before any folder
         msg = f"Ô hook_style chỉ nhận trống, question hoặc answer_first (đang là '{hook_style[:30]}')"
         log(f"❌ {question[:60]}: {msg}")
+        _set_sheet_status({"question": question, "tab": tab,
+                           "destination": row.get("destination", "").strip() or _default("TRAVEL_DESTINATION", "destination", args.destination),
+                           "audience": row.get("audience", "").strip() or _default("TRAVEL_AUDIENCE", "audience", args.audience)},
+                          "error")   # a non-empty status keeps the row out of the next pending list
         return {"status": "error", "error": msg}
     try:
         dest = row.get("destination", "").strip() or _default("TRAVEL_DESTINATION", "destination", args.destination)

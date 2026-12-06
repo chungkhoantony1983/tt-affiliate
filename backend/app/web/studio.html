@@ -749,7 +749,8 @@ function creditLine(c) {
 // DR-0017 addendum: what the AI second reading found, beside the quote. All model text goes through esc().
 function claimMarkup(claim, index, factIds) {
   if (!claim) return "";
-  if (claim.status === "unchecked") return '<div class="hint">Chưa soát được lời với câu trích. Tự đối chiếu trước khi duyệt, hoặc bấm Dựng lại video để máy soát lại.</div>';
+  if (claim.status === "unchecked") return `<div class="hint">Chưa soát được lời với câu trích. Tự đối chiếu với câu trích trước khi duyệt, hoặc bấm Dựng lại video để máy soát lại.
+    <div class="acts"><button type="button" class="btn small" data-keep="${index}">Đúng rồi, giữ nguyên</button></div></div>`;
   if (claim.status === "kept") return '<div class="hint">Bạn đã xác nhận giữ nguyên lời này.</div>';
   const quotes = current.facts.filter((f) => factIds.includes(f.id)).map((f) => `<div>Câu trích: “${esc(f.quote)}”</div>`).join("");
   const found = claim.problems.map((p) => `<li><b>${esc(p.phrase)}</b>: ${esc(p.reason)}</li>`).join("");

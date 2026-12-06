@@ -71,6 +71,14 @@ args = type("A", (), {"destination": "vn", "audience": "en-us", "keep_local": Fa
 r = travel.run_row({"question": Q, "pillar": "prep", "hook_style": "foo"}, args, T / "out", "Travel")
 assert r["status"] == "error" and "answer_first" in r["error"] and not calls and not (T / "out").exists(), r
 logs.clear()
+# bad value is written as status "error" on the sheet row (so the row leaves the pending list)
+written = []
+travel._set_sheet_status = lambda topic, status, **kw: written.append((topic["question"], status))
+travel.run_row({"question": Q, "pillar": "prep", "hook_style": "foo"}, args, T / "out", "Travel")
+assert written == [(Q, "error")], written
+rows_csv = T / "q.csv"
+rows_csv.write_text("question,status\nA?,error\nB?,\n", encoding="utf-8")
+assert [r["question"] for r in travel._csv_rows(str(rows_csv))] == ["B?"]   # "error" is skipped when picking rows
 
 # D-14: [HOOK_LONG] when the hook audio is over 3 s (real mp3 made by ffmpeg, no TTS service)
 import imageio_ffmpeg  # noqa: E402
@@ -97,6 +105,22 @@ d.mkdir()
 sc = {"hook_style": "answer_first", "caption": "c", "hashtags": [], "segments": [{"kind": "hook", "line": Q}], "media": []}
 travel.write_post_kit(d, sc, [], SNAP)
 assert "Kiểu mở đầu (hook_style): answer_first" in (d / "post.txt").read_text("utf-8")
+
+# answer_first: "unchecked" soát lời blocks approval like "flag"; question keeps the old behaviour
+facts = [{"id": "f1", "claim": "c", "quote": "It costs 25 USD."}]
+def checked(style, status):
+    sc = {"hook_style": style, "caption": "c", "segments": [
+        {"kind": "answer", "line": "It costs 25 USD.", "subs": {"vi": "x"}, "text": "t", "card_text": "t", "fact_ids": ["f1"]}]}
+    items = travel._claim_items(sc, facts)
+    for holder, key, iid, fields, quotes in items:
+        holder[key] = {"hash": travel._claim_hash(fields, quotes), "status": status}
+    return sc
+for status, af_blocks in (("unchecked", True), ("flag", True), ("kept", False), ("ok", False)):
+    assert bool(travel.pending_claims(checked("answer_first", status), facts)) is af_blocks, status
+    assert bool(travel.pending_claims(checked("question", status), facts)) is (status == "flag"), status
+from app.api import studio_travel  # noqa: E402
+assert studio_travel.claim_flags(checked("answer_first", "unchecked")) and not studio_travel.claim_flags(checked("question", "unchecked"))
+assert not studio_travel.claim_flags(checked("answer_first", "kept"))
 
 # D-16: Studio row list returns hook_style
 from fastapi.testclient import TestClient  # noqa: E402
