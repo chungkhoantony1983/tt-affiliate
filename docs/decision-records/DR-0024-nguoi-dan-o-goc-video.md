@@ -28,6 +28,17 @@ Số DR: đã fetch và quét mọi ref local/remote và mọi worktree ngày 20
 - **Ràng buộc ngoài**: không đổi `app.html` (đang xét duyệt TikTok). Shopee tạm dừng. Kênh chưa có quyền affiliate (TODO.md), nên người dẫn chưa đo được bằng đơn hàng, chỉ bằng giữ chân người xem.
 - **Máy cloud không gọi được** Hedra/fal/HeyGen (proxy) và không có GPU. Mọi việc lip-sync chạy thật trên máy nhà (Mac).
 
+### 1.0 Clip mẫu 02 (người dùng gửi 2026-12-06)
+
+Người dùng gửi một clip 43,5 s "giống Kallaway", người dẫn trong đó là AI mấp máy môi. Chỉ xem được khung hình 1 giây/lần, **không nghe được tiếng**, không biết clip dùng công cụ nào. Chi tiết: `/mnt/project-files/clip-mau/mau-02/cong-thuc.md`.
+
+- Người dẫn **toàn màn hình** ở hook (0–2 s) và 1–2 s đầu mỗi chương ("Đầu tiên là / Tìm thông tin", "Thứ hai là / Soạn yêu cầu"), tổng khoảng 11/44 s (~25%).
+- Một lần **chia đôi** (minh hoạ 55% trên, mặt người 45% dưới) nối hook sang nội dung.
+- Phần còn lại là minh hoạ toàn màn hình, **không có mặt người, không có ô nhỏ ở góc**.
+- Bộ đếm "Câu 0n/03", checklist tích dần, CTA bấm Theo dõi + bình luận từ khoá.
+
+Hệ quả cho DR: kiểu mẫu 02 cần môi mấp máy, vì mặt người toàn màn hình mà đứng im thì lộ ngay là ảnh tĩnh. Ô nhỏ ở góc (GĐ1) vẫn dùng ảnh tĩnh được, vì ô nhỏ nên ít bị để ý. Vì vậy DR có **hai kiểu bố cục**: `goc` (ô nhỏ suốt video, GĐ1, $0) và `xen_ke` (kiểu mẫu 02, GĐ2, cần lip-sync). Lip-sync chỉ làm các đoạn toàn màn hình, khoảng 25% thời lượng: video 40 s ≈ 10 s ≈ $0,25–0,63 với Hedra, $1,60 với OmniHuman (giá bên thứ ba, § 1.1).
+
 ### 1.1 Cách làm người nói và chi phí
 
 Giá lấy từ bài tổng hợp bên thứ ba (nereo.io, 10/2026; agentpedia.codes, 2/12/2026; fal.ai/learn OmniHuman 1.5). **Phải kiểm lại trang giá chính thức trước khi trả tiền.** Ước tính cho video 40 s; "hook + CTA" = khoảng 8 s người dẫn hiện to.
@@ -54,12 +65,12 @@ Lượt Gemini/Groq: **0** cho mọi cách (người dẫn dùng audio đã có)
 | Q-4 | Người dẫn chỉ hiện khi **giới tính khớp giọng** của video: sản phẩm/chủ đề/bài tập so `script.json → voice_persona` (`nu_nam` = nữ, `nam_bac` = nam); du lịch so `script.json → voice` với `audiences/<mã>.json → voices.edge.<gender>.voice`. Không khớp → không chồng, `[PRESENTER_SKIPPED] voice_mismatch`, Studio báo bằng lời. Không tự đổi giọng |
 | Q-5 | Ô người dẫn: hình tròn (mặc định, Q-2 hỏi lại), đường kính 300 px (cho phép 220–400), viền trắng 6 px. Vị trí chọn theo danh sách `positions` trong JSON, lấy ô **đầu tiên** không chạm (a) vùng ngoài an toàn DR-0003, (b) khung bao của mọi lớp chữ trong cảnh (hook, phụ đề cụm `CAPTION_Y`, giá, CTA, dòng minh bạch, phụ đề travel `SUB_Y`..`SUB_Y+SUB_H`, chữ to travel, nhãn "AI-generated image", khung góc quay bài tập). Không ô nào hợp lệ → cảnh đó không có người dẫn, `[PRESENTER_HIDDEN] scene=N` |
 | Q-6 | Chuyển động GĐ1 (cách A): thở nhẹ (phóng 1,00 ↔ 1,02, chu kỳ 4 s), viền sáng màu nhấn khi audio cảnh có tiếng (ngưỡng biên độ, cùng `decode_audio` đã có), tắt khi im. Tất định: dựng lại cho cùng khung hình |
-| Q-7 | Hiện ở mọi cảnh trừ `cta` (sản phẩm: nhường chỗ CTA/giỏ hàng) và cảnh thẻ chữ du lịch (`provider: card`). Có phóng to toàn màn hình lúc hook hay không: chờ Q-3, GĐ1 **không** phóng to |
+| Q-7 | `presenter.layout` = `goc` (GĐ1) hoặc `xen_ke` (GĐ2). `goc`: ô hiện ở mọi cảnh trừ `cta` (sản phẩm: nhường chỗ CTA/giỏ hàng) và cảnh thẻ chữ du lịch (`provider: card`). `xen_ke` (theo clip mẫu 02, § 1.0): người dẫn toàn màn hình ở cảnh hook và 1–2 s đầu mỗi cảnh mở chương, một khung chia đôi (minh hoạ trên 55%, mặt dưới 45%) ở cảnh thứ hai, các đoạn còn lại không có mặt người; chỉ bật khi có clip lip-sync cho các đoạn đó, thiếu clip thì video đó tự dùng `goc`, log `[LIPSYNC_FALLBACK] layout` |
 | Q-8 | Điểm cắm: một module mới `presenter.py` (Pillow + stdlib, không import `demo.py`) làm: đọc JSON, kiểm ảnh, cắt tròn, chọn vị trí (nhận danh sách khung chữ), sinh chuỗi filter FFmpeg. Mỗi bộ dựng gọi nó **trong lệnh FFmpeg đã có**: `video_motion.render` ở bước đốt chữ sau khi nối (thêm một `overlay` cuối); `travel.render` ở lệnh dựng từng cảnh (vì lệnh nối dùng `-c:v copy`); `exercise.render` sau `[vout]` trước khi mã hoá. Không thêm lần mã hoá lại |
 | Q-9 | Studio: ở trang video có ô "Người dẫn": Tắt / chọn nhân vật (lọc theo loại video), chọn ảnh, chọn vị trí (Tự động / từng góc). Lưu bằng `PUT /api/studio/videos/{folder}` (thêm trường `presenter`) rồi nút "Dựng lại video". Danh sách nhân vật: `GET /api/studio/presenters` (chỉ đọc JSON, trả ảnh xem trước đã cắt nhỏ). Không có chỗ tải ảnh người lên qua Studio ở GĐ1 (thêm nhân vật dùng skill `/nguoi-dan`) |
 | Q-10 | `post.txt` khi có người dẫn: thêm dòng `[ ] Video có người dẫn do AI tạo (<tên nhân vật>): BẮT BUỘC bật nhãn 'Nội dung do AI tạo'`. Không thêm chữ "AI" lên ô người dẫn trên video (Q-6 hỏi lại) |
 | Q-11 | Người dẫn là **người dẫn chuyện, không phải người chứng thực**. Prompt kịch bản đã cấm bịa trải nghiệm; GĐ1 thêm kiểm sau khi viết: khi `presenter.on`, câu có "tôi đã dùng / mình đã dùng / tôi đã đi / I tried / I visited / I've been" → log `[PRESENTER_CLAIM]` và Studio hiện cờ "Người dẫn nói như đã trải nghiệm"; chặn Duyệt (Studio 409; `--approve` exit 4 như các cổng "chưa sẵn sàng" hiện có) cho tới khi sửa lời |
-| Q-12 | GĐ2: `PRESENTER_LIPSYNC=none` (mặc định). Khi đặt provider: chỉ gửi audio của cảnh hook (và CTA nếu Q-3 đồng ý); kết quả lưu `PRESENTER_DIR/_cache/<sha256(ảnh+audio+provider)>.mp4`; sổ chi `storage/presenter-spend.json`; vượt `PRESENTER_BUDGET_USD` (tháng) / lỗi / quá `PRESENTER_LIPSYNC_TIMEOUT_S` → dùng GĐ1 cho cảnh đó, log `[LIPSYNC_FALLBACK] <lý do>`. Gọi provider chạy trước khi dựng, ngoài lệnh FFmpeg. GĐ2 làm ở PR riêng, sau khi người dùng chọn provider |
+| Q-12 | GĐ2: `PRESENTER_LIPSYNC=none` (mặc định). Khi đặt provider: chỉ gửi audio của các đoạn người dẫn toàn màn hình của `xen_ke` (hook + đầu chương, ~25% thời lượng); kết quả lưu `PRESENTER_DIR/_cache/<sha256(ảnh+audio+provider)>.mp4`; sổ chi `storage/presenter-spend.json`; vượt `PRESENTER_BUDGET_USD` (tháng) / lỗi / quá `PRESENTER_LIPSYNC_TIMEOUT_S` → dùng GĐ1 cho cảnh đó, log `[LIPSYNC_FALLBACK] <lý do>`. Gọi provider chạy trước khi dựng, ngoài lệnh FFmpeg. GĐ2 làm ở PR riêng, sau khi người dùng chọn provider |
 | Q-13 | Video thơ (`poetry.py`) và CapCut (`capcut_export.py`) **không** có người dẫn trong DR này |
 
 ### 2.1 Nhân vật → loại video → giọng hiện có
@@ -230,7 +241,7 @@ Mới: `presenter.py`, `content/presenters/*.json` (4), `scripts/selfcheck_prese
 
 - Không lip-sync trong GĐ1; không gọi API trả tiền nào khi chưa có trả lời Q-4.
 - Không thêm giọng/persona TTS mới, không đọc lại giọng vì người dẫn (C-0024-2). Giọng trung niên (Q-8) là DR khác nếu cần.
-- Không phóng to người dẫn toàn màn hình, không đổi bố cục chữ hiện có (chờ Q-3).
+- GĐ1 không phóng to người dẫn toàn màn hình, không đổi bố cục chữ hiện có. Bố cục `xen_ke` (kiểu clip mẫu 02) thuộc GĐ2.
 - Không tải ảnh người lên qua Studio; không commit ảnh; không cho người dẫn ở video thơ, CapCut, `app.html`.
 - Không tạo ảnh nhân vật mới bằng API (người dùng tạo trong Gemini app, $0).
 
@@ -240,8 +251,8 @@ Mới: `presenter.py`, `content/presenters/*.json` (4), `scripts/selfcheck_prese
 |---|---------|----------------|---------|
 | Q-1 | IMG_6596 (áo khoác đen, Hội An) có phải cùng cô gái với IMG_6595/6605 không? | Nếu không chắc: bỏ khỏi P1 (C-0024-3) | |
 | Q-2 | Ô hình gì, góc nào ưu tiên: tròn hay vuông bo góc; trên-phải hay giữa-trái? | Tròn 300 px, ưu tiên trên-phải rồi giữa-trái | |
-| Q-3 | Ô hiện suốt video hay chỉ một số cảnh? Có muốn người dẫn phóng to toàn màn hình lúc hook (kiểu Kallaway) không? | GĐ1 hiện mọi cảnh trừ CTA, không phóng to; phóng to chỉ có ý nghĩa khi có lip-sync | |
-| Q-4 | Có chịu trả tiền lip-sync không? Trần bao nhiêu $/tháng? Provider nào? | Chưa trả cho tới khi kênh có đơn; nếu trả: Hedra, chỉ hook, trần $10/tháng (hook 4 s ≈ $0,10–0,25/video, tức 40–100 video theo giá bên thứ ba) | |
+| Q-3 | Clip mẫu 02 cho người dẫn toàn màn hình ở hook và đầu chương, không có ô góc. Anh muốn đích đến là kiểu đó (`xen_ke`, cần lip-sync trả tiền) hay ô nhỏ suốt video (`goc`, $0)? | Làm `goc` trước ($0, đo giữ chân người xem), rồi `xen_ke` ở GĐ2 khi duyệt chi phí | |
+| Q-4 | Có chịu trả tiền lip-sync không? Trần bao nhiêu $/tháng? Provider nào? | Nếu trả: Hedra, chỉ các đoạn toàn màn hình của `xen_ke` (~10 s/video ≈ $0,25–0,63), trần $10/tháng ≈ 16–40 video theo giá bên thứ ba. Thử trước 1 video ở gói rẻ nhất để so với clip mẫu 02 | |
 | Q-5 | Video du lịch có P1 thì đổi giọng sang nữ (`en-US-AvaNeural`) không? Đổi mặc định cho mọi video du lịch hay chỉ video có người dẫn? | Chỉ video có người dẫn (thêm lựa chọn giọng theo video ở PR làm P1) | |
 | Q-6 | Có cần chữ nhỏ "AI" trên ô người dẫn ngoài nhãn TikTok không? | Không, chỉ bật nhãn TikTok (checklist) | |
 | Q-7 | Video sản phẩm giọng nữ (`nu_nam`: bếp, làm đẹp, thời trang) dùng người dẫn nào? | Tạm không có người dẫn; nếu muốn, tạo thêm một cô gái trẻ Việt (JSON mới) | |

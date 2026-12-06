@@ -40,7 +40,7 @@ Nhân vật ban đầu và giọng tương ứng: xem DR-0024 § 2.1.
 ## Cài đặt theo video (`script.json → presenter`)
 
 ```json
-{"id": "chang-trai-san-pham", "image": 0, "position": "auto", "on": true}
+{"id": "chang-trai-san-pham", "image": 0, "position": "auto", "layout": "goc", "on": true}
 ```
 
 - Không có trường này hoặc `on: false` = không có người dẫn, lệnh FFmpeg giống hệt trước DR (D-11).
@@ -85,3 +85,7 @@ Không đụng: `app.html`, `poetry.py`, `capcut_export.py`.
 - `scripts/selfcheck_presenter.py` (ảnh giả, không cần ảnh người thật): vị trí, giao khung chữ, lỗi ảnh/hash/JSON.
 - Khung hình: `scripts/review_frames.py <thư mục>`; dựng trên bản sao bằng skill `sandbox-render`.
 - Cách thêm nhân vật, bật cho một video: skill `/nguoi-dan` (`agent/commands/nguoi-dan.md`).
+
+## Bố cục `xen_ke` (GĐ2, theo clip mẫu 02)
+
+`layout: "goc"` là ô nhỏ suốt video (GĐ1). `layout: "xen_ke"` theo clip mẫu 02 (`/mnt/project-files/clip-mau/mau-02/cong-thuc.md`): người dẫn toàn màn hình ở hook và 1–2 s đầu mỗi chương, một khung chia đôi (minh hoạ trên 55%, mặt dưới 45%) ở cảnh thứ hai, còn lại là minh hoạ không có mặt người. `xen_ke` chỉ dùng khi đã có clip lip-sync cho mọi đoạn toàn màn hình; thiếu thì cả video dùng `goc` (DR-0024 Q-7, Q-12).
