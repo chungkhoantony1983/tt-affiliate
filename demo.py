@@ -1331,13 +1331,14 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
     changed = []
     for i, seg in enumerate(script["segments"]):
         path = out_dir / f"audio_{i}.mp3"
-        if not path.exists():
+        if not path.exists() or seg.get("clean_size") == path.stat().st_size:  # already cleaned: never trim twice
             continue
         pcm = subprocess.run([_ffmpeg_bin(), "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1",
                               "-ar", str(GEMINI_TTS_RATE), "-"], capture_output=True, check=True,
                              timeout=video_motion.SCENE_TIMEOUT_S).stdout
         trimmed = _trim_gemini_edges(pcm)
         if len(pcm) - len(trimmed) < GEMINI_TTS_RATE // 50 * 2:  # under one 20 ms window: nothing cut
+            seg["clean_size"] = path.stat().st_size
             continue
         wav = path.with_suffix(".wav")
         with wave.open(str(wav), "wb") as w:
@@ -1349,6 +1350,7 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
                        check=True, timeout=video_motion.SCENE_TIMEOUT_S)
         wav.unlink()
         seg["duration"] = float(MP3(str(path)).info.length)
+        seg["clean_size"] = path.stat().st_size
         changed.append(i)
     if changed:
         print(f"🔇 Removed the Gemini click/burst from scenes {[i + 1 for i in changed]}")
@@ -2435,7 +2437,10 @@ def save_script(out_dir: Path, script: dict) -> None:
 
 def render_and_check(out_dir: Path, script: dict, product: dict) -> list:
     """Render video.mp4, refresh prompts.txt; return the story scenes still missing an image."""
-    clean_gemini_audio(script, out_dir)  # idempotent; fresh Gemini clips can keep a burst the first trim missed (#90)
+    try:  # the one place a render cleans audio (#90); a failure here must not stop the render
+        clean_gemini_audio(script, out_dir)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        print(f"   ⚠️  audio click clean-up skipped: {str(e)[:100]}")
     render_video(script, product, str(out_dir / "video.mp4"))
     script.pop("needs_render", None)  # set by the Studio page when an edit needs a new render
     save_script(out_dir, script)
@@ -2523,7 +2528,6 @@ def rerender(out_dir: Path, skip_approval: bool) -> dict:
     print("\n" + "=" * 60)
     print(f"🔁 Re-render: {product['name']}  ({out_dir})")
     print("=" * 60)
-    clean_gemini_audio(script, out_dir)
     return finish(out_dir, script, product, skip_approval)
 
 
@@ -2557,7 +2561,6 @@ def render_only(out_dir: Path, revoice_all: str = None, reread_slow: bool = Fals
         model = next((s["tts_model"] for s in script["segments"] if s.get("tts_model")), None)
         reread_slow_lines(script["segments"], out_dir, script.get("voice_persona") or "nu_nam",
                           model or gemini_tts_models()[0])
-    clean_gemini_audio(script, out_dir)
     save_script(out_dir, script)  # keep new audio metadata even if the render below fails
     (out_dir / "post.txt").unlink(missing_ok=True)  # a new video needs a new approval
     missing = render_and_check(out_dir, script, product)
@@ -2765,7 +2768,6 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
     _finish_rename(out_dir, plan_path)
 
     script = _read_json(sp)
-    clean_gemini_audio(script, out_dir)
     script.pop("stage")
     (out_dir / "post.txt").unlink(missing_ok=True)   # a new layout needs a new approval
     return finish(out_dir, script, product, False)

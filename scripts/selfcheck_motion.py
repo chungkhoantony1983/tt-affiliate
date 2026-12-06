@@ -307,6 +307,18 @@ print("10 prompts OK")
 import inspect   # #90: every render path, including a fresh --continue voicing, strips the Gemini burst first
 assert "clean_gemini_audio(" in inspect.getsource(demo.render_and_check)
 print("11 burst clean before render OK")
+import math, struct, subprocess as _sp   # fake clip: long speech, silence, a short loud word at the end
+_rate = demo.GEMINI_TTS_RATE
+def _tone(sec, amp): return b"".join(struct.pack("<h", int(amp * math.sin(i * 0.3))) for i in range(int(_rate * sec)))
+_pcm = _tone(1.5, 8000) + b"\0\0" * int(_rate * 0.1) + _tone(0.1, 8000)
+_d = Path(T) / "clean2"; _d.mkdir()
+_sp.run([demo._ffmpeg_bin(), "-v", "error", "-y", "-f", "s16le", "-ar", str(_rate), "-ac", "1", "-i", "-",
+         str(_d / "audio_0.mp3")], input=_pcm, check=True)
+_sc = {"tts_provider": "gemini", "segments": [{"duration": 1.7}]}
+demo.clean_gemini_audio(_sc, _d)
+_h = (_d / "audio_0.mp3").read_bytes()
+assert demo.clean_gemini_audio(_sc, _d) == [] and (_d / "audio_0.mp3").read_bytes() == _h
+print("12 second clean leaves the file alone OK")
 
 shutil.rmtree(T, ignore_errors=True)
 print("ALL OK")
