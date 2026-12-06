@@ -248,6 +248,11 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [x] Code xong: `demo.py --suggest-json`, `POST /suggest-concepts`, 3 thẻ trên Studio, thêm ảnh SKU/mô tả; `scripts/selfcheck_concepts.py` OK
 - [ ] **[Bạn]** thử 1 link TikTok đọc được trang đầy đủ (kiểm ảnh SKU/mô tả) và xem giao diện 3 thẻ trên Studio
 
+### M2k — Hook cho video chủ đề và du lịch, đo theo kiểu hook (DR-0023, issue #89, 2026-12-06)
+
+- [ ] DR-0023 chờ duyệt: gợi ý 3 hook cho form Bài tập; cột `hook_style` tab Travel (`question` | `answer_first`, câu trả lời có nguồn ở cảnh 2, giữ luật bridge C-0010-4); `post.txt` ghi `hook_style`
+- [ ] **[Bạn]** Thử T-A (H2) / T-B (H4) / T-C (H7) theo DR-0023 § 2.1. Sau 48 giờ ghi vào § 4: cột Hook style lấy từ `post.txt`, Ghi chú theo mẫu `xem hết X% · giữ 3s Y% · For You Z%`. Chạy `--refresh-facts` trước nếu sau 2026-12-16
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1
