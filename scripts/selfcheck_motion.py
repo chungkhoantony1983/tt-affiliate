@@ -3,6 +3,7 @@ failure handling, prompts.txt. Runs in a temp dir with synthetic voice and pictu
 Usage: .venv/bin/python scripts/selfcheck_motion.py   (prints ALL OK or the failed assert)
 """
 import hashlib
+import json
 import os
 import random
 import re
@@ -318,7 +319,27 @@ _sc = {"tts_provider": "gemini", "segments": [{"duration": 1.7}]}
 demo.clean_gemini_audio(_sc, _d)
 _h = (_d / "audio_0.mp3").read_bytes()
 assert demo.clean_gemini_audio(_sc, _d) == [] and (_d / "audio_0.mp3").read_bytes() == _h
-print("12 second clean leaves the file alone OK")
+_old_sig = _sc["segments"][0]["clean_size"]
+os.utime(_d / "audio_0.mp3", ns=(1, 1))   # a new clip of the same size is not "already cleaned"
+demo.clean_gemini_audio(_sc, _d)
+assert _sc["segments"][0]["clean_size"] != _old_sig == [len(_h), _old_sig[1]]
+print("12 second clean leaves the file alone; same-size new clip is rechecked OK")
+# render fails after a cut: script.json still gets the new duration + clean_size
+_d2 = Path(T) / "clean3"; _d2.mkdir(); shutil.copy(_d / "audio_0.mp3", _d2 / "audio_0.mp3")
+_sp.run([demo._ffmpeg_bin(), "-v", "error", "-y", "-f", "s16le", "-ar", str(_rate), "-ac", "1", "-i", "-",
+         str(_d2 / "audio_0.mp3")], input=_pcm, check=True)
+_s3 = {"tts_provider": "gemini", "segments": [{"duration": 9.0}]}
+(_d2 / "script.json").write_text(json.dumps(_s3))
+def _boom(*a, **k): raise RuntimeError("render failed")
+_old = demo.render_video; demo.render_video = _boom
+try:
+    demo.render_and_check(_d2, _s3, {})
+except RuntimeError:
+    pass
+demo.render_video = _old
+_saved = json.loads((_d2 / "script.json").read_text())["segments"][0]
+assert _saved.get("clean_size") and _saved["duration"] < 9.0
+print("13 script saved after a cut even if render fails OK")
 
 shutil.rmtree(T, ignore_errors=True)
 print("ALL OK")

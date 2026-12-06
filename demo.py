@@ -1319,6 +1319,12 @@ def gemini_tts_models(model: str = None) -> list:
     return out
 
 
+def _file_sig(path: Path) -> list:
+    """Size + mtime of a finished clip: a new clip with the same size still gets cleaned."""
+    st = path.stat()
+    return [st.st_size, st.st_mtime_ns]
+
+
 def clean_gemini_audio(script: dict, out_dir: Path) -> list:
     """Run the edge trim again on a Gemini video's existing audio files, so clips voiced before a
     trim fix lose their click on the next render without new TTS calls. Idempotent: a clean clip
@@ -1331,14 +1337,14 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
     changed = []
     for i, seg in enumerate(script["segments"]):
         path = out_dir / f"audio_{i}.mp3"
-        if not path.exists() or seg.get("clean_size") == path.stat().st_size:  # already cleaned: never trim twice
+        if not path.exists() or seg.get("clean_size") == _file_sig(path):  # already cleaned: never trim twice
             continue
         pcm = subprocess.run([_ffmpeg_bin(), "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1",
                               "-ar", str(GEMINI_TTS_RATE), "-"], capture_output=True, check=True,
                              timeout=video_motion.SCENE_TIMEOUT_S).stdout
         trimmed = _trim_gemini_edges(pcm)
         if len(pcm) - len(trimmed) < GEMINI_TTS_RATE // 50 * 2:  # under one 20 ms window: nothing cut
-            seg["clean_size"] = path.stat().st_size
+            seg["clean_size"] = _file_sig(path)
             continue
         wav = path.with_suffix(".wav")
         with wave.open(str(wav), "wb") as w:
@@ -1350,7 +1356,7 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
                        check=True, timeout=video_motion.SCENE_TIMEOUT_S)
         wav.unlink()
         seg["duration"] = float(MP3(str(path)).info.length)
-        seg["clean_size"] = path.stat().st_size
+        seg["clean_size"] = _file_sig(path)
         changed.append(i)
     if changed:
         print(f"🔇 Removed the Gemini click/burst from scenes {[i + 1 for i in changed]}")
@@ -2438,7 +2444,8 @@ def save_script(out_dir: Path, script: dict) -> None:
 def render_and_check(out_dir: Path, script: dict, product: dict) -> list:
     """Render video.mp4, refresh prompts.txt; return the story scenes still missing an image."""
     try:  # the one place a render cleans audio (#90); a failure here must not stop the render
-        clean_gemini_audio(script, out_dir)
+        if clean_gemini_audio(script, out_dir):
+            save_script(out_dir, script)  # a later render failure must not leave cut files with old durations
     except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
         print(f"   ⚠️  audio click clean-up skipped: {str(e)[:100]}")
     render_video(script, product, str(out_dir / "video.mp4"))
