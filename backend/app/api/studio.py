@@ -20,6 +20,7 @@ import signal
 import subprocess
 import sys
 import threading
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional, Union
@@ -1417,6 +1418,15 @@ class CreateVideoRequest(BaseModel):
     audience: Optional[str] = Field(None, max_length=200)
     outline: Optional[str] = Field(None, max_length=4000)
     voice_gender: Optional[str] = Field(None, max_length=10)   # auto | nam_bac | nu_nam
+    concept: Optional[dict] = None   # DR-0022: hook concept picked in Studio (product only)
+
+
+class SuggestRequest(BaseModel):
+    name: str = Field("", max_length=300)
+    price: Optional[int] = None
+    category: Optional[str] = Field(None, max_length=100)
+    selling_points: Optional[str] = Field(None, max_length=3000)
+    notes: Optional[str] = Field(None, max_length=2000)
 
 
 @router.get("/sheet-rows")
@@ -1743,6 +1753,48 @@ def _create_topic(req: CreateVideoRequest) -> dict:
                               "output_dir": str(video_paths.base_dir("sport"))})
 
 
+def _clean_concept(c) -> Optional[dict]:
+    """Keep only known string fields, capped (demo.clean_concept does the same again)."""
+    if not isinstance(c, dict) or not isinstance(c.get("hook"), str) or not c["hook"].strip():
+        return None
+    caps = {"hook_style": 20, "hook": 80, "opening_line": 140, "visual": 200, "image_prompt": 400}
+    if any(c.get(k) is not None and not isinstance(c[k], str) for k in caps):
+        return None
+    out = {k: (c.get(k) or "").strip()[:n] for k, n in caps.items()}
+    if out["hook_style"] not in ("question", "shock", "relatable", "bold_claim", "story"):   # = demo.CONCEPT_STYLES
+        out["hook_style"] = "question"
+    return out
+
+
+@router.post("/suggest-concepts", dependencies=[Depends(require_studio)])
+def suggest_concepts(req: SuggestRequest):
+    """DR-0022: 3 hook concepts from one Groq call, run as demo.py --suggest-json (C-0001-2)."""
+    name = (req.name or "").strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Hãy nhập Tên sản phẩm trước khi xin gợi ý.")
+    _validate_price(req.price)
+    _no_job_or_409()
+    points = [p.strip().lstrip("-• ").strip() for p in re.split(r"[\n|]+", req.selling_points or "") if p.strip()]
+    _logs_root().mkdir(parents=True, exist_ok=True)
+    path = _logs_root() / f"suggest-{uuid.uuid4().hex}.json"
+    _write_json(path, {"name": name, "price": req.price or 0, "category": (req.category or "").strip(),
+                       "selling_points": points, "notes": (req.notes or "").strip()})
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    try:
+        r = subprocess.run([sys.executable, str(DEMO), "--suggest-json", str(path)], cwd=str(REPO_ROOT),
+                           capture_output=True, text=True, timeout=90, env=env)
+        raw = json.loads(r.stdout.strip().splitlines()[-1])["concepts"] if r.returncode == 0 else None
+        concepts = [x for x in raw if isinstance(x, dict) and isinstance(x.get("hook"), str) and x["hook"].strip()
+                    and isinstance(x.get("opening_line"), str) and x["opening_line"].strip()] if isinstance(raw, list) else None
+    except (subprocess.TimeoutExpired, ValueError, KeyError, IndexError, TypeError, AttributeError):
+        concepts = None
+    finally:
+        path.unlink(missing_ok=True)
+    if not concepts:
+        raise HTTPException(status_code=502, detail="Chưa nhờ AI gợi ý được lúc này (có thể hết lượt Groq hoặc mạng chậm). Đợi một lát rồi bấm lại.")
+    return {"concepts": concepts}
+
+
 @router.post("/create", dependencies=[Depends(require_studio)])
 def create_video(req: CreateVideoRequest):
     import product_sources
@@ -1851,6 +1903,7 @@ def create_video(req: CreateVideoRequest):
         "selling_points": points or None,
         "notes": (req.notes or "").strip() or None,
         "voice": req.voice or None,
+        "concept": _clean_concept(req.concept),
         "output_dir": str(video_paths.base_dir("product")),
     }
     return _start_create_job(spec)

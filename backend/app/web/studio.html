@@ -884,6 +884,10 @@ function emptyCreateState() {
     sellingPoints: "",
     category: "Nhà cửa",
     notes: "",
+    concept: null,        // DR-0022: hook concept picked by the operator
+    suggestions: [],      // 3 concepts from POST /suggest-concepts
+    suggesting: false,
+    suggestErr: "",
   };
 }
 let createState = emptyCreateState();
@@ -1377,6 +1381,41 @@ function createSlotsMarkup() {
   }).join("") + addCard;
 }
 
+const HOOK_STYLE_LABELS = { question: "Đặt câu hỏi", shock: "Gây sốc nhẹ", relatable: "Đồng cảm", bold_claim: "Nêu điểm nổi bật", story: "Kể chuyện" };
+
+function conceptCardMarkup() {
+  const c = createState.concept, list = createState.suggestions;
+  const hero = createState.slots.map((sl, k) => sl
+    ? `<button type="button" class="btn small${k === 0 ? " primary" : ""}" data-c-hero="${k}" aria-pressed="${k === 0}" aria-label="Dùng ảnh ${k + 1} làm ảnh mở đầu"><img src="${esc(sl.url)}" alt="" style="width:44px;height:44px;object-fit:cover;vertical-align:middle"> Ảnh ${k + 1}</button>` : "").join(" ");
+  const cards = list.map((x, i) => {
+    const on = c && c.hook === x.hook && c.opening_line === x.opening_line;
+    return `<div class="slot-card" style="width:100%;max-width:none;text-align:left">
+      <div class="slot-title">Kịch bản ${i + 1} · ${esc(HOOK_STYLE_LABELS[x.hook_style] || x.hook_style)}</div>
+      <p><b>Chữ lớn:</b> ${esc(x.hook)}</p>
+      <p><b>Câu mở đầu:</b> ${esc(x.opening_line)}</p>
+      <p><b>Hình cần:</b> ${esc(x.visual)}</p>
+      ${x.image_prompt ? `<p class="hint">Hình này khó có từ ảnh sản phẩm. Bạn có thể tạo ảnh trong Gemini app rồi tải vào một ô ảnh ở Bước 2 (không tự tạo ảnh):</p>
+        <textarea rows="3" readonly aria-label="Mô tả để tạo ảnh">${esc(x.image_prompt)}</textarea>
+        <button type="button" class="btn small" data-c-copy="${i}">Sao chép mô tả</button>` : ""}
+      <p class="hint">AI không nhìn được ảnh, bạn chọn ảnh mở đầu hợp với kịch bản này (bấm ảnh để đưa lên ô Ảnh 1; ảnh đang là Ảnh 1 được đánh dấu):</p>
+      <div>${hero || "Chưa có ảnh ở Bước 2"}</div>
+      <div class="acts" style="margin-top:8px"><button type="button" class="btn ${on ? "" : "primary"}" data-c-pick="${i}" aria-pressed="${!!on}">${on ? "Đang dùng kịch bản này (bấm để bỏ)" : "Dùng kịch bản này"}</button></div>
+    </div>`;
+  }).join("");
+  return `<div class="card" id="c-concepts" tabindex="-1">
+    <h3>Gợi ý kịch bản mở đầu (không bắt buộc)</h3>
+    <p class="sub">AI đề xuất 3 cách mở đầu 3–5 giây để giữ người xem. Tốn 1-2 lượt Groq miễn phí, không tốn lượt giọng đọc. Cần nhập Tên sản phẩm trước.</p>
+    <button type="button" class="btn" id="b-suggest" ${createState.suggesting ? "disabled" : ""}>
+      ${createState.suggesting ? '<span class="spinner"></span>Đang nghĩ kịch bản…' : (list.length ? "Gợi ý lại 3 kịch bản" : "Gợi ý 3 kịch bản mở đầu")}
+    </button>
+    <div aria-live="polite" id="c-suggest-live">
+      ${createState.suggestErr ? `<div class="price-preview bad-text">${esc(createState.suggestErr)}</div>` : ""}
+      ${c ? `<div class="banner ok">Đang dùng kịch bản: "${esc(c.hook)}". Câu mở đầu: ${esc(c.opening_line)}</div>` : ""}
+    </div>
+    ${cards}
+  </div>`;
+}
+
 const NEXT_STEP_NOTE = "Bước tiếp theo: xem và sửa bố cục, rồi mới dựng video. Bước này chỉ dùng AI viết chữ (miễn phí), chưa tốn lượt giọng đọc.";
 const NOTES_SUGGEST = "Bài vận động nhẹ, không phải phương pháp chữa bệnh.";
 const OUTLINE_EXAMPLE = "Ngồi văn phòng cả ngày, vai gáy mỏi nhừ?\nHai tay nâng trời, giữ 3 nhịp thở\nKéo cung bắn chim, đổi bên\nLàm chậm, đau thì dừng\nLưu lại để tập mỗi sáng";
@@ -1571,6 +1610,7 @@ function renderCreate() {
         <textarea id="c-notes" rows="2" placeholder="Ví dụ: Không phải thiết bị y tế; khách hàng là người lớn tuổi...">${esc(createState.notes)}</textarea>
       </div>
 
+      ${conceptCardMarkup()}
       <div class="banner info">${NEXT_STEP_NOTE}</div>`}
     </div>`;
 
@@ -1579,7 +1619,66 @@ function renderCreate() {
   updateCreateBar();
 }
 
+async function suggestConcepts() {
+  syncCreateDomToState();
+  if (!createState.name.trim()) { showBanner("bad", "Hãy nhập Tên sản phẩm (Bước 3) trước khi xin gợi ý."); $("#c-name")?.focus(); return; }
+  createState.suggesting = true; createState.suggestErr = "";
+  renderCreate();
+  try {
+    const res = await api("/suggest-concepts", { method: "POST", json: {
+      name: createState.name.trim(), price: parsePriceRaw(createState.priceRaw).value ?? null,
+      category: createState.category.trim() || null, selling_points: createState.sellingPoints.trim() || null,
+      notes: createState.notes.trim() || null } });
+    createState.suggestions = res.concepts || [];
+    createState.concept = null;
+  } catch (e) { createState.suggestErr = e.message; }
+  createState.suggesting = false;
+  renderCreate();
+  $("#c-concepts")?.focus();
+}
+
+function pickConcept(i) {
+  const x = createState.suggestions[i];
+  if (createState.concept && createState.concept.hook === x.hook) { createState.concept = null; }
+  else { createState.concept = x; }
+  syncCreateDomToState();
+  renderCreate();
+  $(`[data-c-pick="${i}"]`)?.focus();
+}
+
+function setHeroSlot(k) {   // the chosen opening image becomes image 1 right away
+  if (k > 0 && createState.slots[k]) [createState.slots[0], createState.slots[k]] = [createState.slots[k], createState.slots[0]];
+  syncCreateDomToState();
+  renderCreate();
+  $("#main").querySelector('[data-c-hero="0"]')?.focus();
+}
+
+function bindConceptEvents() {
+  $("#b-suggest")?.addEventListener("click", suggestConcepts);
+  $("#main").querySelectorAll("[data-c-pick]").forEach((b) => b.addEventListener("click", () => pickConcept(+b.dataset.cPick)));
+  $("#main").querySelectorAll("[data-c-hero]").forEach((b) => b.addEventListener("click", () => setHeroSlot(+b.dataset.cHero)));
+  $("#main").querySelectorAll("[data-c-copy]").forEach((b) => b.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(createState.suggestions[+b.dataset.cCopy].image_prompt); b.textContent = "Đã sao chép"; }
+    catch { b.textContent = "Không sao chép được, hãy bôi đen và copy"; }
+  }));
+}
+
+function paintConceptCard() {   // repaint only the card so typing focus is kept
+  const el = $("#c-concepts");
+  if (!el) return;
+  el.outerHTML = conceptCardMarkup();
+  bindConceptEvents();
+}
+
+function clearConceptsOnEdit() {   // name / price / notes changed: the suggestions no longer match the product
+  if (!createState.suggestions.length && !createState.concept) return;
+  createState.suggestions = []; createState.concept = null; createState.suggestErr = "";
+  paintConceptCard();
+}
+
 function bindCreateEvents() {
+  bindConceptEvents();
+  ["#c-name", "#c-price", "#c-notes"].forEach((id) => $(id)?.addEventListener("input", clearConceptsOnEdit));
   $("#back")?.addEventListener("click", async () => {
     if (!(await leaveOk())) return;
     current = null; mode = null; dirty = false; banner = null;
@@ -1713,6 +1812,7 @@ async function fetchProductPreview() {
     if (!res.blocked) {
       createState.priceRaw = res.price ? formatVndDots(res.price) : (createState.priceRaw || "");
     }
+    createState.concept = null; createState.suggestions = []; createState.suggestErr = "";
     const imgs = res.images || [];
     createState.slots = Array.from({ length: Math.max(3, Math.min(imgs.length, MAX_PRODUCT_IMAGES)) }, (_, k) =>
       imgs[k] ? { url: imgs[k], source: imgs[k], uploaded: false } : null
@@ -1754,7 +1854,7 @@ function pickStagingImage(slot) {
       });
       createState.slots[slot] = { url: res.url, source: res.name, uploaded: true };
       const slotsEl = $("#c-slots");
-      if (slotsEl) { slotsEl.innerHTML = createSlotsMarkup(); bindCreateSlotEvents(); }
+      if (slotsEl) { slotsEl.innerHTML = createSlotsMarkup(); bindCreateSlotEvents(); paintConceptCard(); }
       updateCreateBar();
     } catch (e) { showBanner("bad", e.message); }
   };
@@ -1767,7 +1867,7 @@ async function removeStagingImage(slot) {
     await api(`/staging-image?slot=${slot}`, { method: "DELETE" });
     createState.slots[slot] = null;
     const slotsEl = $("#c-slots");
-    if (slotsEl) { slotsEl.innerHTML = createSlotsMarkup(); bindCreateSlotEvents(); }
+    if (slotsEl) { slotsEl.innerHTML = createSlotsMarkup(); bindCreateSlotEvents(); paintConceptCard(); }
     updateCreateBar();
   } catch (e) { showBanner("bad", e.message); }
 }
@@ -1847,6 +1947,7 @@ async function startCreate() {
     selling_points: createState.sellingPoints.trim() || null,
     notes: createState.notes.trim() || null,
     voice: createState.voice || null,
+    concept: createState.concept,
   };
   try {
     await api("/create", { method: "POST", json: payload });
