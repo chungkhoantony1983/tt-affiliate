@@ -970,6 +970,8 @@ def _voice(snap: dict) -> dict:
     return v["edge"][v["default"]]
 
 
+HOOK_STYLES = ("question", "answer_first")   # DR-0023 C-0023-3: the only values the Travel tab accepts
+HOOK_LONG_SECONDS = 3.0   # DR-0023 Q-7: past this the first answer of answer_first starts too late
 MAX_HOOK_WORDS = 10         # on-screen question of the hook scene (Studio uses the same number)
 MAX_SENTENCE_WORDS = 15     # spoken sentences of answer scenes
 
@@ -1006,7 +1008,8 @@ FACTS (id, claim, exact quote):
 
 STORY, in this order (JSON "segments"), each with "kind" and "beat":
 1. one "hook" (beat "hook"): the question.
-2. one "bridge" (beat "hook"): why the viewer should care or what is coming.
+{('2. NO bridge after the hook. The first answer comes right after the hook; its first sentence gives the direct answer (yes/no, the amount or the condition) taken from its cited fact.'
+ if topic.get('hook_style') == 'answer_first' else '2. one "bridge" (beat "hook"): why the viewer should care or what is coming.')}
 3. beat "a": the first half of the answer, as "answer" segments. For a question comparing two things, beat "a" is the first one.
 4. beat "b": the rest of the answer (the second thing), optionally opened by one "bridge" (beat "b").
 No ending: code adds it.
@@ -1064,10 +1067,11 @@ def hook_text(question: str, proposed: str) -> str:
     return " ".join(words[:MAX_HOOK_WORDS]) + "…"
 
 
-def _shape_story(segs: list) -> list:
+def _shape_story(segs: list, answer_first: bool = False) -> list:
     """Beats and bridges as DR-0015 § 4.7 allows them: hook first, beats only move forward (a, b), a bridge only
     right after the hook or in front of an answer, never two in a row for the same beat, and only one bridge when
-    there are 2 answers or fewer (a short video is not padded). Every scene of a beat shows the same subject."""
+    there are 2 answers or fewer (a short video is not padded). Every scene of a beat shows the same subject.
+    answer_first (DR-0023 Q-6, C-0023-2): no bridge ever follows the hook, whatever Groq wrote; later bridges stay."""
     hooks = [s for s in segs if s["kind"] == "hook"]
     body = [s for s in segs if s["kind"] != "hook"]
     answers = [s for s in body if s["kind"] == "answer"]
@@ -1079,13 +1083,15 @@ def _shape_story(segs: list) -> list:
     pending, used = None, set()
     for s in body:
         if s["kind"] == "bridge":
+            if answer_first and s["beat"] == "hook":
+                continue
             if s["beat"] == "hook" and out and out[-1]["kind"] == "hook" and "hook" not in used:
                 out.append(s)
                 used.add("hook")
             else:
                 pending = s
             continue
-        if pending and s["beat"] not in used:
+        if pending and s["beat"] not in used and not (answer_first and out[-1]["kind"] == "hook"):
             pending["beat"] = s["beat"]
             out.append(pending)
             used.add(s["beat"])
@@ -1147,7 +1153,7 @@ def build_script(raw: dict, topic: dict, snap: dict, facts: list = None) -> dict
         if seg["kind"] == "answer":
             seg["card_text"] = re.sub(r"\s+", " ", str(s.get("card_text") or "")).strip()[:120]
         segs.append(seg)
-    segs = _shape_story(segs)
+    segs = _shape_story(segs, topic.get("hook_style") == "answer_first")
     for seg in segs:
         seg["prompt_subject"] = seg["subject"]   # image_prompt describes this subject
         seg["original_prompt"] = {"subject": seg["subject"], "prompt": seg["image_prompt"]}
@@ -1165,6 +1171,7 @@ def build_script(raw: dict, topic: dict, snap: dict, facts: list = None) -> dict
     v = _voice(snap)
     return {
         "kind": "travel", "format": "story", "series": topic.get("series") or "",
+        "hook_style": topic.get("hook_style") or "question",
         "lang": snap["script_lang"], "destination": topic["destination"],
         "audience": topic["audience"], "pillar": topic["pillar"], "voice": v["voice"],
         "tts_provider": "edge", "hook": segs[0]["line"] if segs[0]["kind"] == "hook" else "",
@@ -2261,6 +2268,9 @@ def voice_segments(script: dict, snap: dict, out_dir: Path, indexes: list, tts=N
         seg["audio_line"] = seg["line"]
     script["voice"] = v["voice"]
     script["tts_provider"] = "edge"
+    hook = script["segments"][0]
+    if 0 in indexes and hook.get("kind") == "hook" and hook.get("duration", 0) > HOOK_LONG_SECONDS:
+        log(f"   ⚠️  [HOOK_LONG] {hook['duration']:.1f} giây: câu trả lời đến muộn, nên dùng câu hỏi ngắn hơn")
 
 
 # ---------------------------------------------------------------------------
@@ -2652,7 +2662,9 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
         "[ ] KHÔNG gắn sản phẩm / giỏ hàng (video này không bán hàng)\n"
         + ai_label
         + ("[ ] Dán credits ở trên vào bình luận ghim (có ảnh CC BY / BY-SA)\n" if cc else "")
-        + "[ ] Đăng → ghi lại số liệu 48 giờ sau vào TODO.md\n", encoding="utf-8")
+        + "[ ] Đăng → ghi lại số liệu 48 giờ sau vào TODO.md\n"
+        + f"\nKiểu mở đầu (hook_style): {script.get('hook_style') or 'question'}. Ghi vào TODO.md § 4 khi đăng.\n",
+        encoding="utf-8")
     log(f"\n📦 Upload kit ready: {path}")
     return path
 
@@ -2864,6 +2876,11 @@ def _csv_rows(path: str) -> list:
 def run_row(row: dict, args, base_dir: Path, tab: str) -> dict:
     question = row["question"].strip()
     pillar = row.get("pillar", "").strip()
+    hook_style = (row.get("hook_style") or "").strip().lower() or "question"
+    if hook_style not in HOOK_STYLES:   # C-0023-3: stop before Groq and before any folder
+        msg = f"Ô hook_style chỉ nhận trống, question hoặc answer_first (đang là '{hook_style[:30]}')"
+        log(f"❌ {question[:60]}: {msg}")
+        return {"status": "error", "error": msg}
     try:
         dest = row.get("destination", "").strip() or _default("TRAVEL_DESTINATION", "destination", args.destination)
         aud = row.get("audience", "").strip() or _default("TRAVEL_AUDIENCE", "audience", args.audience)
@@ -2873,7 +2890,7 @@ def run_row(row: dict, args, base_dir: Path, tab: str) -> dict:
         log(f"❌ {question[:60]}: {e}")
         return {"status": "error", "error": str(e)}
     topic = {"kind": "travel", "question": question, "destination": dest, "audience": aud, "pillar": pillar,
-             "series": series,
+             "series": series, "hook_style": hook_style,
              "source_urls": row.get("source_urls", "").strip(), "notes": row.get("notes", "").strip(),
              "facts_manual": row.get("facts_manual", "").strip(), "tab": tab,
              "created": datetime.now().isoformat(timespec="seconds"), "profile_snapshot": snap}

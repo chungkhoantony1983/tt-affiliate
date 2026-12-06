@@ -80,7 +80,11 @@ pc = {**base, "concept": c}
 assert "NGƯỜI DÙNG ĐÃ CHỌN" in demo._scenes_prompt(pc, segs, ["s1"], False)
 assert "NGƯỜI DÙNG ĐÃ CHỌN" in demo._scenes_prompt(pc, segs, ["s2"], True)
 assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt(pc, segs, ["s2"], False)
-assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt({**pc, "kind": "topic"}, segs, ["s1"], True)
+assert "NGƯỜI DÙNG ĐÃ CHỌN" in demo._scenes_prompt({**pc, "kind": "topic"}, segs, ["s1"], True)   # DR-0023 Q-3
+assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt({**base, "kind": "topic"}, segs, ["s1"], True)   # D-5
+# D-6: the picked concept overrides the hook_style Groq wrote; D-7: no concept keeps Groq's (fake Groq writes none)
+assert demo.generate_script({**base, "concept": {**c, "hook_style": "shock"}}, "simple")["hook_style"] == "shock"
+assert "hook_style" not in demo.generate_script(base, "simple")
 assert "NGƯỜI DÙNG ĐÃ CHỌN" not in demo._scenes_prompt(base, segs, ["s1"], True)
 print("3 generate_script / _scenes_prompt OK")
 
@@ -147,4 +151,55 @@ assert specs[2]["concept"] is None
 client.post("/api/studio/create", json={**body, "concept": {"hook": "h", "hook_style": "zzz"}}, headers=H)
 assert specs[3]["concept"]["hook_style"] == "question"
 print("5 API OK")
+
+# ---- DR-0023: topic videos
+topic_in = {"kind": "topic", "name": "Giãn lưng", "audience": "dân văn phòng", "outline": ["Mở đầu", "Hai tay nâng trời", "Kết"],
+            "notes": "Không nói quá"}
+tp = []
+demo._groq_complete = lambda prompt: tp.append(prompt) or json.dumps({"concepts": [{**good, "image_prompt": "must go"}] * 3})
+tout = demo.suggest_concepts(topic_in)
+assert len(tout) == 3 and all(x["image_prompt"] == "" for x in tout), tout          # D-1
+for need in ("Hai tay nâng trời", "KHÔNG hứa chữa bệnh", "KHÔNG nhắc giỏ hàng", "Không nói quá"):
+    assert need in tp[0], need
+assert "Điểm nổi bật" not in tp[0] and "TikTok Shop" not in tp[0]
+tc = demo.clean_concept({**good, "hook": "Mỏi vai gáy?", "hook_style": "relatable"})
+scene_reply = lambda sids: json.dumps({"scenes": {x: {"line": f"Lời {x}", "text": ""} for x in sids}, "hook": "Hook", "caption": "c", "hashtags": ["#a"]})
+for concept, want_style in ((tc, "relatable"), (None, "")):
+    prompts = []
+    demo._groq_complete = lambda prompt, p=prompts: p.append(prompt) or scene_reply(["s1", "s2", "s3"])
+    r = demo.run_topic({**topic_in, "outline": "a\nb\nc", "concept": concept}, T / "vids")        # D-4 / D-5
+    d = Path(r["dir"])
+    sj, pj = json.loads((d / "script.json").read_text("utf-8")), json.loads((d / "product.json").read_text("utf-8"))
+    assert sj["hook_style"] == want_style and (pj.get("concept") == concept if concept else "concept" not in pj), (sj, pj)
+    assert ("NGƯỜI DÙNG ĐÃ CHỌN" in prompts[0]) == bool(concept) and "giỏ hàng vàng" not in prompts[0]
+(d / "video.mp4").write_bytes(b"x")
+demo.publish_to_tiktok(str(d / "video.mp4"), {**sj, "hook_style": "relatable"}, pj)   # D-15 (topic)
+assert "Kiểu mở đầu (hook_style): relatable" in (d / "post.txt").read_text("utf-8")
+print("6 topic concepts OK")
+
+# API: topic validation happens before any subprocess (D-2); no X-Studio -> 403 (D-3)
+ran.clear()
+tb = {"kind": "topic", "name": "Giãn lưng", "outline": "a\nb\nc", "audience": "x"}
+assert client.post("/api/studio/suggest-concepts", json=tb).status_code == 403
+for bad_body in ({**tb, "outline": "chỉ một dòng"}, {**tb, "name": " "}, {**tb, "outline": "\n".join("x" * 5 for _ in range(13))},
+                 {**tb, "kind": "weird"}):
+    assert client.post("/api/studio/suggest-concepts", json=bad_body, headers=H).status_code == 400, bad_body
+assert not ran and not list((T / "storage" / "studio-logs").glob("suggest-*.json"))
+seen_in = []
+
+
+def topic_run(cmd, **kw):
+    seen_in.append(json.loads(Path(cmd[-1]).read_text("utf-8")))
+    return subprocess.CompletedProcess(cmd, 0, json.dumps({"concepts": out}) + "\n", "")
+
+
+studio.subprocess.run = topic_run
+assert client.post("/api/studio/suggest-concepts", json=tb, headers=H).status_code == 200
+assert seen_in[0]["kind"] == "topic" and seen_in[0]["outline"] == ["a", "b", "c"] and "price" not in seen_in[0], seen_in
+specs.clear()
+client.post("/api/studio/create", json={"kind": "topic", "name": "Giãn lưng", "outline": "a\nb\nc", "concept": {**good, "evil": 1}}, headers=H)
+assert specs[0]["concept"]["hook_style"] == "shock" and "evil" not in specs[0]["concept"], specs
+client.post("/api/studio/create", json={"kind": "topic", "name": "Giãn lưng", "outline": "a\nb\nc"}, headers=H)
+assert specs[1]["concept"] is None
+print("7 topic API OK")
 print("OK")

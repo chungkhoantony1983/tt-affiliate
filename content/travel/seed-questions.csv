@@ -1,4 +1,4 @@
-question,destination,audience,pillar,source_urls,notes,facts_manual,status,series
+question,destination,audience,pillar,source_urls,notes,facts_manual,status,series,hook_style
 "Do Americans need a visa for Vietnam?",vn,en-us,prep,"https://vietnam.travel/plan-your-trip/visa-requirements/
 https://vietnam.travel/faqs/","Video mẫu V-1. Hai trang vietnam.travel chỉ nói e-visa cấp cho mọi quốc tịch và liệt kê nước được miễn visa (không có Mỹ); không có câu nào nói thẳng 'người Mỹ cần visa'. travel.state.gov chặn tải tự động (403 ngày 2026-11-16): mở trang Vietnam trên travel.state.gov bằng trình duyệt, chép câu về visa vào cột facts_manual. Không dùng trang 'An official guide to e-Visas' (số cửa khẩu cũ, mâu thuẫn trang visa-requirements).",,
 "Do Canadians need a visa for Vietnam?",vn,en-us,prep,"https://travel.gc.ca/destinations/vietnam
