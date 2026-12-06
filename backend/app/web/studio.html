@@ -786,7 +786,7 @@ function travelSceneMarkup(s) {
     + (travelEnd(s) || !s.has_media || s.media_flag || s.subject === null ? ""
       : s.visual_ok ? '<span class="chip">Đã xác nhận hình</span>' : '<span class="chip re">Cần xem hình</span>');
   return `<div class="scene" data-scene="${s.index}">
-    <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(TRAVEL_KINDS[s.kind] || "Cảnh")}</span>${ids}${flags}
+    <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(TRAVEL_KINDS[s.kind] || "Cảnh")}</span>${ids}${flags}${reviewChip(current, s, s.index)}
       <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>
     <label class="f" for="line-${s.index}">Lời đọc</label>
     <textarea id="line-${s.index}" rows="3" data-line="${s.index}">${esc(s.line)}</textarea>
@@ -1973,7 +1973,7 @@ function render() {
     <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-${v.label}">${LABELS[v.label]}</span>
       <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
     ${v.label !== "view_only" && v.kind !== "travel" ? stepsMarkup(v.label === "approved" ? 3 : 2) : ""}
-    <div id="banner">${banner ? bannerMarkup() : ""}</div>${v.kind === "travel" ? travelStaleBanner(v) : ""}
+    <div id="banner">${banner ? bannerMarkup() : ""}</div>${reviewBar(v)}${v.kind === "travel" ? travelStaleBanner(v) : ""}
     <div id="voiceline"></div>`;
   const player = `<div class="player"><video id="vid" controls playsinline preload="metadata" src="${esc(v.video_url)}#t=0.1"></video></div>`;
 
@@ -2077,7 +2077,7 @@ function sceneMarkup(s) {
     ? `<div class="banner warn" role="status">Clip cảnh ${s.index + 1} không dùng được, video đang dùng ảnh. Hãy tải clip khác (MP4).</div>`
     : "";
   return `<div class="scene" data-scene="${s.index}">
-    <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(tag)}</span>
+    <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(tag)}</span>${reviewChip(current, s, s.index)}
       <span class="chip">${esc(SPEAKERS[s.speaker] || s.speaker)}</span>
       <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>
     <label class="f" for="line-${s.index}">Lời đọc</label>
@@ -2793,6 +2793,44 @@ function updateLayoutBar() {
   if ($("#b-lcancel")) $("#b-lcancel").onclick = () => askCancelLayout();
 }
 
+// DR-0024: agent review of the script. Flags only: nothing here blocks building or approving.
+function reviewScene(v, s, i) {
+  const r = v.review;
+  if (!r || r.stale || !Array.isArray(r.scenes)) return null;
+  return r.scenes.find((x) => (x.sid && x.sid === s.sid) || (x.sid === undefined && x.index === i)) || null;
+}
+function reviewChip(v, s, i) {
+  const x = reviewScene(v, s, i);
+  if (!x) return "";
+  const bad = x.nature === "flag" || x.voice === "flag", miss = x.images === "missing";
+  const tip = [...(x.problems || []), x.suggestion ? "Gợi ý: " + x.suggestion : ""].filter(Boolean).join(" | ");
+  return (bad ? `<span class="chip re" title="${esc(tip)}">Cần xem</span>` : '<span class="chip">Ổn</span>')
+    + (miss ? '<span class="chip re">Thiếu hình</span>' : "");
+}
+function reviewDetail(v, s, i) {
+  const x = reviewScene(v, s, i);
+  if (!x || !((x.problems || []).length || x.suggestion)) return "";
+  return `<div class="hint">${(x.problems || []).map((p) => `${esc(p)}`).join("<br>")}${x.suggestion ? `<br><i>Gợi ý: ${esc(x.suggestion)}</i>` : ""}</div>`;
+}
+function reviewBar(v) {
+  const r = v.review;
+  if (!r) return "";
+  const again = v.review_on ? ' <button type="button" class="btn small" data-review-again>Review lại</button>' : "";
+  if (r.status === "running") return '<div class="banner info" role="status">Đang review kịch bản… Tải lại trang sau ít phút để xem kết quả. Bạn vẫn sửa và dựng video được.</div>';
+  if (r.stale) return `<div class="banner info" role="status">Kết quả review cho bố cục cũ.${again}</div>`;
+  if (r.status === "error" || r.status === "skipped")
+    return `<div class="banner warn" role="status">Review lỗi: ${esc(r.reason === "busy" ? "đang có một review khác chạy" : r.reason || "không rõ")}. Bạn vẫn dựng được video.${again}</div>`;
+  const n = (r.scenes || []).filter((x) => x.nature === "flag" || x.voice === "flag" || x.images === "missing").length;
+  return n ? `<div class="banner warn" role="status">Review xong: ${n} cảnh cần xem. Chỉ là gợi ý, bạn vẫn dựng được video.${again}</div>`
+    : `<div class="banner ok" role="status">Review xong: các cảnh đều ổn.${again}</div>`;
+}
+document.addEventListener("click", async (e) => {
+  if (!e.target.closest("[data-review-again]") || !current) return;
+  try { await api(`/videos/${encodeURIComponent(current.folder)}/review`, { method: "POST" }); } catch (err) { /* shown by the next reload */ }
+  e.target.closest("[data-review-again]").disabled = true;
+  e.target.closest("[data-review-again]").textContent = "Đang review…";
+});
+
 function lsceneMarkup(s, i) {
   const n = L.scenes.length, open = L.open === i, empty = !norm(s.line);
   const tag = i === 0 && s.kind !== "cta" ? "Mở đầu" : KINDS[s.kind] || "Cảnh";
@@ -2815,7 +2853,7 @@ function lsceneMarkup(s, i) {
     const canUp = !s.locked && i > 0 && !L.scenes[i - 1].locked, canDown = !s.locked && i < n - 1 && !L.scenes[i + 1].locked;
     const prev = s.sid && L.prev[s.sid]
       ? `<button type="button" class="btn small" data-l-undo>Dùng lại câu cũ</button>` : "";
-    body = `<div class="lbody">
+    body = `<div class="lbody">${reviewDetail(current, s, i)}
       <label class="f" for="l-line">Lời đọc <small>giọng sẽ đọc</small></label>
       <textarea id="l-line" rows="3" class="${empty ? "invalid" : ""}">${esc(s.line)}</textarea>
       <div class="ferr" id="l-empty" ${empty ? "" : "hidden"}>Chưa có lời đọc, bấm 'AI viết lại cảnh này' hoặc tự gõ</div>
@@ -2839,7 +2877,7 @@ function lsceneMarkup(s, i) {
   return `<div class="lscene ${open ? "open" : ""} ${empty ? "bad" : ""}" data-l="${i}">
     <button type="button" class="lhead" data-l-toggle="${i}" aria-expanded="${open}">
       <b>Cảnh ${i + 1}</b><span class="chip">${esc(tag)}</span>
-      <span class="chip re" data-l-re ${needsVoice(s) && !empty ? "" : "hidden"}>Cần đọc giọng</span>
+      <span class="chip re" data-l-re ${needsVoice(s) && !empty ? "" : "hidden"}>Cần đọc giọng</span>${reviewChip(current, s, i)}
       <span class="lsum ${empty ? "err" : ""}">${empty ? "Chưa có lời đọc" : esc(shorten(s.line))}</span></button>${body}</div>`;
 }
 
@@ -2859,7 +2897,7 @@ function renderLayout() {
     <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-layout">${LABELS.layout}</span>
       <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
     ${stepsMarkup(1)}
-    <div id="banner">${banner ? bannerMarkup() : ""}</div>
+    <div id="banner">${banner ? bannerMarkup() : ""}</div>${reviewBar(v)}
     ${v.interrupted ? '<div class="banner warn">Lần dựng trước bị ngắt giữa chừng nên chưa sửa bố cục được. Bấm <b>Dựng video theo bố cục này</b> để làm tiếp, rồi sửa sau.</div>' : ""}
     <div class="detail">${player}<div>
       <div class="card"><h3>Các cảnh (${n})</h3>

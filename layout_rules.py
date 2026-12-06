@@ -3,6 +3,7 @@
 One place for the rules that demo.py (--continue / --rewrite) and, later, api/studio.py (PUT layout) share.
 Every check returns a list of error strings in Vietnamese (shown to the operator); [] means valid.
 """
+import json
 import re
 
 SID_RE = re.compile(r"^s[1-9]\d{0,3}$")                       # C-0014-12: the sid ends up in file names
@@ -21,6 +22,13 @@ def norm_line(text) -> str:
     """Spoken line as compared for "needs a new voice": runs of whitespace (incl. newlines) become one space.
     demo.py and api/studio.py must both use this one function."""
     return " ".join(str(text or "").split())
+
+
+def layout_hash(segments: list) -> str:
+    """DR-0024 Q-5: fingerprint of what a script review judged. demo.py and api/studio.py share it."""
+    import hashlib
+    rows = [[norm_line(s.get(k)) for k in ("sid", "kind", "brief", "line", "text", "image_slot")] for s in segments or []]
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
 def valid_sid(sid) -> bool:
@@ -127,6 +135,10 @@ def _selftest() -> None:
     assert not check_layout(empty, "topic") and check_layout(empty, "topic", strict_lines=True)
     long_line = segs(["topic", "outro"]); long_line[0]["line"] = "x" * 301
     assert check_layout(long_line, "topic")
+    a = segs(["topic", "outro"])
+    assert layout_hash(a) == layout_hash(segs(["topic", "outro"])) != layout_hash(a[:1])
+    a[0]["line"] = "Lời  \n đọc"; assert layout_hash(a) == layout_hash(segs(["topic", "outro"]))   # whitespace only
+    a[0]["line"] = "Khác"; assert layout_hash(a) != layout_hash(segs(["topic", "outro"]))
     print("layout_rules selftest OK")
 
 
