@@ -1410,7 +1410,7 @@ function conceptCardMarkup() {
     </button>
     <div aria-live="polite" id="c-suggest-live">
       ${createState.suggestErr ? `<div class="price-preview bad-text">${esc(createState.suggestErr)}</div>` : ""}
-      ${c ? `<div class="banner ok">Đang dùng kịch bản: "${esc(c.hook)}". Câu mở đầu: ${esc(c.opening_line)}</div>` : ""}
+      ${c ? `<div class="banner ok">Đang dùng kịch bản: "${esc(c.hook)}". Câu mở đầu: ${esc(c.opening_line)}<br>Bấm <b>Viết kịch bản theo hook đã chọn</b> ở thanh dưới. Sau đó bạn xem/sửa bố cục rồi mới dựng video.</div>${stepsMarkup(1)}` : ""}
     </div>
     ${cards}
   </div>`;
@@ -1905,7 +1905,7 @@ function updateCreateBar() {
 
   bar.hidden = false;
   bar.innerHTML = `<span class="why">${esc(why)}</span>
-    <button class="btn primary" id="b-create" ${canCreate ? "" : "disabled"}>Viết kịch bản</button>`;
+    <button class="btn primary" id="b-create" ${canCreate ? "" : "disabled"}>${createState.concept ? "Viết kịch bản theo hook đã chọn" : "Viết kịch bản"}</button>`;
   $("#b-create").onclick = () => startCreate();
 }
 
