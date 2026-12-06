@@ -787,7 +787,7 @@ function travelSceneMarkup(s) {
       : s.visual_ok ? '<span class="chip">Đã xác nhận hình</span>' : '<span class="chip re">Cần xem hình</span>');
   return `<div class="scene" data-scene="${s.index}">
     <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(TRAVEL_KINDS[s.kind] || "Cảnh")}</span>${ids}${flags}${reviewChip(current, s, s.index)}
-      <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>
+      <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>${reviewDetail(current, s, s.index)}
     <label class="f" for="line-${s.index}">Lời đọc</label>
     <textarea id="line-${s.index}" rows="3" data-line="${s.index}">${esc(s.line)}</textarea>
     <label class="f" for="text-${s.index}">Chữ trên màn hình (ngắn, tối đa ${s.kind === "hook" ? 10 : 6} từ)</label>
@@ -2079,7 +2079,7 @@ function sceneMarkup(s) {
   return `<div class="scene" data-scene="${s.index}">
     <div class="scene-head"><b>Cảnh ${s.index + 1}</b><span class="chip">${esc(tag)}</span>${reviewChip(current, s, s.index)}
       <span class="chip">${esc(SPEAKERS[s.speaker] || s.speaker)}</span>
-      <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>
+      <span class="chip re" data-re hidden>Sẽ đọc lại</span></div>${reviewDetail(current, s, s.index)}
     <label class="f" for="line-${s.index}">Lời đọc</label>
     <textarea id="line-${s.index}" rows="2" data-line="${s.index}">${esc(s.line)}</textarea>
     ${showText ? `<label class="f" for="text-${s.index}">Chữ trên màn hình (ngắn, tối đa 4 từ)</label>
@@ -2799,36 +2799,84 @@ function reviewScene(v, s, i) {
   if (!r || r.stale || !Array.isArray(r.scenes)) return null;
   return r.scenes.find((x) => (x.sid && x.sid === s.sid) || (x.sid === undefined && x.index === i)) || null;
 }
+const reviewUnchecked = (x) => x.nature === "unchecked" || x.voice === "unchecked";
 function reviewChip(v, s, i) {
   const x = reviewScene(v, s, i);
   if (!x) return "";
   const bad = x.nature === "flag" || x.voice === "flag", miss = x.images === "missing";
-  const tip = [...(x.problems || []), x.suggestion ? "Gợi ý: " + x.suggestion : ""].filter(Boolean).join(" | ");
-  return (bad ? `<span class="chip re" title="${esc(tip)}">Cần xem</span>` : '<span class="chip">Ổn</span>')
-    + (miss ? '<span class="chip re">Thiếu hình</span>' : "");
+  const main = bad ? '<span class="chip re">Cần xem</span>'
+    : reviewUnchecked(x) ? '<span class="chip">Chưa chấm</span>' : '<span class="chip">Chưa thấy lỗi</span>';
+  return main + (miss ? '<span class="chip re">Thiếu hình</span>' : "");
 }
 function reviewDetail(v, s, i) {
   const x = reviewScene(v, s, i);
-  if (!x || !((x.problems || []).length || x.suggestion)) return "";
-  return `<div class="hint">${(x.problems || []).map((p) => `${esc(p)}`).join("<br>")}${x.suggestion ? `<br><i>Gợi ý: ${esc(x.suggestion)}</i>` : ""}</div>`;
+  if (!x) return "";
+  const lines = (x.problems || []).map((p) => esc(p));
+  if (x.images === "missing") lines.push("Thiếu hình: tải ảnh ở ô Ảnh cảnh này.");
+  if (!lines.length && !x.suggestion) return "";
+  return `<div class="hint">${lines.join("<br>")}${x.suggestion ? `<br><i>Gợi ý: ${esc(x.suggestion)}</i>` : ""}</div>`;
+}
+function reviewErrText(r) {
+  if (r.reason === "busy") return "Đang có review khác chạy. Bấm Review lại sau ít phút.";
+  if ((r.reason || "").startsWith("Chưa cài")) return "Máy chưa có công cụ review. Bạn vẫn dựng video bình thường.";
+  if ((r.reason || "").startsWith("Quá thời gian")) return "Review quá lâu. Bấm Review lại, hoặc bỏ qua và dựng video.";
+  return "Review không chạy được lần này. Bấm Review lại; lặp lại thì báo Dev.";
 }
 function reviewBar(v) {
+  return `<div id="review-bar">${reviewBarInner(v)}</div>`;
+}
+function reviewBarInner(v) {
   const r = v.review;
   if (!r) return "";
-  const again = v.review_on ? ' <button type="button" class="btn small" data-review-again>Review lại</button>' : "";
-  if (r.status === "running") return '<div class="banner info" role="status">Đang review kịch bản… Tải lại trang sau ít phút để xem kết quả. Bạn vẫn sửa và dựng video được.</div>';
-  if (r.stale) return `<div class="banner info" role="status">Kết quả review cho bố cục cũ.${again}</div>`;
+  const again = v.review_on ? ' <button type="button" class="btn small" data-review-again>Review lại</button> <span class="hint">Miễn phí, không tốn lượt Gemini/Groq.</span>' : "";
+  if (r.status === "running") return '<div class="banner info" role="status"><span class="spinner"></span>Đang review… (thường 1–3 phút). Bạn vẫn sửa và dựng video được.</div>';
+  if (r.stale) return `<div class="banner info" role="status">Bạn đã sửa kịch bản sau lần review này. Bấm Review lại để cập nhật.${again}</div>`;
   if (r.status === "error" || r.status === "skipped")
-    return `<div class="banner warn" role="status">Review lỗi: ${esc(r.reason === "busy" ? "đang có một review khác chạy" : r.reason || "không rõ")}. Bạn vẫn dựng được video.${again}</div>`;
-  const n = (r.scenes || []).filter((x) => x.nature === "flag" || x.voice === "flag" || x.images === "missing").length;
-  return n ? `<div class="banner warn" role="status">Review xong: ${n} cảnh cần xem. Chỉ là gợi ý, bạn vẫn dựng được video.${again}</div>`
-    : `<div class="banner ok" role="status">Review xong: các cảnh đều ổn.${again}</div>`;
+    return `<div class="banner warn" role="status">${esc(reviewErrText(r))}${again}${r.reason && r.reason !== "busy" ? `<details><summary>Chi tiết kỹ thuật</summary>${esc(r.reason)}</details>` : ""}</div>`;
+  const sc = r.scenes || [];
+  const words = sc.filter((x) => x.nature === "flag" || x.voice === "flag").length, pics = sc.filter((x) => x.images === "missing").length;
+  const parts = [words ? `${words} cảnh cần xem lời` : "", pics ? `${pics} cảnh thiếu hình` : ""].filter(Boolean);
+  const note = '<div class="hint">Chỉ là gợi ý của máy, bạn vẫn cần tự xem.</div>';
+  return parts.length ? `<div class="banner warn" role="status">Review xong: ${parts.join(", ")}.${again}${note}</div>`
+    : `<div class="banner ok" role="status">Review xong: máy chưa thấy lỗi.${again}${note}</div>`;
 }
+function reviewRefreshBar() {
+  const el = $("#review-bar");
+  if (el && current) el.innerHTML = reviewBarInner(current);
+}
+let reviewPolling = false;
+setInterval(async () => {   // light poll while a review runs; stops by itself when it is done
+  if (reviewPolling || !current || !current.review || current.review.status !== "running") return;
+  reviewPolling = true;
+  const f = current.folder;
+  try {
+    const res = await api("/videos/" + encodeURIComponent(f));
+    if (current && current.folder === f && res.review && res.review.status !== "running") {
+      current.review = res.review;
+      const typing = /^(INPUT|TEXTAREA)$/.test((document.activeElement || {}).tagName || "");
+      if (!dirty && !typing) render(); else reviewRefreshBar();
+    }
+  } catch (err) { /* try again next tick */ }
+  reviewPolling = false;
+}, 5000);
 document.addEventListener("click", async (e) => {
-  if (!e.target.closest("[data-review-again]") || !current) return;
-  try { await api(`/videos/${encodeURIComponent(current.folder)}/review`, { method: "POST" }); } catch (err) { /* shown by the next reload */ }
-  e.target.closest("[data-review-again]").disabled = true;
-  e.target.closest("[data-review-again]").textContent = "Đang review…";
+  const btn = e.target.closest("[data-review-again]");
+  if (!btn || !current) return;
+  const folder = current.folder;
+  btn.disabled = true;
+  btn.textContent = "Đang review…";
+  let msg = "";
+  try {
+    const res = await api(`/videos/${encodeURIComponent(folder)}/review`, { method: "POST" });
+    if (res.started) {
+      if (current && current.folder === folder) { current.review = { ...(current.review || {}), status: "running" }; reviewRefreshBar(); }
+      return;
+    }
+    msg = "Đang có review khác chạy. Bấm Review lại sau ít phút.";
+  } catch (err) { msg = "Review không chạy được lần này. Bấm Review lại; lặp lại thì báo Dev."; }
+  btn.disabled = false;
+  btn.textContent = "Review lại";
+  showBanner("warn", msg);
 });
 
 function lsceneMarkup(s, i) {

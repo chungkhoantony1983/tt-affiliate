@@ -365,7 +365,7 @@ _review_lock = threading.Lock()
 _review_proc: Optional[subprocess.Popen] = None
 
 
-def _start_review(folder: Path, force: bool = False) -> bool:
+def _start_review(folder: Path) -> bool:
     """Start `demo.py --review`. Returns False when review is off (nothing is created) or one already runs."""
     global _review_proc
     if not script_review.agent_name():
@@ -381,7 +381,7 @@ def _start_review(folder: Path, force: bool = False) -> bool:
         with open(_logs_root() / f"{folder.name}.review.log", "w", encoding="utf-8") as log:
             _review_proc = subprocess.Popen([sys.executable, str(DEMO), "--review", str(folder)], cwd=str(REPO_ROOT),
                                             stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
-                                            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+                                            env={**script_review.safe_env(), "PYTHONIOENCODING": "utf-8"})   # C-0024-2: no API keys
         proc = _review_proc
 
     def _guard() -> None:   # demo.py has its own timeout; this only covers a hung demo.py itself
@@ -1427,11 +1427,13 @@ def rewrite(folder: str, req: RewriteRequest):
 def run_review(folder: str):
     """DR-0024: "Review lại". Does not use the job slot, so it works while the operator edits the layout."""
     path = _folder_or_404(folder)
+    _editable_or_409(path)   # view-only folders never spawn an agent
     if not _read_json(path / "script.json").get("segments"):
         raise HTTPException(status_code=404, detail="Video này chưa có kịch bản")
     if not script_review.agent_name():
         raise HTTPException(status_code=409, detail="Review kịch bản đang tắt (SCRIPT_REVIEW_AGENT trong .env)")
-    return {"started": _start_review(path)}
+    started = _start_review(path)
+    return {"started": started, "busy": not started}
 
 
 class ContinueRequest(BaseModel):
