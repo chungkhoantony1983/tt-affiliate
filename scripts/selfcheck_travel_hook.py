@@ -43,6 +43,13 @@ four = [seg("hook", "hook"), seg("bridge", "hook"), seg("answer", "a"), seg("ans
 got = travel._shape_story(four, True)
 assert kinds(got) == ["hook", "answer", "answer", "bridge", "answer", "answer"] and got[3]["beat"] == "b", kinds(got)
 
+# no hook at all + answer_first: no IndexError, check_script reports it (retry path)
+nohook = travel._shape_story([seg("bridge", "a"), seg("answer", "a"), seg("answer", "a")], True)
+assert "hook" not in kinds(nohook)
+bs = travel.build_script({"caption": "c", "segments": [{"kind": "answer", "beat": "a", "line": "x", "subs": {"vi": "c"}, "fact_ids": ["f1"]}]},
+                         {"question": Q, "destination": "vn", "audience": "en-us", "pillar": "prep", "hook_style": "answer_first"}, SNAP, [])
+assert travel.check_script(bs, [], SNAP, Q), "missing hook must be reported"
+
 # build_script: hook is the question verbatim, hook_style recorded, default question
 raw = {"caption": "c", "segments": [
     {"kind": "hook", "beat": "hook", "line": "reworded?", "text": "Anything", "subs": {"vi": "a"}, "subject": ["visa"]},

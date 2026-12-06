@@ -996,6 +996,9 @@ def write_script(topic: dict, facts: list, snap: dict, problems: list = None, pr
         again = ("\nYour previous attempt had these problems, fix all of them:\n" + "\n".join(f"- {p}" for p in problems)
                  + "\nPrevious attempt:\n" + json.dumps(previous, ensure_ascii=False)[:5000] + "\n")
     sub_json = "{" + ", ".join(f'"{l}": "..."' for l in subs) + "}"
+    answer_first = topic.get("hook_style") == "answer_first"
+    bridge_example = "" if answer_first else ('{"kind": "bridge", "beat": "hook", "line": "...", "text": "", "subs": '
+                                              + sub_json + ', "fact_ids": []}, ')
     prompt = f"""You write a short vertical video that answers one traveller question as a small story, using ONLY the facts below.
 
 Question: {topic['question']}
@@ -1009,14 +1012,14 @@ FACTS (id, claim, exact quote):
 STORY, in this order (JSON "segments"), each with "kind" and "beat":
 1. one "hook" (beat "hook"): the question.
 {('2. NO bridge after the hook. The first answer comes right after the hook; its first sentence gives the direct answer (yes/no, the amount or the condition) taken from its cited fact.'
- if topic.get('hook_style') == 'answer_first' else '2. one "bridge" (beat "hook"): why the viewer should care or what is coming.')}
+ if answer_first else '2. one "bridge" (beat "hook"): why the viewer should care or what is coming.')}
 3. beat "a": the first half of the answer, as "answer" segments. For a question comparing two things, beat "a" is the first one.
 4. beat "b": the rest of the answer (the second thing), optionally opened by one "bridge" (beat "b").
 No ending: code adds it.
 
 LENGTH comes from the facts, never from padding:
 - One "answer" per DISTINCT idea, at most {top} answers, in total. Aim for 2 or more in each of beat "a" and beat "b" ONLY when the facts contain that many different ideas (one long quote can hold several).
-- Never say the same idea twice, never stretch, never split one idea over two segments (put its 2 or 3 sentences in one). With little material write 1 or 2 answers and a single bridge.
+- Never say the same idea twice, never stretch, never split one idea over two segments (put its 2 or 3 sentences in one). With little material write 1 or 2 answers{"" if answer_first else " and a single bridge"}.
 - Only include facts that help answer the question.
 
 "answer" rules:
@@ -1045,7 +1048,7 @@ For every segment:
 "caption": one or two sentences for the post in the language with code '{snap['caption_lang']}', made ONLY of the question and the cited facts (no generalisation such as "many travelers", no extra advice), in your own short words: never paste a quote into it, and never write number words such as "one, two, three". No hashtags, no emoji.
 
 Return only JSON, compact on one line (no indentation). The whole reply must stay under 900 tokens: leave out any key whose value would be empty or false.
-{{"caption": "...", "segments": [{{"kind": "hook", "beat": "hook", "line": "...", "text": "...", "subs": {sub_json}, "fact_ids": [], "subject": ["..."], "image_prompt": "...", "compare": false}}, {{"kind": "bridge", "beat": "hook", "line": "...", "text": "", "subs": {sub_json}, "fact_ids": []}}, {{"kind": "answer", "beat": "a", "line": "...", "text": "...", "subs": {sub_json}, "fact_ids": ["f1"], "card_text": "...", "subject": ["..."], "image_prompt": "..."}}]}}
+{{"caption": "...", "segments": [{{"kind": "hook", "beat": "hook", "line": "...", "text": "...", "subs": {sub_json}, "fact_ids": [], "subject": ["..."], "image_prompt": "...", "compare": false}}, {bridge_example}{{"kind": "answer", "beat": "a", "line": "...", "text": "...", "subs": {sub_json}, "fact_ids": ["f1"], "card_text": "...", "subject": ["..."], "image_prompt": "..."}}]}}
 {again}"""
     raw = _groq_json(prompt, "Reply much shorter: at most 4 answers of one sentence each.", temperature=0.5)
     return build_script(raw, topic, snap, facts)
@@ -1091,7 +1094,7 @@ def _shape_story(segs: list, answer_first: bool = False) -> list:
             else:
                 pending = s
             continue
-        if pending and s["beat"] not in used and not (answer_first and out[-1]["kind"] == "hook"):
+        if pending and s["beat"] not in used and not (answer_first and out and out[-1]["kind"] == "hook"):
             pending["beat"] = s["beat"]
             out.append(pending)
             used.add(s["beat"])
