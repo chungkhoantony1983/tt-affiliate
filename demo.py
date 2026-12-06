@@ -1319,6 +1319,12 @@ def gemini_tts_models(model: str = None) -> list:
     return out
 
 
+def _file_sig(path: Path) -> list:
+    """Size + mtime of a finished clip: a new clip with the same size still gets cleaned."""
+    st = path.stat()
+    return [st.st_size, st.st_mtime_ns]
+
+
 def clean_gemini_audio(script: dict, out_dir: Path) -> list:
     """Run the edge trim again on a Gemini video's existing audio files, so clips voiced before a
     trim fix lose their click on the next render without new TTS calls. Idempotent: a clean clip
@@ -1331,13 +1337,14 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
     changed = []
     for i, seg in enumerate(script["segments"]):
         path = out_dir / f"audio_{i}.mp3"
-        if not path.exists():
+        if not path.exists() or seg.get("clean_size") == _file_sig(path):  # already cleaned: never trim twice
             continue
         pcm = subprocess.run([_ffmpeg_bin(), "-v", "error", "-i", str(path), "-f", "s16le", "-ac", "1",
                               "-ar", str(GEMINI_TTS_RATE), "-"], capture_output=True, check=True,
                              timeout=video_motion.SCENE_TIMEOUT_S).stdout
         trimmed = _trim_gemini_edges(pcm)
         if len(pcm) - len(trimmed) < GEMINI_TTS_RATE // 50 * 2:  # under one 20 ms window: nothing cut
+            seg["clean_size"] = _file_sig(path)
             continue
         wav = path.with_suffix(".wav")
         with wave.open(str(wav), "wb") as w:
@@ -1349,6 +1356,7 @@ def clean_gemini_audio(script: dict, out_dir: Path) -> list:
                        check=True, timeout=video_motion.SCENE_TIMEOUT_S)
         wav.unlink()
         seg["duration"] = float(MP3(str(path)).info.length)
+        seg["clean_size"] = _file_sig(path)
         changed.append(i)
     if changed:
         print(f"🔇 Removed the Gemini click/burst from scenes {[i + 1 for i in changed]}")
@@ -2435,6 +2443,11 @@ def save_script(out_dir: Path, script: dict) -> None:
 
 def render_and_check(out_dir: Path, script: dict, product: dict) -> list:
     """Render video.mp4, refresh prompts.txt; return the story scenes still missing an image."""
+    try:  # the one place a render cleans audio (#90); a failure here must not stop the render
+        if clean_gemini_audio(script, out_dir):
+            save_script(out_dir, script)  # a later render failure must not leave cut files with old durations
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+        print(f"   ⚠️  audio click clean-up skipped: {str(e)[:100]}")
     render_video(script, product, str(out_dir / "video.mp4"))
     script.pop("needs_render", None)  # set by the Studio page when an edit needs a new render
     save_script(out_dir, script)
@@ -2522,7 +2535,6 @@ def rerender(out_dir: Path, skip_approval: bool) -> dict:
     print("\n" + "=" * 60)
     print(f"🔁 Re-render: {product['name']}  ({out_dir})")
     print("=" * 60)
-    clean_gemini_audio(script, out_dir)
     return finish(out_dir, script, product, skip_approval)
 
 
@@ -2556,7 +2568,6 @@ def render_only(out_dir: Path, revoice_all: str = None, reread_slow: bool = Fals
         model = next((s["tts_model"] for s in script["segments"] if s.get("tts_model")), None)
         reread_slow_lines(script["segments"], out_dir, script.get("voice_persona") or "nu_nam",
                           model or gemini_tts_models()[0])
-    clean_gemini_audio(script, out_dir)
     save_script(out_dir, script)  # keep new audio metadata even if the render below fails
     (out_dir / "post.txt").unlink(missing_ok=True)  # a new video needs a new approval
     missing = render_and_check(out_dir, script, product)
@@ -2764,7 +2775,6 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
     _finish_rename(out_dir, plan_path)
 
     script = _read_json(sp)
-    clean_gemini_audio(script, out_dir)
     script.pop("stage")
     (out_dir / "post.txt").unlink(missing_ok=True)   # a new layout needs a new approval
     return finish(out_dir, script, product, False)

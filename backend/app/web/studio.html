@@ -1972,6 +1972,7 @@ function render() {
     <button class="btn small back" id="back">← Danh sách</button>
     <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-${v.label}">${LABELS[v.label]}</span>
       <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
+    ${productLinkMarkup(v)}
     ${v.label !== "view_only" && v.kind !== "travel" ? stepsMarkup(v.label === "approved" ? 3 : 2) : ""}
     <div id="banner">${banner ? bannerMarkup() : ""}</div>${v.kind === "travel" ? travelStaleBanner(v) : ""}
     <div id="voiceline"></div>`;
@@ -2143,6 +2144,16 @@ function bindCommon() {
   $("#main").querySelectorAll("[data-keep]").forEach((b) =>
     b.addEventListener("click", () => keepClaim(+b.dataset.keep)));
 }
+
+function productLinkMarkup(v) {
+  if (!v.product_url || !/^https?:\/\//i.test(v.product_url)) return "";
+  return `<p class="sub">Link sản phẩm: <a href="${esc(v.product_url)}" target="_blank" rel="noopener noreferrer">Mở trang sản phẩm</a>
+    <button type="button" class="btn small" data-copylink>Sao chép link</button></p>`;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-copylink]");
+  if (b && current?.product_url) copy(current.product_url, b);
+});
 
 async function copy(text, btn) {
   try { await navigator.clipboard.writeText(text); }
@@ -2858,6 +2869,7 @@ function renderLayout() {
     <button class="btn small back" id="back">← Danh sách</button>
     <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-layout">${LABELS.layout}</span>
       <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
+    ${productLinkMarkup(v)}
     ${stepsMarkup(1)}
     <div id="banner">${banner ? bannerMarkup() : ""}</div>
     ${v.interrupted ? '<div class="banner warn">Lần dựng trước bị ngắt giữa chừng nên chưa sửa bố cục được. Bấm <b>Dựng video theo bố cục này</b> để làm tiếp, rồi sửa sau.</div>' : ""}

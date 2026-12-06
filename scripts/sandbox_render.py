@@ -79,7 +79,7 @@ from pathlib import Path
 CODE_ROOT = Path(__file__).resolve().parent.parent   # checkout whose demo.py / exercise.py are tested
 SAFE_ENV = {"GEMINI_API_KEY": "", "GROQ_API_KEY": "", "PIXABAY_API_KEY": "", "PEXELS_API_KEY": "",
             "DRIVE_FOLDER_ID": "", "SPREADSHEET_ID": "", "TTS_PROVIDER": "edge", "APPROVAL_MODE": "web",
-            "IMAGE_PROVIDER": "manual", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
+            "IMAGE_PROVIDER": "manual", "CAPCUT_AUTO_EXPORT": "0", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
 EXIT_OK, EXIT_FAILED, EXIT_REFUSED = 0, 1, 2
 # A product render takes 1-3 min (edge-tts retries included). Kept under 600 s, the longest a
 # foreground Bash tool call may run, so the script cleans up before the caller gives up on it.
