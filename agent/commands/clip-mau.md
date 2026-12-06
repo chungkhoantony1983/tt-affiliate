@@ -3,7 +3,7 @@ description: Phân tích cách dựng một clip TikTok mẫu (hook, nhịp cắ
 argument-hint: <file .mp4 | link TikTok> [--name <tên>] [--for product|topic|travel] [--no-transcript]
 ---
 
-Mã nạp: clip-mau/1
+Mã nạp: clip-mau/2
 
 Skill này học **cấu trúc** của một clip mẫu, không sao chép clip. Người điều phối chạy được trực tiếp, `marketing` dùng ở chế độ 5. Nội dung skill chưa có trong ngữ cảnh thì đọc `.claude/commands/clip-mau.md` trước.
 
@@ -31,13 +31,13 @@ $PY scripts/reference_clip.py <file|link> --name <tên> --no-transcript   # 0 l�
 # --threshold 0.3: giảm (0.2) nếu clip toàn cắt nhẹ cùng bối cảnh, tăng (0.4) nếu nhiều chớp/zoom bị nhận nhầm là cắt
 ```
 
-Ra `storage/reference-clips/<tên>/`: `summary.json`, `shots.json`, `shot_NN.jpg`, `hook_0.0…3.0.jpg`, `contact_sheet.jpg`, `loudness.json`, `transcript.json`, `meta.json` (khi tải từ link).
+Ra `storage/reference-clips/<tên>/`: `summary.json`, `shots.json`, `shot_NN.jpg`, `hook_0.0…3.0.jpg`, `contact_sheet.jpg`, `grid_1s.jpg` (1 khung/giây), `loudness.json`, `transcript.json`, `meta.json` (khi tải từ link).
 
-Kiểm nhanh: số shot quá ít so với cảm giác xem (clip một cảnh quay liền, chỉ đổi chữ) → chạy lại `--threshold 0.2`; vẫn ít thì ghi "nhịp do chữ/zoom, không do cắt".
+Kiểm nhanh: số shot quá ít so với cảm giác xem → xem `grid_1s.jpg` trước. Clip motion graphics (cùng nền, cùng bố cục, chỉ đổi tiêu đề/ảnh) thường chỉ ra vài "shot" ở ngưỡng 0,3: chạy lại `--threshold 0.08`, và đếm **nhịp** (lần đổi nội dung) từ `grid_1s.jpg`, ghi riêng với số chỗ cắt. Clip mẫu đầu tiên (2026-12-06): 4 shot ở 0,3, 8 ở 0,08, nhưng 12 nhịp nhìn bằng mắt.
 
 ## Bước 3. Xem khung hình và điền hồ sơ edit
 
-Đọc bằng Read: `contact_sheet.jpg`, toàn bộ `hook_*.jpg`, rồi `shot_NN.jpg` nào cần xem kỹ. Ghi `storage/reference-clips/<tên>/edit-profile.json`:
+Đọc bằng Read: `grid_1s.jpg`, `contact_sheet.jpg`, toàn bộ `hook_*.jpg`, rồi `shot_NN.jpg` nào cần xem kỹ. Ghi `storage/reference-clips/<tên>/edit-profile.json`:
 
 ```json
 {

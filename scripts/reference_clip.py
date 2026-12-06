@@ -15,6 +15,8 @@ Writes storage/reference-clips/<name>/ (gitignored, never uploaded to Drive):
   shot_NN.jpg                middle frame of each shot (360 px wide)
   hook_0.0.jpg ... hook_3.0.jpg   one frame every 0.5 s in the first 3 s
   contact_sheet.jpg          every shot frame on one sheet, with time stamps
+  grid_1s.jpg                one frame per second (first 90 s): catches changes inside one layout
+                             (motion-graphics clips where title/picture change without a real cut)
   loudness.json              RMS dB per 0.5 s window
   transcript.json            Whisper segments [{start, end, text}] (1 Groq call), unless --no-transcript
   summary.json               the numbers the skill fills into the edit profile
@@ -124,7 +126,7 @@ def grab(ff: str, video: Path, t: float, path: Path) -> None:
                     "-vf", f"scale={FRAME_W}:-2", "-q:v", "3", str(path)], capture_output=True, timeout=60)
 
 
-def contact_sheet(frames: list, path: Path) -> None:
+def contact_sheet(frames: list, path: Path, cols: int = SHEET_COLS) -> None:
     try:
         from PIL import Image, ImageDraw
     except ImportError:
@@ -133,11 +135,11 @@ def contact_sheet(frames: list, path: Path) -> None:
     if not imgs:
         return
     w, h = imgs[0][0].size
-    rows = math.ceil(len(imgs) / SHEET_COLS)
-    sheet = Image.new("RGB", (SHEET_COLS * w, rows * (h + 28)), "white")
+    rows = math.ceil(len(imgs) / cols)
+    sheet = Image.new("RGB", (cols * w, rows * (h + 28)), "white")
     draw = ImageDraw.Draw(sheet)
     for i, (im, label) in enumerate(imgs):
-        x, y = (i % SHEET_COLS) * w, (i // SHEET_COLS) * (h + 28)
+        x, y = (i % cols) * w, (i // cols) * (h + 28)
         sheet.paste(im.resize((w, h)), (x, y + 28))
         draw.text((x + 6, y + 6), label, fill="black")
     sheet.save(path, quality=85)
@@ -261,6 +263,14 @@ def main() -> int:
         grab(ff, video, t, out / f"hook_{t:.1f}.jpg")
         t += WIN_S
     contact_sheet(frames, out / "contact_sheet.jpg")
+    grid_dir = out / "_grid"
+    shutil.rmtree(grid_dir, ignore_errors=True)
+    grid_dir.mkdir()
+    subprocess.run([ff, "-v", "error", "-i", str(video), "-t", "90", "-vf", f"fps=1,scale={FRAME_W // 2}:-2",
+                    "-q:v", "4", str(grid_dir / "%03d.jpg")], capture_output=True, timeout=300)
+    contact_sheet([(f, f"{i}s") for i, f in enumerate(sorted(grid_dir.glob("*.jpg")))], out / "grid_1s.jpg",
+                  cols=10)
+    shutil.rmtree(grid_dir, ignore_errors=True)
 
     loud = loudness(ff, video) if info.get("has_audio") else []
     (out / "loudness.json").write_text(json.dumps(loud), encoding="utf-8")
