@@ -33,3 +33,4 @@ tools/capcut-mcp/build/
 
 # poetry.py run state (local paths)
 content/poetry/state.json
+storage/reference-clips/
