@@ -1,4 +1,4 @@
-# DR-0024: Người dẫn ở góc video (kiểu Kallaway)
+# DR-0025: Người dẫn ở góc video (kiểu Kallaway)
 
 | Trạng thái | Ngày | Đề xuất | Duyệt |
 |-----------|------|---------|-------|
@@ -6,7 +6,7 @@
 
 Capability: `presenter-overlay` (mới), chạm `video-render`, `travel-content`, bài tập (`exercise.py`) · GitHub issue: #95 · Cấp: L
 
-Số DR: đã fetch và quét mọi ref local/remote và mọi worktree ngày 2026-12-06; số lớn nhất là DR-0023 (có trên `main`), nên dùng DR-0024.
+Số DR: đã fetch và quét mọi ref local/remote và mọi worktree ngày 2026-12-06; số lớn nhất là DR-0023 (có trên `main`), nên dùng DR-0024; đổi thành DR-0025 ngày 2026-12-09 vì DR-0024 đã được PR #97 (agent review kịch bản) dùng trên `main`.
 
 ## 1. Bối cảnh
 
@@ -96,7 +96,7 @@ Lượt Gemini/Groq: **0** cho mọi cách (người dẫn dùng audio đã có)
 | Dữ liệu / file | Trước | Sau | Lý do |
 |----------------|-------|-----|-------|
 | `content/presenters/<id>.json` | — | cấu hình nhân vật (commit) | Q-1 |
-| `PRESENTER_DIR` (ngoài repo) | — | `<id>/<ảnh>`, `_cache/` (GĐ2) | Q-2, C-0024-4 |
+| `PRESENTER_DIR` (ngoài repo) | — | `<id>/<ảnh>`, `_cache/` (GĐ2) | Q-2, C-0025-4 |
 | `script.json` | — | `presenter` `{id, image, position, on}`; `presenter_claims` (Q-11) | Q-3 |
 | `post.txt` | dòng nhãn AI chung | thêm dòng người dẫn AI | Q-10 |
 | `.env` | — | `PRESENTER_DIR`, `PRESENTER_AUTO=0`; GĐ2: `PRESENTER_LIPSYNC`, `PRESENTER_BUDGET_USD`, `PRESENTER_LIPSYNC_TIMEOUT_S`, khoá API của provider | Q-3, Q-12 |
@@ -137,13 +137,13 @@ Nhóm Dev A làm trước (module chung); B, C, D làm song song sau A, không s
 
 | # | Việc | Vai trò | Input | Output | Vị trí |
 |---|------|---------|-------|--------|--------|
-| 1 | DR, spec L3, bản nháp skill, TODO.md | BA | issue #95, `/tmp/nd/research.md` | DR-0024, `presenter-overlay.md`, `agent/commands/nguoi-dan.md` | `docs/`, `agent/commands/` |
+| 1 | DR, spec L3, bản nháp skill, TODO.md | BA | issue #95, `/tmp/nd/research.md` | DR-0025, `presenter-overlay.md`, `agent/commands/nguoi-dan.md` | `docs/`, `agent/commands/` |
 | 2 | Người dùng trả lời Q-1..Q-8; chép ảnh vào `PRESENTER_DIR` trên máy nhà | Người dùng | § 12 | trả lời | — |
 | 3 | Nhóm A: `presenter.py` (đọc/kiểm JSON, hash, cắt tròn, chọn vị trí, filter), 4 JSON mẫu, `scripts/selfcheck_presenter.py` (không cần ảnh thật: tạo ảnh giả) | Dev | § 2, § 4 | code + self-check | `presenter.py`, `content/presenters/`, `scripts/` |
 | 4 | Nhóm B: cắm vào `video_motion.render` + `demo.py` (khung chữ mỗi cảnh, `post.txt`, Q-11 kiểm lời, `script.json → presenter`) | Dev | #3 | code | `video_motion.py`, `demo.py` |
 | 5 | Nhóm C: cắm vào `travel.render` (từng cảnh) và `exercise.render`; `post.txt` của 2 loại | Dev | #3 | code | `travel.py`, `exercise.py` |
 | 6 | Nhóm D: Studio `GET /presenters`, `PUT` nhận `presenter`, ô "Người dẫn" | Dev | #3 | code | `backend/app/api/studio.py`, `backend/app/web/studio.html` |
-| 7 | Soát diff theo bảng D, C-0024-*, C-0001-1/2/3, C-0016-1 | Reviewer | diff | báo cáo | — |
+| 7 | Soát diff theo bảng D, C-0025-*, C-0001-1/2/3, C-0016-1 | Reviewer | diff | báo cáo | — |
 | 8 | Soát: đường dẫn ảnh (không cho thoát `PRESENTER_DIR`), RAM/thời gian FFmpeg khi thêm overlay, travel không mất `-c:v copy` | Tech Lead | diff | báo cáo | — |
 | 9 | Test bảng D + E trên bản sao (`sandbox-render`), edge-tts, ảnh giả hoặc ảnh thật trên máy nhà | Tester | § 7 | báo cáo | thư mục tạm |
 | 10 | Xem khung hình 4 loại video: ô không che sản phẩm/chữ, mặt nhìn rõ ở 300 px, cảm giác "người thật" | MKTG | video bản sao | `marketing-review.md` | — |
@@ -158,7 +158,7 @@ Nhóm Dev A làm trước (module chung); B, C, D làm song song sau A, không s
 | R-2 | Ô 300 px che mất ảnh sản phẩm | Người xem không thấy hàng | Ẩn ở cảnh CTA; chọn vị trí tránh chữ; MKTG kiểm; người vận hành chọn vị trí khác hoặc tắt |
 | R-3 | TikTok coi mặt người AI trông thật là AIGC phải dán nhãn | Bị gỡ/giảm phân phối nếu quên | Q-10 dòng checklist; nhãn đã có trong `post.txt` |
 | R-4 | Giọng lệch tuổi (P3, P4) | Thiếu tin cậy | Q-8 |
-| R-5 | Hai ảnh của "cùng một nhân vật" khác mặt (IMG_6596) | Mất nhất quán, người xem nhận ra | C-0024-3, Q-1; JSON chỉ nhận ảnh người dùng xác nhận |
+| R-5 | Hai ảnh của "cùng một nhân vật" khác mặt (IMG_6596) | Mất nhất quán, người xem nhận ra | C-0025-3, Q-1; JSON chỉ nhận ảnh người dùng xác nhận |
 | R-6 | Giá lip-sync từ bài tổng hợp, có thể đã đổi | Ngân sách sai | Kiểm trang chính thức trước GĐ2 |
 | R-7 | Thêm overlay làm lệnh FFmpeg chậm/tốn RAM hơn | Dựng lâu | Chỉ một ảnh nhỏ 300 px; Tech Lead đo (#8) |
 | A-1 | Ảnh Gemini có SynthID; cắt khung tròn làm mất dấu sao hiển thị nhưng vẫn phải dán nhãn AI | — | Q-10 |
@@ -168,13 +168,13 @@ Nhóm Dev A làm trước (module chung); B, C, D làm song song sau A, không s
 
 | ID | Ràng buộc | Lý do | Phạm vi | Điều kiện gỡ |
 |----|-----------|-------|---------|--------------|
-| C-0024-1 | Người dẫn AI không nói trải nghiệm cá nhân ("tôi đã dùng / đã đi", "I tried / I visited"). Có người dẫn thì câu như vậy bị gắn cờ và chặn Duyệt | Người dẫn AI chứng thực = bịa, trái luật quảng cáo và TikTok | `demo.py`, `travel.py`, `exercise.py`, Studio | Không gỡ |
-| C-0024-2 | Người dẫn không tạo thêm lượt TTS nào (Gemini hay edge). Dùng nguyên `audio_N.mp3` của video; giọng lệch thì không hiện, không tự đọc lại | Quota Gemini 10/ngày; C-0001-1 | mọi bộ dựng | — |
-| C-0024-3 | Một nhân vật một gương mặt. Mọi ảnh trong `images` của một JSON phải được người dùng xác nhận cùng một người; nhân vật mới = JSON mới | Người xem nhận ra mặt đổi, mất tin cậy | `content/presenters/` | — |
-| C-0024-4 | Không commit ảnh người (ảnh gốc, ảnh cắt, clip lip-sync) vào repo. Chỉ commit JSON | Repo công khai; ảnh người nhạy cảm | repo | — |
-| C-0024-5 | Người dẫn (GĐ1 lẫn lip-sync) không bao giờ làm dựng video thất bại. Mọi lỗi của người dẫn → dựng không có người dẫn (hoặc GĐ1) + một dòng log có tiền tố `[PRESENTER_` / `[LIPSYNC_` | Video là việc chính, người dẫn là phụ | `presenter.py`, 3 bộ dựng | — |
-| C-0024-6 | Ô người dẫn nằm trong vùng an toàn DR-0003 và không giao khung bao của bất kỳ lớp chữ nào trong cảnh | Không che chữ, không bị nút TikTok che | `presenter.py` | DR mới đổi bố cục (vd phóng to lúc hook, Q-3) |
-| C-0024-7 | Lip-sync trả tiền chỉ chạy khi `PRESENTER_LIPSYNC` ≠ `none` và còn ngân sách tháng; không bao giờ tự bật | Chi phí do người dùng quyết | GĐ2 | — |
+| C-0025-1 | Người dẫn AI không nói trải nghiệm cá nhân ("tôi đã dùng / đã đi", "I tried / I visited"). Có người dẫn thì câu như vậy bị gắn cờ và chặn Duyệt | Người dẫn AI chứng thực = bịa, trái luật quảng cáo và TikTok | `demo.py`, `travel.py`, `exercise.py`, Studio | Không gỡ |
+| C-0025-2 | Người dẫn không tạo thêm lượt TTS nào (Gemini hay edge). Dùng nguyên `audio_N.mp3` của video; giọng lệch thì không hiện, không tự đọc lại | Quota Gemini 10/ngày; C-0001-1 | mọi bộ dựng | — |
+| C-0025-3 | Một nhân vật một gương mặt. Mọi ảnh trong `images` của một JSON phải được người dùng xác nhận cùng một người; nhân vật mới = JSON mới | Người xem nhận ra mặt đổi, mất tin cậy | `content/presenters/` | — |
+| C-0025-4 | Không commit ảnh người (ảnh gốc, ảnh cắt, clip lip-sync) vào repo. Chỉ commit JSON | Repo công khai; ảnh người nhạy cảm | repo | — |
+| C-0025-5 | Người dẫn (GĐ1 lẫn lip-sync) không bao giờ làm dựng video thất bại. Mọi lỗi của người dẫn → dựng không có người dẫn (hoặc GĐ1) + một dòng log có tiền tố `[PRESENTER_` / `[LIPSYNC_` | Video là việc chính, người dẫn là phụ | `presenter.py`, 3 bộ dựng | — |
+| C-0025-6 | Ô người dẫn nằm trong vùng an toàn DR-0003 và không giao khung bao của bất kỳ lớp chữ nào trong cảnh | Không che chữ, không bị nút TikTok che | `presenter.py` | DR mới đổi bố cục (vd phóng to lúc hook, Q-3) |
+| C-0025-7 | Lip-sync trả tiền chỉ chạy khi `PRESENTER_LIPSYNC` ≠ `none` và còn ngân sách tháng; không bao giờ tự bật | Chi phí do người dùng quyết | GĐ2 | — |
 
 supersedes: không có. Giữ nguyên C-0001-1/2/3, C-0003-* (nếu DR-0003 được duyệt), C-0016-1, C-0015-6.
 
@@ -240,7 +240,7 @@ Mới: `presenter.py`, `content/presenters/*.json` (4), `scripts/selfcheck_prese
 ## 11. Những gì KHÔNG làm
 
 - Không lip-sync trong GĐ1; không gọi API trả tiền nào khi chưa có trả lời Q-4.
-- Không thêm giọng/persona TTS mới, không đọc lại giọng vì người dẫn (C-0024-2). Giọng trung niên (Q-8) là DR khác nếu cần.
+- Không thêm giọng/persona TTS mới, không đọc lại giọng vì người dẫn (C-0025-2). Giọng trung niên (Q-8) là DR khác nếu cần.
 - GĐ1 không phóng to người dẫn toàn màn hình, không đổi bố cục chữ hiện có. Bố cục `xen_ke` (kiểu clip mẫu 02) thuộc GĐ2.
 - Không tải ảnh người lên qua Studio; không commit ảnh; không cho người dẫn ở video thơ, CapCut, `app.html`.
 - Không tạo ảnh nhân vật mới bằng API (người dùng tạo trong Gemini app, $0).
@@ -249,7 +249,7 @@ Mới: `presenter.py`, `content/presenters/*.json` (4), `scripts/selfcheck_prese
 
 | Q | Câu hỏi | Đề xuất của BA | Trả lời |
 |---|---------|----------------|---------|
-| Q-1 | IMG_6596 (áo khoác đen, Hội An) có phải cùng cô gái với IMG_6595/6605 không? | Nếu không chắc: bỏ khỏi P1 (C-0024-3) | |
+| Q-1 | IMG_6596 (áo khoác đen, Hội An) có phải cùng cô gái với IMG_6595/6605 không? | Nếu không chắc: bỏ khỏi P1 (C-0025-3) | |
 | Q-2 | Ô hình gì, góc nào ưu tiên: tròn hay vuông bo góc; trên-phải hay giữa-trái? | Tròn 300 px, ưu tiên trên-phải rồi giữa-trái | |
 | Q-3 | Clip mẫu 02 cho người dẫn toàn màn hình ở hook và đầu chương, không có ô góc. Anh muốn đích đến là kiểu đó (`xen_ke`, cần lip-sync trả tiền) hay ô nhỏ suốt video (`goc`, $0)? | Làm `goc` trước ($0, đo giữ chân người xem), rồi `xen_ke` ở GĐ2 khi duyệt chi phí | |
 | Q-4 | Có chịu trả tiền lip-sync không? Trần bao nhiêu $/tháng? Provider nào? | Nếu trả: Hedra, chỉ các đoạn toàn màn hình của `xen_ke` (~10 s/video ≈ $0,25–0,63), trần $10/tháng ≈ 16–40 video theo giá bên thứ ba. Thử trước 1 video ở gói rẻ nhất để so với clip mẫu 02 | |

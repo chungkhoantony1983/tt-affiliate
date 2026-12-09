@@ -1,18 +1,18 @@
 ---
-description: Thêm nhân vật người dẫn (ảnh AI ở góc video, kiểu Kallaway), bật người dẫn cho một video, kiểm khung hình và vùng an toàn, dùng lip-sync khi có. BẢN NHÁP theo DR-0024, chưa dùng được
+description: Thêm nhân vật người dẫn (ảnh AI ở góc video, kiểu Kallaway), bật người dẫn cho một video, kiểm khung hình và vùng an toàn, dùng lip-sync khi có. BẢN NHÁP theo DR-0025, chưa dùng được
 argument-hint: them <ảnh…> | bat <thư mục video> <id> | kiem <thư mục video>
 ---
 
 Mã nạp: nguoi-dan/0
 
 > **BẢN NHÁP — chờ DR duyệt, lệnh chưa tồn tại.** Mọi tên file, cờ, biến môi trường, nút Studio dưới đây lấy từ
-> DR-0024 và `docs/specs/architecture/capabilities/presenter-overlay.md`. BA đối chiếu lại với code thật và bỏ dòng
-> này khi DR-0024 xong.
+> DR-0025 và `docs/specs/architecture/capabilities/presenter-overlay.md`. BA đối chiếu lại với code thật và bỏ dòng
+> này khi DR-0025 xong.
 
 Đầu vào: $ARGUMENTS
 
-Luật luôn giữ: người dẫn AI không nói "tôi đã dùng / đã đi" (C-0024-1); không thêm lượt TTS (C-0024-2); một nhân vật
-một gương mặt (C-0024-3); không commit ảnh người (C-0024-4); người dẫn lỗi thì video vẫn dựng (C-0024-5).
+Luật luôn giữ: người dẫn AI không nói "tôi đã dùng / đã đi" (C-0025-1); không thêm lượt TTS (C-0025-2); một nhân vật
+một gương mặt (C-0025-3); không commit ảnh người (C-0025-4); người dẫn lỗi thì video vẫn dựng (C-0025-5).
 
 ## 1. Thêm nhân vật mới (`them`)
 
@@ -24,7 +24,7 @@ một gương mặt (C-0024-3); không commit ảnh người (C-0024-4); ngườ
    Ghi `[x0, y0, x1, y1]` theo pixel ảnh gốc. Xem thử bằng Pillow: cắt, thu về 300 px, cắt tròn, nhìn mặt có rõ không.
 4. **Tính `sha256`** từng ảnh (`shasum -a 256 <ảnh>`).
 5. **Viết** `content/presenters/<id>.json` theo lược đồ trong spec (`gender`, `applies_to`, `images`, `positions`…).
-   `gender` phải khớp giọng sẽ dùng (bảng DR-0024 § 2.1). Chỉ commit JSON.
+   `gender` phải khớp giọng sẽ dùng (bảng DR-0025 § 2.1). Chỉ commit JSON.
 6. Chạy `.venv/bin/python scripts/selfcheck_presenter.py` → OK.
 
 ## 2. Bật người dẫn cho một video (`bat`)
@@ -47,6 +47,6 @@ một gương mặt (C-0024-3); không commit ảnh người (C-0024-4); ngườ
 ## 4. Lip-sync (GĐ2, chỉ khi người dùng đã duyệt chi phí)
 
 - Chỉ chạy trên máy nhà. Đặt `PRESENTER_LIPSYNC=<provider>` và `PRESENTER_BUDGET_USD` trong `.env`; không bao giờ tự bật.
-- Kiểm trang giá chính thức trước (giá trong DR-0024 § 1.1 là của bên thứ ba).
+- Kiểm trang giá chính thức trước (giá trong DR-0025 § 1.1 là của bên thứ ba).
 - Test bằng provider giả: dựng lại lần 2 phải lấy từ cache (0 lần gọi). Lỗi/hết tiền → log `[LIPSYNC_FALLBACK]`,
   video vẫn có người dẫn ảnh tĩnh.
