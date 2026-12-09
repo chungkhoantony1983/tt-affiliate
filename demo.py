@@ -2865,6 +2865,8 @@ def main():
                         help="Layout step done (Studio): voice new/re-worded scenes, rename files, render (DR-0014)")
     parser.add_argument("--rewrite", metavar="DIR",
                         help="Layout step (Studio): AI rewrites the scenes listed in script.json rewrite_request")
+    parser.add_argument("--review", metavar="DIR",
+                        help="Agent review of the script, flags only (DR-0024); writes _script_review.json, exit 0 even on agent errors")
     parser.add_argument("--capcut", metavar="DIR",
                         help="Export an existing product video folder to a CapCut draft (DR-0013), no AI calls")
     parser.add_argument("--voice", choices=["gemini", "edge"],
@@ -2929,6 +2931,15 @@ def main():
         return
     if args.confirm and not args.refresh_facts:
         parser.error("--confirm cần đi cùng --refresh-facts")
+    if args.review:
+        import script_review
+        try:
+            r = script_review.review(Path(args.review))
+        except OSError as e:
+            print(f"❌ {e}")
+            sys.exit(1)
+        print(f"[REVIEW] {r.get('status')} {r.get('reason', '')}".strip())
+        sys.exit(0)
     if args.travel or args.refresh_facts:
         import travel
         args.output_dir = str(_out_base(args, "travel"))

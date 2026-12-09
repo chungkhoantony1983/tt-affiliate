@@ -39,6 +39,7 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 DEMO = REPO_ROOT / "demo.py"
+import script_review  # noqa: E402  (root module, stdlib only: DR-0024 agent review, flags only)
 import layout_rules  # noqa: E402  (root module, stdlib only; shared with demo.py, DR-0014)
 import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
 import video_motion  # noqa: E402  (root module, stdlib only: probe_clip reads one frame, C-0020-5)
@@ -359,10 +360,61 @@ def _no_job_or_409() -> None:
                             detail=f"Đang có một việc khác chạy{f' ({what})' if what else ''}. Đợi xong rồi thử lại sau ít phút.")
 
 
-def _watch(proc: subprocess.Popen, log_path: Path) -> None:
+# DR-0024: the agent review runs beside the job slot (C-0024-5): one process, its own lock, killed when too slow.
+_review_lock = threading.Lock()
+_review_proc: Optional[subprocess.Popen] = None
+
+
+def _start_review(folder: Path) -> bool:
+    """Start `demo.py --review`. Returns False when review is off (nothing is created) or one already runs."""
+    global _review_proc
+    if not script_review.agent_name():
+        return False
+    with _review_lock:
+        if _review_proc is not None and _review_proc.poll() is None:
+            if not (folder / script_review.RESULT).is_file():   # D-11: the second one is skipped, not queued
+                script_review._write(folder / script_review.RESULT, {
+                    "version": 1, "status": "skipped", "reason": "busy", "scenes": [], "at": script_review._now(),
+                    "layout_hash": layout_rules.layout_hash(_read_json(folder / "script.json").get("segments"))})
+            return False
+        _logs_root().mkdir(parents=True, exist_ok=True)
+        with open(_logs_root() / f"{folder.name}.review.log", "w", encoding="utf-8") as log:
+            _review_proc = subprocess.Popen([sys.executable, str(DEMO), "--review", str(folder)], cwd=str(REPO_ROOT),
+                                            stdout=log, stderr=subprocess.STDOUT, start_new_session=True,
+                                            env={**script_review.safe_env(), "PYTHONIOENCODING": "utf-8"})   # C-0024-2: no API keys
+        proc = _review_proc
+
+    def _guard() -> None:   # demo.py has its own timeout; this only covers a hung demo.py itself
+        try:
+            proc.wait(timeout=script_review.timeout_s() + 30)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                proc.kill()
+    threading.Thread(target=_guard, daemon=True).start()
+    return True
+
+
+def _review_after(action: str, folder: str, log_path: Path) -> None:
+    """After a successful create / rewrite: review the new script (never raises, never blocks the job)."""
+    try:
+        if action == "create":
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            folder = next((l.split("Studio folder:", 1)[1].strip() for l in reversed(lines) if "Studio folder:" in l), "")
+        path = next((f for f in _folders() if f.name == folder), None) if folder else None
+        if path and (_read_json(path / "script.json").get("stage") == "script_review" or studio_travel.is_travel(path)):
+            _start_review(path)
+    except Exception:   # a review problem must not touch the job
+        pass
+
+
+def _watch(proc: subprocess.Popen, log_path: Path, action: str = "", folder: str = "") -> None:
     """C-0020-4: a demo.py run that hangs is killed so the next job can start."""
     try:
         proc.wait(timeout=STUDIO_JOB_TIMEOUT_S)
+        if proc.returncode == 0 and action in ("create", "rewrite"):
+            _review_after(action, folder, log_path)
     except subprocess.TimeoutExpired:
         with open(log_path, "a", encoding="utf-8") as log:
             log.write("\n[JOB_TIMEOUT] Việc này chạy quá 20 phút nên đã tự dừng. Hãy bấm làm lại.\n")
@@ -390,7 +442,7 @@ def _start_job(action: str, folder: Path, args: list, before=None) -> dict:
                                      start_new_session=True)
         finally:
             log.close()  # the child keeps its own handle
-        threading.Thread(target=_watch, args=(_proc, log_path), daemon=True).start()
+        threading.Thread(target=_watch, args=(_proc, log_path, action, folder.name), daemon=True).start()
         _job.clear()
         _job.update(action=action, folder=folder.name, log=str(log_path))
         return job_status()
@@ -420,7 +472,7 @@ def _start_create_job(spec: Optional[dict], args: Optional[list] = None) -> dict
             )
         finally:
             log.close()
-        threading.Thread(target=_watch, args=(_proc, log_path), daemon=True).start()
+        threading.Thread(target=_watch, args=(_proc, log_path, "create"), daemon=True).start()
         _job.clear()
         _job.update(action="create", folder="", log=str(log_path))
         return job_status()
@@ -605,6 +657,8 @@ def video_detail(folder: str):
         "is_legacy_render": has_video and not script.get("motion_rendered"),
         "has_ai_content": any_clip or engine == "gemini" or any(s.get("image_url") for s in segments),
     }
+    result["review"] = script_review.public_view(path, script["segments"])   # DR-0024, None = never reviewed
+    result["review_on"] = bool(script_review.agent_name())
     if studio_travel.is_travel(path):
         result.update(studio_travel.travel_detail(path, script))
         for s in result["segments"]:
@@ -1372,6 +1426,19 @@ def rewrite(folder: str, req: RewriteRequest):
         _write_json(path / "script.json", script)
 
     return _start_job("rewrite", path, ["--rewrite"], before)
+
+
+@router.post("/videos/{folder}/review", dependencies=[Depends(require_studio)])
+def run_review(folder: str):
+    """DR-0024: "Review lại". Does not use the job slot, so it works while the operator edits the layout."""
+    path = _folder_or_404(folder)
+    _editable_or_409(path)   # view-only folders never spawn an agent
+    if not _read_json(path / "script.json").get("segments"):
+        raise HTTPException(status_code=404, detail="Video này chưa có kịch bản")
+    if not script_review.agent_name():
+        raise HTTPException(status_code=409, detail="Review kịch bản đang tắt (SCRIPT_REVIEW_AGENT trong .env)")
+    started = _start_review(path)
+    return {"started": started, "busy": not started}
 
 
 class ContinueRequest(BaseModel):
