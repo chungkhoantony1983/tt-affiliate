@@ -254,6 +254,18 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] DR-0023 chờ duyệt: gợi ý 3 hook cho form Bài tập; cột `hook_style` tab Travel (`question` | `answer_first`, câu trả lời có nguồn ở cảnh 2, giữ luật bridge C-0010-4); `post.txt` ghi `hook_style`
 - [ ] **[Bạn]** Thử T-A (H2) / T-B (H4) / T-C (H7) theo DR-0023 § 2.1. Sau 48 giờ ghi vào § 4: cột Hook style lấy từ `post.txt`, Ghi chú theo mẫu `xem hết X% · giữ 3s Y% · For You Z%`. Chạy `--refresh-facts` trước nếu sau 2026-12-16
 
+### M2l — Agent review kịch bản trên Studio (DR-0024, issue #91, PR #97 merge 2026-12-09)
+
+- [x] Giai đoạn 1 xong: `script_review.py`, `demo.py --review`, `layout_rules.layout_hash`, Studio tự review sau job tạo/viết lại (và tạo du lịch) + nút "Review lại", lệnh `/script-review`. Chỉ gắn cờ vào `_script_review.json`, không sửa `script.json`, không chặn dựng/duyệt (C-0024-1)
+- [x] `SCRIPT_REVIEW_AGENT` mặc định tắt (trống); `on` = `claude` (model `haiku`). Agent cô lập: không công cụ, env chỉ `PATH/HOME/LANG/TMPDIR/USER`, cwd tạm rỗng, không MCP/cài đặt; timeout 300 s, quá giờ `killpg` (C-0024-2, C-0024-5). Chi phí: 0 lượt Gemini/Groq; quota `claude -p` và `agy`: chưa rõ
+- [x] Giai đoạn 2 (agent tạo ảnh AI) **bỏ**: Dev-0 (2026-12-06) cho thấy `agy` không tạo được file ảnh (DR-0024 § 13). Ảnh AI vẫn tạo tay trong Gemini app
+- [x] Mod Claude Code `script-review` nháp (`~/.claude/dev-mods/…/script-review`) đã xoá, thay bằng bản trong Studio
+- [ ] **[Bạn]** Đặt `SCRIPT_REVIEW_AGENT=on` trong `.env`, khởi động lại Studio cổng 8000 (tắt service cũ trước, `mo-studio.command` không thay service đang chạy), thử trên 1 video thật; ghi số cờ đúng/sai của 5 video đầu (R-3)
+- [ ] Fallback Groq khi agent hay lỗi: cần DR mới sau khi đo tỉ lệ lỗi; chỉ nới tối đa 1 lượt Groq/lần review, C-0024-3 giữ tới khi DR mới duyệt
+- [ ] Chạy `agy` thật có kiểm soát để chốt A-2 (`agy -p` không có công cụ ghi file: prompt đòi ghi file → không file nào được tạo). Chưa chốt thì không bật `SCRIPT_REVIEW_AGENT=agy`
+- [ ] Xem UI các trạng thái chưa xem: Soạn bố cục, đang chạy / lỗi / bố cục cũ (stale), trang video du lịch, màn hình mobile 390 px
+- [ ] Nợ kỹ thuật: gom bộ đọc `.env` vào một chỗ (`script_review._env` là bộ thứ ba)
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1
@@ -327,5 +339,5 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
   - [ ] Bug [#60](https://github.com/chungkhoantony1983/tt-affiliate/issues/60) (Tester N-5): sổ lượt Gemini (`storage/gemini-tts-usage.json`) tính theo đường dẫn của `demo.py`, test chạy từ thư mục tạm vẫn ghi vào sổ thật
   - [ ] Bug [#58](https://github.com/chungkhoantony1983/tt-affiliate/issues/58) + [#55](https://github.com/chungkhoantony1983/tt-affiliate/issues/55): job tạo lỗi để lại thư mục Studio không thấy (vd `storage/videos/20261119_232612_ten-san-pham/`: `audio_3.mp3` 0 byte, không có `script.json`); thư mục "Đang soạn bố cục" bỏ dở tăng mãi (mỗi thư mục tối đa 10 ảnh × 15 MB). Cần nút "Bỏ video" (DR-0011 Q5, người dùng để sau) và nhãn "Tạo lỗi" trên Studio. #55 (2026-11-30): đã có nút "Xoá video" (chuyển vào `VIDEO_ROOT/_trash/`) cho thư mục Studio nhìn thấy; thư mục tạo lỗi không hiện và nhãn "Tạo lỗi" vẫn còn
   - [ ] Bug [#58](https://github.com/chungkhoantony1983/tt-affiliate/issues/58): `api/studio.py` chạy `Popen` không giới hạn thời gian, không có nút huỷ; Groq/edge-tts treo mạng thì job "đang chạy" mãi, mọi nút trả 409. Cần nút "Dừng việc đang chạy" (SIGTERM, dọn dở theo nhật ký đổi tên của DR-0014 C-0014-11)
-- **Người dẫn ở góc video kiểu Kallaway (DR-0025, issue #95, 2026-12-06, chờ duyệt):** GĐ1 $0 ảnh tĩnh động nhẹ cho sản phẩm/chủ đề/du lịch/bài tập, nhân vật ở `content/presenters/` (ảnh ngoài repo); GĐ2 lip-sync trả tiền chỉ khi người dùng duyệt trần $/tháng. Chờ trả lời Q-1..Q-9 (IMG_6596 có cùng mặt không, góc/hình ô, có trả tiền lip-sync không, giọng trung niên). Spec: `presenter-overlay.md`; skill nháp `/nguoi-dan`.
+- **Người dẫn ở góc video kiểu Kallaway (DR-0025, issue #95, 2026-12-06, chờ duyệt; đổi số từ DR-0024 sang DR-0025 ở PR #96 vì DR-0024 đã dùng cho #97):** GĐ1 $0 ảnh tĩnh động nhẹ cho sản phẩm/chủ đề/du lịch/bài tập, nhân vật ở `content/presenters/` (ảnh ngoài repo); GĐ2 lip-sync trả tiền chỉ khi người dùng duyệt trần $/tháng. Chờ trả lời Q-1..Q-9 (IMG_6596 có cùng mặt không, góc/hình ô, có trả tiền lip-sync không, giọng trung niên). Spec: `presenter-overlay.md`; skill nháp `/nguoi-dan`.
 - `.env.example` vẫn liệt kê `OPENAI_API_KEY`, `ELEVENLABS_API_KEY` (phương án C). Giai đoạn này chỉ cần Groq.

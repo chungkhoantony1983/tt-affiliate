@@ -168,6 +168,15 @@ Video mới tạo trên Studio (sản phẩm hoặc bài tập/mẹo/kiến th�
 
 Khi đang soạn bố cục, các nút **Dựng lại video**, **Duyệt & lưu**, **Xuất sang CapCut**, tải ảnh lên đều bị khoá. Giá sản phẩm sửa ở màn hình thường sau khi đã dựng.
 
+**Máy soát kịch bản (nếu đã bật).** Sau khi viết kịch bản hoặc **AI viết lại cả kịch bản**, máy tự soát từng cảnh (thường 1–3 phút). Bạn vẫn sửa và dựng được trong lúc chờ.
+
+- Đầu trang hiện **Đang review…**, xong thì hiện **Review xong: …** (số cảnh cần xem lời, thiếu hình) hoặc **Review xong: máy chưa thấy lỗi.**
+- Mỗi cảnh có nhãn **Cần xem** (bấm mở cảnh để đọc lý do và *Gợi ý*), **Chưa thấy lỗi**, **Chưa chấm** hoặc **Thiếu hình**. Gợi ý không tự chép vào lời đọc: muốn dùng thì tự sửa.
+- Sửa lời xong, trang báo **Bạn đã sửa kịch bản sau lần review này**: bấm **Review lại** (miễn phí, không tốn lượt Gemini/Groq).
+- Review lỗi hay quá lâu chỉ hiện dòng cảnh báo vàng. Bạn vẫn bấm **Dựng video theo bố cục này** và **Duyệt & lưu** bình thường. Đây chỉ là gợi ý của máy, bạn vẫn cần tự đọc.
+- Video du lịch tạo trên Studio cũng có dải này ở trang video. Máy không soát lại nguồn: nhãn **Cần xem lời** của phần soát nguồn vẫn là riêng.
+- Không thấy dải nào: tính năng đang tắt. Muốn bật, nhờ người cài máy đặt `SCRIPT_REVIEW_AGENT=on` trong `.env` rồi tắt và mở lại Studio.
+
 **Bản nháp tạo nhầm**: Studio chưa có nút xoá. Bản nháp cứ để trong danh sách, không ảnh hưởng video khác. Nếu tạo từ dòng Sheet, ghi `skip` vào ô `status` của dòng đó.
 
 #### Cách 2: Chạy hàng loạt bằng lệnh Terminal (cách phụ)

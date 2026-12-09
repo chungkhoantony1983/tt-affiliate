@@ -267,6 +267,21 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 - Khi có `stage`: `--render-only`, `--approve`, `--rerender`, `--capcut` exit 9; API `render`, `approve`, `capcut`, `PUT /videos/{f}`, tải ảnh cảnh và ảnh sản phẩm → 409.
 - Drive bỏ qua mọi file tên bắt đầu bằng `_` và `script.before-layout.json`.
 
+### Review kịch bản bằng agent — DR-0024 (GĐ 1)
+
+| Mục | Hành vi (theo code `script_review.py`, `api/studio.py`) |
+|-----|---------|
+| Bật | `SCRIPT_REVIEW_AGENT` trong `.env`: trống = tắt (C-0024-6); `on`/`1`/`true`/`yes` = `claude`; `claude` hoặc `agy`. Model `SCRIPT_REVIEW_MODEL` (trống = `haiku` / `Gemini 4 Neon (Medium)`), `SCRIPT_REVIEW_TIMEOUT_S` (mặc định 300, tối thiểu 5) |
+| Khi nào chạy | Job Studio `create` (kể cả du lịch tạo từ Studio) hoặc `rewrite` thoát 0 và thư mục có `stage = script_review` hoặc là travel; nút "Review lại" (`POST /videos/{f}/review`, `X-Studio: 1`; 409 khi tắt hoặc thư mục "Chỉ xem"); CLI `demo.py --review <thư mục>`; Claude Code `/script-review <thư mục>`. CLI `--sheet`/`--csv`/`--travel` không chạy review |
+| Tiến trình | `Popen` riêng (`_review_proc`, `_review_lock`), không giữ slot job; mỗi lúc 1 review, lần thứ hai ghi `skipped`/`busy` nếu thư mục chưa có kết quả (C-0024-5) |
+| Cô lập agent (C-0024-2) | Env chỉ `PATH`, `HOME`, `LANG`, `TMPDIR`, `USER` + `SCRIPT_REVIEW_*`; cwd là thư mục tạm rỗng; session riêng, quá giờ → `killpg` SIGKILL. `claude -p --tools "" --strict-mcp-config --setting-sources "" --no-session-persistence --disable-slash-commands`; `agy --sandbox --output-format json -p` (A-2 chưa kiểm) |
+| Chấm | Máy chấm `images` (`ok`/`missing`/`na`, $0); agent chấm `nature`, `voice` (`ok`/`flag`), `problems` ≤ 3 câu × 200 ký tự, `suggestion` ≤ 300 ký tự. Cảnh agent bỏ sót → `unchecked` |
+| Kết quả | `<thư mục>/_script_review.json` (`version`, `layout_hash`, `agent`, `model`, `at`, `status` `running`/`ok`/`flag`/`error`/`skipped`, `reason`, `scenes[]` theo `sid` hoặc `index`, `last_error`). Ghi `_tmp_` + `os.replace`; không ghi `script.json`. `layout_hash` khác bố cục hiện tại → `stale`; `running` quá timeout + 60 s → coi là lỗi |
+| Lỗi | Thiếu lệnh → `skipped` ("Chưa cài …"); mã thoát khác 0, JSON sai → `error`, giữ `scenes` cũ. `demo.py --review` vẫn thoát 0. Không chặn "Dựng video theo bố cục này", "Dựng lại", "Duyệt" (C-0024-1) |
+| Studio | Dải trên Soạn bố cục và trang video: "Đang review… (thường 1–3 phút)", "Review xong: N cảnh cần xem lời, N cảnh thiếu hình…", "Review xong: máy chưa thấy lỗi.", "Bạn đã sửa kịch bản sau lần review này…", lỗi kèm "Chi tiết kỹ thuật". Nhãn cảnh: "Cần xem", "Chưa thấy lỗi", "Chưa chấm", "Thiếu hình". Nút "Review lại" chỉ hiện khi đã có kết quả và đang bật |
+| Chi phí | 0 lượt Gemini, 0 lượt Groq (C-0024-3). `claude` tính vào gói Claude của người dùng, `agy` vào quota Google của `agy`: số lượt **chưa rõ** |
+| GĐ 2 (tạo ảnh AI bằng agent) | **Bỏ**: Dev-0 2026-12-06 cho thấy `agy` không tạo ra file ảnh (DR-0024 § 13) |
+
 ---
 
 ## Dựng có chuyển động — DR-0016 (GĐ 1: video sản phẩm + chủ đề)
