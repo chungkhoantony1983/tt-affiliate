@@ -42,6 +42,8 @@ cp .env.example .env                       # bắt buộc: GROQ_API_KEY
 .venv/bin/python demo.py --render-only storage/videos/<thư mục> [--revoice-all edge]  # Studio: đọc lại câu đã sửa + dựng
 .venv/bin/python demo.py --continue storage/videos/<thư mục> [--revoice-all edge]  # Studio (DR-0014): dựng theo bố cục đã soạn; chỉ đọc giọng cảnh mới/đổi lời
 .venv/bin/python demo.py --rewrite storage/videos/<thư mục>     # Studio (DR-0014): AI viết lại theo script.json → rewrite_request
+.venv/bin/python demo.py --review storage/videos/<thư mục>      # Studio (DR-0024): agent review kịch bản, chỉ gắn cờ → _script_review.json; luôn exit 0 khi ghi được kết quả
+.venv/bin/python script_review.py --selftest                    # tự kiểm review (CLI agent giả)
 .venv/bin/python scripts/selfcheck_layout.py                    # tự kiểm luật bố cục + đổi tên file (Groq/TTS giả)
 .venv/bin/python scripts/selfcheck_motion.py                    # tự kiểm bộ dựng chuyển động (DR-0016)
 .venv/bin/python demo.py --approve storage/videos/<thư mục>     # Studio: post.txt → Drive → status=done
@@ -112,6 +114,7 @@ input (Sheet / CSV / CLI)
 - **Soạn bố cục (DR-0014)**: video tạo từ Studio (`--create-json`, `kind` = `product` | `topic`) chỉ gọi Groq rồi dừng ở `script.json → stage = script_review` (nhãn "Đang soạn bố cục", 0 TTS, chưa dựng; Sheet ghi `script_review`). Người sửa/thêm/xoá/đổi chỗ cảnh (`PUT /layout`), AI viết lại (`--rewrite`, theo `sid`), rồi "Dựng video theo bố cục này" (`--continue`). Video đã dựng quay lại bằng "Sửa bố cục". CLI (`--sheet`, `--csv`, `--product`, `--travel`, `--exercise`) chạy như cũ, không dừng.
 - Bố cục: mỗi cảnh có `sid` (`^s[1-9]\d{0,3}$`, chỉ máy cấp) + `brief`; luật ở `layout_rules.py` (dùng chung Studio và `demo.py`). Sau mỗi lệnh thành công `basename(audio_path) == audio_{i}.mp3` và `canh_{i+1}.*` thuộc cảnh `i`; chỉ `demo.py` đổi tên file, theo nhật ký `_rename_plan.json` (bị ngắt thì `--continue` làm tiếp). Cảnh xoá → `_bo_*`, xoá khi `--approve`; Drive bỏ qua mọi file tên bắt đầu `_`.
 - Khi có `stage`: `--render-only`/`--approve`/`--rerender`/`--capcut` exit **9**; API render/approve/capcut/PUT video/tải ảnh → 409. `--rewrite` hết 3 lần thử → exit **12** (kịch bản không đổi).
+- **Review kịch bản (DR-0024)**: `SCRIPT_REVIEW_AGENT` trong `.env` (trống = tắt; `on` = `claude`, model mặc định `haiku`; `agy` chưa kiểm A-2). Job `create`/`rewrite` (và tạo du lịch) thoát 0 → `demo.py --review` chạy nền **ngoài** slot job, agent không công cụ, env/cwd cô lập, không MCP, quá `SCRIPT_REVIEW_TIMEOUT_S` (300) → `killpg`. Chỉ gắn cờ trên cảnh, không sửa `script.json`, không chặn dựng/duyệt (C-0024-1). Nút "Review lại" (`POST /videos/{f}/review`); lệnh `/script-review`. 0 lượt Gemini/Groq; quota `claude -p`/`agy`: chưa rõ. Tạo ảnh bằng agent (GĐ 2): bỏ.
 - Video chủ đề (`product.json → kind: "topic"`, ô "Bài tập, mẹo, kiến thức"): sườn 2–12 dòng = 2–12 cảnh, cảnh cuối `outro`, không giỏ hàng/giá, không xuất CapCut, giọng mặc định edge. Du lịch từ Studio: chưa làm (PR sau).
 - Chi tiết: `docs/specs/architecture/capabilities/video-render.md` § Studio, `DR-0014`.
 
