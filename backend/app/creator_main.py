@@ -4,6 +4,7 @@ Local service for app.html and the Studio review page (/studio) — no database,
 Run from the repo root:
   .venv/bin/uvicorn --app-dir backend app.creator_main:app --host 127.0.0.1 --port 8000
 """
+import subprocess
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -14,6 +15,18 @@ from app.api.creator import router
 from app.api.studio import router as studio_router
 from app.core.config import settings
 
+def _git_commit() -> str:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).resolve().parent,
+            capture_output=True, text=True, timeout=5, check=True,
+        ).stdout.strip()
+    except Exception:
+        return ""
+
+
+# Read once at startup: the commit the running code was loaded from.
+STARTED_COMMIT = _git_commit()
 STUDIO_PAGE = Path(__file__).resolve().parent / "web" / "studio.html"
 
 
@@ -50,7 +63,7 @@ app.include_router(studio_router)
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "commit": STARTED_COMMIT}
 
 
 @app.get("/", include_in_schema=False)
