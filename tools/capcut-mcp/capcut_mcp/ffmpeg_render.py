@@ -13,7 +13,7 @@ from typing import Any
 
 from .common import (ASPECTS, OUTPUT_DIR, POSITIONS, fetch_media, find_ffmpeg, find_font,
                      is_video, safe_name)
-from .prepare import prepare_spec
+from .prepare import clip_plan, prepare_spec
 
 XFADE = {
     "dissolve": "fade", "fade": "fade", "叠化": "fade", "slide_left": "slideleft", "向左": "slideleft",
@@ -79,8 +79,10 @@ def _scene_clip(sc: dict[str, Any], i: int, W: int, H: int, fps: int, tmp: Path,
     if sc.get("media"):
         media = fetch_media(sc["media"])
         if is_video(media):
-            inp = ["-ss", str(sc.get("trim_start", 0)), "-t", str(d), "-i", str(media)]
-            chain = base + f",fps={fps}"
+            speed, play, hold = clip_plan(sc, d)  # same plan as the draft
+            inp = ["-ss", str(sc.get("trim_start", 0)), "-t", f"{play * speed:.3f}", "-i", str(media)]
+            chain = (f"setpts=(PTS-STARTPTS)/{speed:.4f},{base},fps={fps}"
+                     + (f",tpad=stop_mode=clone:stop_duration={hold + 1:.3f}" if hold > 0 else ""))
         else:
             inp = ["-i", str(media)]
             motion = sc["motion"]
