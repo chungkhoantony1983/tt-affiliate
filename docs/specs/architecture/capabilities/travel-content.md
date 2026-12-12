@@ -319,6 +319,12 @@ Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, count
 | Studio | Nhãn "Cần xem lời", cảnh báo cạnh "Câu trích", nút "Đúng rồi, giữ nguyên" |
 | Giới hạn | Đo 3 kịch bản cũ: 5/5 câu sai bắt được, 1 báo nhầm, sót khi bỏ "typically"/"often" (prompt chỉnh trên chính mẫu đó). Người vẫn đọc đối chiếu |
 
+## Review kịch bản bằng agent (DR-0024)
+
+- Video du lịch tạo từ Studio được review sau khi job tạo thoát 0 (không có bước soạn bố cục); "Review lại" trên trang video. Cách chạy, cô lập, file `_script_review.json`: `video-render.md` § Review kịch bản bằng agent.
+- Riêng du lịch: chấm tiếng Anh tự nhiên và phụ đề `line_vi` đúng nghĩa `line`; **không** chấm lại dữ kiện so với nguồn (đã có DR-0018, cờ "Cần xem lời" vẫn riêng). Ảnh: cảnh có `canh_`/`tu_chup_`/`_the_` hoặc `media` = `ok`, `outro`/`teaser` = `na`.
+- Chỉ gắn cờ, không ảnh hưởng cổng `visual_ok`, `claim_check` hay Duyệt. Không tạo ảnh AI (GĐ 2 bỏ).
+
 ## Tạo từ Studio và soạn bố cục (DR-0014, chưa làm)
 
 DR-0014 đã duyệt phần du lịch (tạo từ Studio với câu hỏi, nguồn, các ý trả lời; dừng sau `write_and_check` ở `script_review`; luật bố cục hook đầu / outro cuối cố định, số cảnh trả lời theo `answer_segments`), nhưng **để PR sau** (người dùng chốt Q-5, 2026-11-25). Hiện tại: trên Studio ô "Du lịch Việt Nam" mờ, ghi "Sắp có trên Studio"; `POST /api/studio/create` với `kind: travel` trả 400; thư mục travel không mở được "Sửa bố cục" (409). Tạo video du lịch vẫn bằng lệnh `demo.py --travel --sheet`.

@@ -2848,7 +2848,7 @@ function reviewBar(v) {
 }
 function reviewBarInner(v) {
   const r = v.review;
-  if (!r) return "";
+  if (!r) return v.review_on ? '<div class="banner info" role="status">Chưa review kịch bản này. <button type="button" class="btn small" data-review-again>Review kịch bản</button> <span class="hint">Miễn phí, không tốn lượt Gemini/Groq.</span></div>' : "";
   const again = v.review_on ? ' <button type="button" class="btn small" data-review-again>Review lại</button> <span class="hint">Miễn phí, không tốn lượt Gemini/Groq.</span>' : "";
   if (r.status === "running") return '<div class="banner info" role="status"><span class="spinner"></span>Đang review… (thường 1–3 phút). Bạn vẫn sửa và dựng video được.</div>';
   if (r.stale) return `<div class="banner info" role="status">Bạn đã sửa kịch bản sau lần review này. Bấm Review lại để cập nhật.${again}</div>`;

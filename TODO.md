@@ -254,6 +254,18 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] DR-0023 chờ duyệt: gợi ý 3 hook cho form Bài tập; cột `hook_style` tab Travel (`question` | `answer_first`, câu trả lời có nguồn ở cảnh 2, giữ luật bridge C-0010-4); `post.txt` ghi `hook_style`
 - [ ] **[Bạn]** Thử T-A (H2) / T-B (H4) / T-C (H7) theo DR-0023 § 2.1. Sau 48 giờ ghi vào § 4: cột Hook style lấy từ `post.txt`, Ghi chú theo mẫu `xem hết X% · giữ 3s Y% · For You Z%`. Chạy `--refresh-facts` trước nếu sau 2026-12-16
 
+### M2l — Agent review kịch bản trên Studio (DR-0024, issue #91, PR #97 merge 2026-12-09)
+
+- [x] Giai đoạn 1 xong: `script_review.py`, `demo.py --review`, `layout_rules.layout_hash`, Studio tự review sau job tạo/viết lại (và tạo du lịch) + nút "Review lại", lệnh `/script-review`. Chỉ gắn cờ vào `_script_review.json`, không sửa `script.json`, không chặn dựng/duyệt (C-0024-1)
+- [x] `SCRIPT_REVIEW_AGENT` mặc định tắt (trống); `on` = `claude` (model `haiku`). Agent cô lập: không công cụ, env chỉ `PATH/HOME/LANG/TMPDIR/USER`, cwd tạm rỗng, không MCP/cài đặt; timeout 300 s, quá giờ `killpg` (C-0024-2, C-0024-5). Chi phí: 0 lượt Gemini/Groq; quota `claude -p` và `agy`: chưa rõ
+- [x] Giai đoạn 2 (agent tạo ảnh AI) **bỏ**: Dev-0 (2026-12-06) cho thấy `agy` không tạo được file ảnh (DR-0024 § 13). Ảnh AI vẫn tạo tay trong Gemini app
+- [x] Mod Claude Code `script-review` nháp (`~/.claude/dev-mods/…/script-review`) đã xoá, thay bằng bản trong Studio
+- [ ] **[Bạn]** Đặt `SCRIPT_REVIEW_AGENT=on` trong `.env`, khởi động lại Studio cổng 8000 (tắt service cũ trước, `mo-studio.command` không thay service đang chạy), thử trên 1 video thật; ghi số cờ đúng/sai của 5 video đầu (R-3)
+- [ ] Fallback Groq khi agent hay lỗi: cần DR mới sau khi đo tỉ lệ lỗi; chỉ nới tối đa 1 lượt Groq/lần review, C-0024-3 giữ tới khi DR mới duyệt
+- [ ] Chạy `agy` thật có kiểm soát để chốt A-2 (`agy -p` không có công cụ ghi file: prompt đòi ghi file → không file nào được tạo). Chưa chốt thì không bật `SCRIPT_REVIEW_AGENT=agy`
+- [ ] Xem UI các trạng thái chưa xem: Soạn bố cục, đang chạy / lỗi / bố cục cũ (stale), trang video du lịch, màn hình mobile 390 px
+- [ ] Nợ kỹ thuật: gom bộ đọc `.env` vào một chỗ (`script_review._env` là bộ thứ ba)
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1
