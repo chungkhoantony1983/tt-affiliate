@@ -82,6 +82,8 @@ demo.py --travel --sheet [--destination vn] [--audience en-us]
 
 `--render-only DIR` / `--approve DIR` nhận thư mục travel nhờ `topic.json`.
 
+Hồ sơ đã duyệt (DR-0026): `_move_to_drive` upload thành công thì gọi `video_paths.archive_approved()` ghi `topic.json`, `facts.json`, `credits.txt`, `script.json`, `post.txt` + `approved.json` (`kind: "travel"`) vào `VIDEO_ROOT/_approved/<tên>/` **trước** khi xoá thư mục (C-0026-1); không chép `clip_*`, `img_*`, video. Ghi lỗi → `[ARCHIVE_FAILED]`, giữ thư mục, vẫn exit 0 và Sheet `done`. Drive lỗi vẫn exit 7, không ghi hồ sơ. Studio hiện hồ sơ với nhãn "Đã lưu trên Drive" (xem `video-render.md` § Studio).
+
 ---
 
 ## Nguồn dữ kiện cho phép của điểm đến `vn` (`destinations/vn.json → sources`)

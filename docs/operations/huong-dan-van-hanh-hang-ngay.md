@@ -281,7 +281,19 @@ Làm xong video, máy **không hỏi gì trên Terminal** nữa mà dừng lại
 4. Đạt rồi thì bấm **Duyệt & lưu**, xác nhận. Máy sẽ:
    - lưu caption để dán (file `post.txt` trong thư mục video);
    - tự ghi `done` vào Google Sheet;
-   - tải cả thư mục lên Google Drive vào `<tên sản phẩm>/<ngày giờ>_<tên>/`, kiểm tra từng file đã lên đủ, rồi **xoá bản trên máy**. Trang hiện link thư mục Drive. Nếu tải lên lỗi (mất mạng, chưa kết nối Drive), máy giữ nguyên thư mục, không mất gì.
+   - tải cả thư mục lên Google Drive vào `<tên sản phẩm>/<ngày giờ>_<tên>/`, kiểm tra từng file đã lên đủ, rồi **xoá bản trên máy**. Trước khi xoá, máy giữ lại một bản chữ (caption, lời đọc, link Drive, ngày duyệt) để bạn tra lại sau. Trang hiện link thư mục Drive. Nếu tải lên lỗi (mất mạng, chưa kết nối Drive), máy giữ nguyên thư mục, không mất gì.
+
+**Tra lại video đã duyệt** (ví dụ lúc đăng tay cần chép caption, hay tải video về điện thoại):
+
+1. Trên Studio, mở tab **Đã duyệt**. Video đã lên Drive và bị xoá khỏi máy có nhãn **Đã lưu trên Drive** và dòng "Video ở Drive, máy chỉ giữ chữ đăng kèm". Gõ tên sản phẩm vào ô tìm cho nhanh (đang ở tab khác thì trang báo "Có … video khớp ở tab Đã duyệt").
+2. Bấm vào video. Trang không có video để xem, chỉ có ngày duyệt, chữ đăng kèm và lời đọc từng cảnh. Không sửa, dựng lại hay xoá được.
+3. Bấm **Mở video trên Drive** để tải video về điện thoại, bấm **Chép chữ đăng kèm** rồi dán khi đăng. Nếu trang báo "Chưa có liên kết Drive", mở Google Drive và tìm theo tên thư mục ghi ngay đó.
+
+Video duyệt **trước ngày 12/12/2026** (trước khi có tính năng này) không có bản chữ trên máy nên không hiện trên Studio: chỉ tìm được trên Google Drive.
+
+Nếu sau khi Duyệt, thông báo có dòng `[ARCHIVE_FAILED]`: video **đã** lên Drive, nhưng máy không lưu được bản chữ nên **giữ nguyên** thư mục video trên máy (không xoá). Không cần bấm Duyệt lại (bấm lại có thể tạo thêm một thư mục trùng trên Drive). Báo người kỹ thuật kiểm tra ổ đĩa.
+
+Các bản chữ nằm trong `~/Documents/tiktok_video/_approved/` (hoặc `_approved` trong `VIDEO_ROOT`), mỗi video một thư mục nhỏ, không có video hay ảnh. Máy không tự dọn; muốn bỏ một video khỏi danh sách thì xoá tay thư mục của nó ở đây. Drive không đổi.
 
 **Lượt giọng Gemini:** giọng Gemini miễn phí chỉ có **10 lượt mỗi ngày** cho mọi video, mỗi câu sửa tốn 1 lượt. Trang báo trước số lượt sẽ dùng. Nếu hết lượt, video và giọng cũ vẫn giữ nguyên. Khi đó chọn **Đọc lại toàn bộ bằng giọng miễn phí**, hoặc để mai sửa tiếp. Một video không được trộn hai loại giọng.
 

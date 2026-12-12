@@ -251,12 +251,12 @@ def _editable(folder: Path) -> bool:
 def _title(folder: Path, product: dict, script: dict) -> str:
     """Product name; for view-only folders the first caption line, else the folder name without its timestamp."""
     if product.get("name"):
-        return product["name"]
+        return str(product["name"])
     if studio_travel.is_travel(folder):
         question = str(_read_json(folder / "topic.json").get("question") or "").strip()
         if question:
             return question[:80]
-    caption = (script.get("caption") or "").strip().splitlines()
+    caption = str(script.get("caption") or "").strip().splitlines()   # str(): a hand-edited non-string must not 500 the list
     if caption:
         return caption[0][:60]
     return re.sub(r"^\d{8}_\d{6}_", "", folder.name).replace("-", " ").replace("_", " ") or folder.name
@@ -615,9 +615,9 @@ def job_status():
     if code == 0 and not src.get("cancelled"):
         drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive: https://" in line), None)
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
-        return {**status, "state": "done", "drive_link": drive, "notices": fc[-8:],
+        return {**status, "state": "done", "drive_link": drive, "notices": (fc + [l.strip() for l in lines if l.strip().startswith("[ARCHIVE_FAILED] ")])[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
-    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] "] + (["❌ "] if code == 9 else [])
+    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[ARCHIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
     kind = "cancelled" if src.get("cancelled") else ERROR_KINDS.get(code, "failed")
     return {**status, "state": "error", "error_kind": kind,
@@ -705,7 +705,37 @@ def list_videos():
     for folder in _failed_folders():
         items.append({"folder": folder.name, "title": _title(folder, {}, {}), "label": "create_failed",
                       "updated": int(folder.stat().st_mtime), "voice_role": None, "has_video": False})
+    real = {i["folder"] for i in items if i["label"] != "create_failed"}
+    items = [i for i in items if i["label"] != "create_failed" or not video_paths.find_archived(i["folder"])]
+    for rec in video_paths.archived_dirs():   # DR-0026: a real folder wins on the same name, a failed-create one does not
+        if rec.name not in real:
+            info = _archived_info(rec)
+            items.append({"folder": rec.name, "title": info["title"], "label": "archived",
+                          "updated": int((rec / "approved.json").stat().st_mtime),
+                          "voice_role": "", "has_video": False})
     return {"videos": items, "drive": bool(settings.DRIVE_FOLDER_ID)}
+
+
+def _archived_info(rec: Path) -> dict:
+    """Read-only view of an approved record (DR-0026); tolerant of a broken approved.json / missing script.json."""
+    def obj(name):
+        d = _read_json(rec / name)
+        return d if isinstance(d, dict) else {}
+    meta, script, product = obj("approved.json"), obj("script.json"), obj("product.json")
+    tags = script.get("hashtags")
+    hashtags = " ".join(str(t) for t in tags) if isinstance(tags, list) else ""
+    caption = str(script.get("caption") or "").strip()
+    segs = script.get("segments")
+    link = str(meta.get("drive_link") or "")
+    return {
+        "title": _title(rec, product, script), "caption": caption, "hashtags": hashtags,
+        "post_text": f"{caption} {hashtags}".strip(),
+        "drive_link": link if link.startswith("https://drive.google.com/") else None,
+        "approved_at": str(meta.get("approved_at") or "") or None,
+        "lines": [str(s.get("line") or "") for s in segs if isinstance(s, dict)] if isinstance(segs, list) else [],
+        "product_url": next((u for u in [str(product.get("product_url") or "").strip()]
+                             if u.lower().startswith(("http://", "https://"))), None),
+    }
 
 
 def _kind_of(path: Path, product: dict) -> str:
@@ -736,13 +766,23 @@ norm_line = layout_rules.norm_line
 
 @router.get("/videos/{folder}")
 def video_detail(folder: str):
-    path = _folder_or_failed_or_404(folder)
-    if path not in _folders():
+    real = _folders()
+    failed = [f for f in _failed_folders() if f not in real]
+    rec = video_paths.find_archived(folder)   # DR-0026
+    if rec is not None and not any(f.name == folder for f in real):   # record beats a failed-create folder of the same name
+        info = _archived_info(rec)
+        return {"folder": rec.name, "label": "archived", "has_video": False, "video_url": None, "stage": None,
+                "drive": bool(settings.DRIVE_FOLDER_ID), "voice_role": "", **info}
+    path = next((f for f in real + failed if f.name == folder), None)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Không tìm thấy video này")
+    if path not in real:
         return {"folder": path.name, "title": _title(path, {}, {}), "label": "create_failed", "stage": None,
                 "has_video": False, "video_url": None, "caption": "", "hashtags": "", "post_text": ""}
     script = _read_json(path / "script.json")
     product = _read_json(path / "product.json")
-    hashtags = " ".join(script.get("hashtags") or [])
+    hashtags = " ".join(str(t) for t in script.get("hashtags") or [])
+    caption = str(script.get("caption") or "").strip()
     has_video = (path / "video.mp4").is_file()
     detail = {
         "folder": path.name,
@@ -754,10 +794,12 @@ def video_detail(folder: str):
         "interrupted": (path / "_rename_plan.json").is_file(),   # an earlier --continue was cut short
         "video_url": (f"/api/studio/videos/{path.name}/video?v={int((path / 'video.mp4').stat().st_mtime)}"
                       if has_video else None),
-        "caption": (script.get("caption") or "").strip(),
+        "caption": caption,
         "hashtags": hashtags,
-        "post_text": f"{(script.get('caption') or '').strip()} {hashtags}".strip(),
+        "post_text": f"{caption} {hashtags}".strip(),
         "drive": bool(settings.DRIVE_FOLDER_ID),
+        # --keep-local: the record exists next to the real folder (DR-0026)
+        "drive_link": _archived_info(rec)["drive_link"] if rec else None,
         # shown as a link so the operator can open the shop page and copy images (http/https only)
         "product_url": next((u for u in [str(product.get("product_url") or "").strip()]
                              if u.lower().startswith(("http://", "https://"))), None),

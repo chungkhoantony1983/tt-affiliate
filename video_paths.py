@@ -135,3 +135,78 @@ def resolve_arg(value: str) -> Path:
         return p.resolve()
     found = find(p.name)
     return found.resolve() if found else p.resolve()
+
+
+# --- Approved-video record (DR-0026): small text files kept after the Drive upload deletes the folder ---
+APPROVED_DIR = "_approved"   # under VIDEO_ROOT, outside every base scanned by video_dirs() (C-0026-4)
+ARCHIVE_FILES = ("script.json", "post.txt", "product.json", "topic.json", "facts.json", "credits.txt")  # C-0026-2
+
+
+def approved_root() -> Path:
+    return video_root() / APPROVED_DIR
+
+
+def archive_approved(folder: Path, drive_link: str) -> bool:
+    """Write VIDEO_ROOT/_approved/<name>/ (whitelisted text files + approved.json). True when complete;
+    False on any error, with no partial folder left. The caller deletes the video folder only on True (C-0026-1)."""
+    import shutil
+    from datetime import datetime
+    folder = Path(folder)
+    root = approved_root()
+    tmp = root / f".tmp_{folder.name}"
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+        shutil.rmtree(tmp, ignore_errors=True)
+        tmp.mkdir()
+        for name in ARCHIVE_FILES:
+            if (folder / name).is_file():
+                shutil.copy2(folder / name, tmp / name)
+        (tmp / "approved.json").write_text(json.dumps(
+            {"drive_link": str(drive_link), "approved_at": datetime.now().strftime("%Y-%m-%dT%H:%M:%S"),
+             "kind": kind_of(folder)}, ensure_ascii=False, indent=2), encoding="utf-8")
+        dest = root / folder.name
+        if dest.is_dir() and not dest.is_symlink():
+            shutil.rmtree(dest)
+        os.replace(tmp, dest)
+        return True
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        return False
+
+
+def archived_dirs() -> list:
+    """Archived records (folders holding approved.json), newest name first."""
+    root = approved_root()
+    if not root.is_dir():
+        return []
+    return sorted((p for p in root.iterdir() if p.is_dir() and not p.is_symlink() and not p.name.startswith(".")
+                   and (p / "approved.json").is_file()), key=lambda p: p.name, reverse=True)
+
+
+def find_archived(name: str):
+    """Archived record by folder name; None for odd names, symlinks or a missing approved.json."""
+    if not name or "/" in name or "\\" in name or name.startswith(".") or name in (".", ".."):
+        return None
+    p = approved_root() / name
+    return p if p.is_dir() and not p.is_symlink() and (p / "approved.json").is_file() else None
+
+
+if __name__ == "__main__":   # self-check, no network: python video_paths.py
+    import shutil
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        os.environ["VIDEO_ROOT"] = t
+        src = Path(t) / "product" / "20260101_000000_x"
+        src.mkdir(parents=True)
+        for n in ("script.json", "post.txt", "product.json", "video.mp4", "audio_0.mp3"):
+            (src / n).write_text("{}")
+        assert archive_approved(src, "https://drive.google.com/x")
+        got = sorted(p.name for p in find_archived(src.name).iterdir())
+        assert got == ["approved.json", "post.txt", "product.json", "script.json"], got
+        assert json.loads((find_archived(src.name) / "approved.json").read_text())["kind"] == "product"
+        assert archive_approved(src, "l2") and len(archived_dirs()) == 1   # re-approve replaces
+        assert find_archived("../x") is None and find_archived(".tmp_a") is None
+        shutil.rmtree(approved_root())
+        approved_root().write_text("x")   # root is a file: write must fail cleanly
+        assert archive_approved(src, "l") is False
+    print("video_paths self-check OK")

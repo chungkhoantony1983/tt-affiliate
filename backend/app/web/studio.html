@@ -176,6 +176,7 @@ input[type=search].vsearch:focus { background: var(--panel); border-color: var(-
 .b-approved { background: var(--ok-bg); color: var(--ok); }
 .b-approved::before { background: var(--ok-dot); }
 .b-view_only { background: var(--soft); color: var(--muted); }
+.b-archived { background: var(--soft); color: var(--muted); }
 .b-create_failed { background: var(--bad-bg); color: var(--bad); }
 .b-voice { background: var(--info-bg); color: var(--info); }
 .b-voice::before { background: var(--info-dot); }
@@ -857,7 +858,7 @@ function travelErrorHtml(job) {
 <script>
 "use strict";
 const API = "/api/studio";
-const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", drive_failed: "Tải Drive lỗi", legacy: "Chỉ xem lại", view_only: "Chỉ xem", create_failed: "Tạo lỗi" };
+const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", drive_failed: "Tải Drive lỗi", legacy: "Chỉ xem lại", view_only: "Chỉ xem", create_failed: "Tạo lỗi", archived: "Đã lưu trên Drive" };
 const SPEAKERS = { narrator: "Người dẫn", con_gai: "Con gái", con_trai: "Con trai", me: "Mẹ", bo: "Bố", ba: "Bà", ong: "Ông" };
 const KINDS = { story: "Tiểu phẩm", product: "Sản phẩm", cta: "Kêu gọi mua", topic: "Nội dung", outro: "Kết" };
 const VOICE_BADGES = { free: "Giọng miễn phí", backup: "Gemini phụ" };
@@ -1167,6 +1168,7 @@ function foldText(s) {
 }
 
 function tabOf(v) {
+  if (v.label === "archived") return "approved";
   if (v.label === "layout" || v.label === "needs_images" || v.has_video === false) return "draft";
   if (v.label === "review" || v.label === "drive_failed" || v.label === "needs_check" || v.label === "needs_words") return "review";
   return "approved";
@@ -1205,7 +1207,14 @@ function renderList() {
   const q = foldText(searchQuery);
   const shown = q ? inTab.filter((v) => foldText(v.title).includes(q)) : inTab;
   if (!shown.length) {
-    if (q) { ul.innerHTML = '<li class="empty">Không có video nào khớp.</li>'; return; }
+    if (q) {
+      const other = videos.filter((v) => tabOf(v) !== activeTab && foldText(v.title).includes(q));
+      const t2 = other.length ? TABS.find((t) => t.id === tabOf(other[0])) : null;
+      const n = other.length && other.every((v) => tabOf(v) === tabOf(other[0]));   // one tab only, else the name would mislead
+      ul.innerHTML = '<li class="empty">Không có video nào khớp.'
+        + (other.length ? `<br><small>Có ${other.length} video khớp ở ${n && t2 ? "tab " + esc(t2.label) : "tab khác"}.</small>` : "") + "</li>";
+      return;
+    }
     const tab = TABS.find((t) => t.id === activeTab);
     ul.innerHTML = `<li class="empty">${esc(tab ? tab.empty : "Không có video nào.")}</li>`;
     return;
@@ -1215,13 +1224,14 @@ function renderList() {
       ? `<span class="vthumb" aria-hidden="true"><video muted playsinline preload="metadata" src="/api/studio/videos/${encodeURIComponent(v.folder)}/video#t=0.5"></video></span>`
       : `<span class="vthumb vthumb-empty" aria-hidden="true">${FILM_ICON_SVG}</span>`;
     const dateStr = when(v.folder);
+    const arch = v.label === "archived" ? '<span class="vdate">Video ở Drive, máy chỉ giữ chữ đăng kèm</span>' : "";
     return `
     <li><button type="button" data-folder="${esc(v.folder)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
       ${thumb}
       <span class="vmeta">
         <span class="t">${esc(v.title)}${newFolders.has(v.folder) ? ' <span class="badge b-new">Mới</span>' : ""}</span>
-        <span class="m"><span class="badge b-${v.label}">${LABELS[v.label]}</span>${v.has_video === false ? '<span class="chip">Chưa dựng video</span>' : ""}${
-          VOICE_BADGES[v.voice_role] ? `<span class="badge b-voice">${VOICE_BADGES[v.voice_role]}</span>` : ""}${dateStr ? `<span class="vdate">${esc(dateStr)}</span>` : ""}</span>
+        <span class="m"><span class="badge b-${v.label}">${LABELS[v.label]}</span>${v.has_video === false && v.label !== "archived" ? '<span class="chip">Chưa dựng video</span>' : ""}${
+          VOICE_BADGES[v.voice_role] ? `<span class="badge b-voice">${VOICE_BADGES[v.voice_role]}</span>` : ""}${dateStr ? `<span class="vdate">${esc(dateStr)}</span>` : ""}</span>${arch ? `<span class="m">${arch}</span>` : ""}
       </span>
     </button></li>`;
   }).join("");
@@ -1989,6 +1999,27 @@ function stepsMarkup(n) {
 function render() {
   const v = current, main = $("#main");
   main.classList.remove("busy");
+  if (v.label === "archived") {   // DR-0026: approved record only, no video file, no editing
+    const when = v.approved_at ? new Date(v.approved_at) : null;
+    const day = when && !isNaN(when) ? when.toLocaleDateString("vi-VN") : "";
+    main.innerHTML = `
+      <button class="btn small back" id="back">← Danh sách</button>
+      <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-archived">${LABELS.archived}</span></div>
+      ${productLinkMarkup(v)}
+      <div class="card"><h3>Video đã duyệt</h3>
+        ${day ? `<p class="sub"><b>Duyệt ngày ${esc(day)}</b></p>` : ""}
+        <p class="sub">Sau khi duyệt, video được đưa lên Drive và xoá khỏi máy cho nhẹ. Muốn đăng lên TikTok: tải video từ Drive về, rồi dán chữ đăng kèm bên dưới.</p>
+        ${v.drive_link ? `<p><a class="btn small" href="${esc(v.drive_link)}" target="_blank" rel="noopener noreferrer">Mở video trên Drive</a></p>`
+          : `<p class="sub">Chưa có liên kết Drive, hãy tìm theo tên thư mục: ${esc(v.folder)}</p>`}
+        <label class="f" for="archived-post">Chữ đăng kèm video</label>
+        <textarea id="archived-post" readonly rows="4">${esc(v.post_text)}</textarea>
+        <div class="copy-row"><button class="btn small" data-copy="post">Chép chữ đăng kèm</button></div>
+      </div>
+      ${(v.lines || []).length ? `<div class="card"><h3>Lời đọc từng cảnh</h3><ol>${v.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></div>` : ""}`;
+    $("#bar").hidden = true;
+    bindCommon();
+    return;
+  }
   if (v.stage === "script_review") { renderLayout(); return; }
   const head = `
     <button class="btn small back" id="back">← Danh sách</button>
@@ -2140,7 +2171,7 @@ function bindCommon() {
   });
   $("#b-del")?.addEventListener("click", askDeleteVideo);
   $("#main").querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
-    const text = current.label === "view_only" ? current.post_text
+    const text = current.label === "view_only" || current.label === "archived" ? current.post_text
       : `${$("#caption").value.trim()} ${$("#hashtags").value.trim()}`.trim();
     copy(text, b);
   }));
@@ -2229,7 +2260,7 @@ function updateBar() {
   const v = current, bar = $("#bar");
   if ($("#b-del")) $("#b-del").disabled = jobBusy();
   if (mode === "create") { updateCreateBar(); return; }
-  if (!v || v.label === "view_only" || v.label === "create_failed") { bar.hidden = true; return; }
+  if (!v || v.label === "view_only" || v.label === "create_failed" || v.label === "archived") { bar.hidden = true; return; }
   if (v.stage === "script_review") { updateLayoutBar(); return; }
   const changed = changedLines();
   document.querySelectorAll("[data-scene]").forEach((el) => {
