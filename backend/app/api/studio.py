@@ -270,9 +270,11 @@ def _label(folder: Path) -> str:
     if (folder / "prompts.txt").is_file():
         return "needs_images"
     if (folder / "post.txt").is_file():
-        return "approved"
+        return "drive_failed" if (folder / "_drive_failed").is_file() else "approved"
     if studio_travel.is_travel(folder):   # DR-0015: every picture needs a person's yes before approval
         script = _read_json(folder / "script.json")
+        if not studio_travel.has_checked_pictures(script):   # same rule that locks Duyệt in studio.html
+            return "legacy"
         if studio_travel.has_checked_pictures(script) and studio_travel.unconfirmed(folder, script):
             return "needs_check"
         if studio_travel.claim_flags(script):

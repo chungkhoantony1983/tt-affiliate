@@ -2678,7 +2678,9 @@ def _move_to_drive(out_dir: Path, snap_dest: str, keep_local: bool):
     except Exception as e:
         log(f"[DRIVE_FAILED] Không tải lên được Drive ({' '.join(str(e).split())[:120]}): video chưa được đánh dấu done, "
             f"thư mục và post.txt vẫn còn nguyên ở {out_dir}; kiểm tra mạng / đăng nhập Drive rồi bấm Duyệt lại.")
+        (out_dir / "_drive_failed").write_text(" ".join(str(e).split())[:200], encoding="utf-8")  # Studio label; "_" = not uploaded
         return None
+    (out_dir / "_drive_failed").unlink(missing_ok=True)
     log(f"☁️  Drive: {link}")
     archived = demo.video_paths.archive_approved(out_dir, link)   # DR-0026: text record before deleting
     if not archived:

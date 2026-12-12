@@ -171,6 +171,8 @@ input[type=search].vsearch:focus { background: var(--panel); border-color: var(-
 .b-needs_images::before { background: var(--bad-dot); }
 .b-needs_check, .b-needs_words { background: var(--info-bg); color: var(--info); }
 .b-needs_check::before, .b-needs_words::before { background: var(--info-dot); }
+.b-drive_failed { background: var(--bad-bg); color: var(--bad); }
+.b-legacy { background: var(--soft); color: var(--muted); }
 .b-approved { background: var(--ok-bg); color: var(--ok); }
 .b-approved::before { background: var(--ok-dot); }
 .b-view_only { background: var(--soft); color: var(--muted); }
@@ -856,7 +858,7 @@ function travelErrorHtml(job) {
 <script>
 "use strict";
 const API = "/api/studio";
-const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", view_only: "Chỉ xem", create_failed: "Tạo lỗi", archived: "Đã lưu trên Drive" };
+const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", drive_failed: "Tải Drive lỗi", legacy: "Chỉ xem lại", view_only: "Chỉ xem", create_failed: "Tạo lỗi", archived: "Đã lưu trên Drive" };
 const SPEAKERS = { narrator: "Người dẫn", con_gai: "Con gái", con_trai: "Con trai", me: "Mẹ", bo: "Bố", ba: "Bà", ong: "Ông" };
 const KINDS = { story: "Tiểu phẩm", product: "Sản phẩm", cta: "Kêu gọi mua", topic: "Nội dung", outro: "Kết" };
 const VOICE_BADGES = { free: "Giọng miễn phí", backup: "Gemini phụ" };
@@ -1168,7 +1170,7 @@ function foldText(s) {
 function tabOf(v) {
   if (v.label === "archived") return "approved";
   if (v.label === "layout" || v.label === "needs_images" || v.has_video === false) return "draft";
-  if (v.label === "review" || v.label === "needs_check" || v.label === "needs_words") return "review";
+  if (v.label === "review" || v.label === "drive_failed" || v.label === "needs_check" || v.label === "needs_words") return "review";
   return "approved";
 }
 
