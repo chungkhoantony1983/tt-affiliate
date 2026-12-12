@@ -313,6 +313,10 @@ Bộ dựng thật ở `demo.py render_video` → `video_motion.py` (bảng Vide
 
 GĐ 2 (DR-0020): đã có tải/bỏ clip, kiểm clip lúc tải, ô `image_has_text` và timeout 20 phút trên Studio. Chưa làm: GĐ 3 du lịch. Tự kiểm: `scripts/selfcheck_motion.py`, `scripts/selfcheck_layout.py`.
 
+## Người dẫn AI — DR-0025
+
+Spec riêng: `presenter-overlay.md`. Với bộ dựng này: `render_video` lập kế hoạch bằng `presenter.build_plan` (cảnh + hộp chữ từ `_motion_scenes`, dùng chung với `demo.py --presenter-lipsync`), `video_motion.render(..., presenter=plan)` chồng clip mặt trên từng `[i:v]` trước `xfade` (chữ vẫn đốt sau khi nối, C-0016-1); ô góc `goc` thêm `overlay` trước `format=yuv420p`. Không có `script.json → presenter` hoặc `on: false` → lệnh FFmpeg giống hệt trước DR (D-11). Dựng có người dẫn lỗi → `[PRESENTER_SKIPPED] render_failed`, dựng lại không người dẫn (C-0025-5). `VIDEO_MOTION=0` không có người dẫn.
+
 ---
 
 ## Files

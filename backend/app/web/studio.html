@@ -2506,7 +2506,7 @@ function watchJob() {
       else if (job.action === "create") what = "Đang viết kịch bản. Bạn có thể đóng trang này, video sẽ hiện trong danh sách khi xong.";
       else if (job.action === "rewrite") what = "Đang viết lại (thường vài giây).";
       else if (job.action === "continue") what = "Đang dựng video theo bố cục: đọc giọng rồi dựng hình.";
-      else if (job.action === "presenter_lipsync") what = "Đang tạo người dẫn nói, có thể đợi tới 10 phút." + (job.progress ? ` Đã xong ${job.progress.done}/${job.progress.total} đoạn.` : "");
+      else if (job.action === "presenter_lipsync") what = "Đang tạo người dẫn nói, có thể đợi tới 15 phút (tạo clip rồi dựng lại video)." + (job.progress ? ` Đã xong ${job.progress.done}/${job.progress.total} đoạn.` : "");
       else what = "Đang dựng lại video, thường mất 1–2 phút.";
       const stop = job.action === "approve" ? "" : ' <button type="button" class="btn small" data-act="cancel-job">Dừng</button>';   // D-11: a Drive upload is never cut
       banner = { kind: "job", html: `<span class="spinner"></span>${what} ${job.action === "presenter_lipsync" ? "" : esc(stepText(job))}${stop}` };
@@ -2771,7 +2771,7 @@ async function createPresenterLipsync() {
   }
   const ok = await ask({
     title: "Tạo người dẫn nói?",
-    text: `Sẽ trừ khoảng ${usdText(est.usd)} từ ví Hedra, còn ${usdText(est.remaining_usd)} trong tháng. Không hoàn tiền nếu lỗi giữa chừng. Có thể đợi tới 10 phút.`,
+    text: `Sẽ trừ khoảng ${usdText(est.usd)} từ ví Hedra, còn ${usdText(est.remaining_usd)} trong tháng. Không hoàn tiền nếu lỗi giữa chừng. Có thể đợi tới 15 phút. Nếu quá giờ, tiền đã tính vẫn giữ clip: bấm Dựng lại, không bị trừ lần nữa.`,
     yes: "Tạo", no: "Huỷ" });
   if (!ok) { fillPresenter(); return; }
   try {

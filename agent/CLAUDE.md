@@ -46,6 +46,8 @@ cp .env.example .env                       # bắt buộc: GROQ_API_KEY
 .venv/bin/python script_review.py --selftest                    # tự kiểm review (CLI agent giả)
 .venv/bin/python scripts/selfcheck_layout.py                    # tự kiểm luật bố cục + đổi tên file (Groq/TTS giả)
 .venv/bin/python scripts/selfcheck_motion.py                    # tự kiểm bộ dựng chuyển động (DR-0016)
+.venv/bin/python demo.py --presenter-lipsync storage/videos/<thư mục> [--estimate]  # DR-0025: tạo clip người dẫn nói (Hedra, TỐN TIỀN, chỉ khi người dùng bảo) rồi tự dựng lại; --estimate = chỉ in giá ($0, 1 dòng JSON)
+.venv/bin/python scripts/selfcheck_presenter.py                 # tự kiểm người dẫn (kế hoạch đoạn, sổ chi, Hedra giả); thêm selfcheck_presenter_render / _presenter_travel_ex / _studio_presenter
 .venv/bin/python demo.py --approve storage/videos/<thư mục>     # Studio: post.txt → Drive → status=done
 .venv/bin/python demo.py --capcut storage/videos/<thư mục>       # xuất video sản phẩm sang dự án CapCut (không gọi AI; DR-0013)
 # --voice edge|gemini chọn giọng cho video mới (edge = miễn phí, không tốn lượt Gemini)
@@ -119,6 +121,16 @@ input (Sheet / CSV / CLI)
 - **Review kịch bản (DR-0024)**: `SCRIPT_REVIEW_AGENT` trong `.env` (trống = tắt; `on` = `claude`, model mặc định `haiku`; `agy` chưa kiểm A-2). Job `create`/`rewrite` (và tạo du lịch) thoát 0 → `demo.py --review` chạy nền **ngoài** slot job, agent không công cụ, env/cwd cô lập, không MCP, quá `SCRIPT_REVIEW_TIMEOUT_S` (300) → `killpg`. Chỉ gắn cờ trên cảnh, không sửa `script.json`, không chặn dựng/duyệt (C-0024-1). Nút "Review lại" (`POST /videos/{f}/review`); lệnh `/script-review`. 0 lượt Gemini/Groq; quota `claude -p`/`agy`: chưa rõ. Tạo ảnh bằng agent (GĐ 2): bỏ.
 - Video chủ đề (`product.json → kind: "topic"`, ô "Bài tập, mẹo, kiến thức"): sườn 2–12 dòng = 2–12 cảnh, cảnh cuối `outro`, không giỏ hàng/giá, không xuất CapCut, giọng mặc định edge. Du lịch từ Studio: `+ Tạo video mới` → "Du lịch Việt Nam" (`POST /create-travel`), không qua bước soạn bố cục.
 - Chi tiết: `docs/specs/architecture/capabilities/video-render.md` § Studio, `DR-0014`.
+
+### Người dẫn AI (`presenter.py`, `presenter_lipsync.py`, capability `presenter-overlay`, DR-0025)
+
+- Nhân vật ở `content/presenters/<id>.json` (commit); ảnh, cache clip `_cache/`, sổ chi `_spend.json` ở `PRESENTER_DIR` (mặc định `VIDEO_ROOT/_nguoi_dan/`, không commit). Thêm nhân vật: skill `/nguoi-dan`.
+- Bật theo video: `script.json → presenter {id, image, layout: xen_ke|goc, position, on}`, chỉ qua Studio (ô "Người dẫn AI": sản phẩm, chủ đề, du lịch). Bài tập: Studio "Chỉ xem", chỉ sửa tay JSON. `PRESENTER_AUTO` chưa nối. Giới tính nhân vật phải khớp giọng, lệch → `[PRESENTER_SKIPPED] voice_mismatch`.
+- `xen_ke`: mặt toàn màn hình (clip lip-sync) ở hook + đầu chương rải đều, chia đôi cảnh 2 (bài tập chỉ hook), trần min(12 s, 30 %). Thiếu clip hook → ô tròn ảnh tĩnh `goc` ($0). Tắt người dẫn → lệnh FFmpeg giống hệt trước DR.
+- **Tốn tiền duy nhất ở** `demo.py --presenter-lipsync` (Studio "Tạo người dẫn nói (≈ $x)" + hộp xác nhận, gửi `--max-usd`). Dựng, duyệt, Sheet, launchd không gọi Hedra (C-0025-7). Sổ chi `flock`, job `submitting`/`pending` không tạo lại, trần `PRESENTER_BUDGET_USD`. Mã thoát: **13** câu sửa chưa đọc lại · **14** đã trả tiền nhưng dựng lại lỗi (bấm Dựng lại) · **15** giá vượt số đã xác nhận > 20 % · 4 thư mục không hỗ trợ.
+- Có người dẫn: câu ngôi thứ nhất kể trải nghiệm/khuyên mua → `presenter_claims`, Duyệt 409 / `--approve` exit 4 (C-0025-1); Duyệt trên Studio phải tick "Đã bật nhãn Nội dung do AI tạo khi đăng" (C-0025-11).
+- Cloud không gọi được `api.hedra.com`: test bằng `PRESENTER_LIPSYNC=fake` (provider giả trong tiến trình). Dev-0 (header auth, model 9:16, giá, thời gian chờ) **chưa chạy**: biến `HEDRA_*` trong `.env.example` là mặc định chờ kiểm.
+- Chi tiết: `docs/specs/architecture/capabilities/presenter-overlay.md`, `DR-0025`.
 
 ### Du lịch (`travel.py`, capability `travel-content`)
 
@@ -276,6 +288,12 @@ Ví dụ:
 | 1 | **Gemini TTS** (`GEMINI_TTS_MODEL`, mặc định `gemini-3.8-flash-tts`) | Free tier 10 lượt/ngày (4 lượt/video) | Mặc định khi có `GEMINI_API_KEY` (`TTS_PROVIDER=gemini`) |
 | 2 | **edge-tts** (Microsoft) | Free | Fallback; nhiều nhân vật bằng chỉnh pitch/tốc độ (`VOICES` trong `demo.py`) |
 | 3 | **OpenAI TTS** / **ElevenLabs** | Trả phí | Chưa dùng |
+
+### Lip-sync người dẫn AI (DR-0025)
+
+| Tool | Chi phí | Ghi chú |
+|------|---------|---------|
+| **Hedra API** (`PRESENTER_LIPSYNC=hedra`) | Trả trước USD; ≈ 5 ¢/s ở 720p theo giá bên thứ ba (chưa kiểm, chờ Dev-0), ≤ 12 s/video | Chỉ khi người bấm "Tạo người dẫn nói"; trần `PRESENTER_BUDGET_USD` (tạm $10/tháng). Mặc định `none` = chỉ ô góc $0. 0 lượt Gemini/Groq |
 
 Giọng narrator tự chọn theo danh mục/tên sản phẩm (`choose_persona`): điện tử, máy móc, ô tô, thể thao → nam Hà Nội; còn lại → nữ Sài Gòn. Ép một giọng: `GEMINI_TTS_PERSONA=nu_nam | nam_bac`.
 
