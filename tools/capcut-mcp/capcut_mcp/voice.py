@@ -5,10 +5,16 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from .common import CACHE_DIR
+
+TTS_TIMEOUT_S = 60  # per attempt
+TTS_ATTEMPTS = 3
+RETRY_DELAY_S = 1.5
 
 VOICES = {"female": ("vi-VN-HoaiMyNeural", "+10%"), "male": ("vi-VN-NamMinhNeural", "+8%")}
 
@@ -48,13 +54,26 @@ def synthesize(text: str, gender: str = "female") -> Path:
     tmp = out.with_suffix(".part.mp3")
 
     async def run() -> None:
-        await edge_tts.Communicate(text, voice, rate=rate).save(str(tmp))
+        await asyncio.wait_for(edge_tts.Communicate(text, voice, rate=rate).save(str(tmp)), TTS_TIMEOUT_S)
 
-    try:
-        asyncio.run(run())
-    except Exception as e:
+    err: Exception | None = None
+    for attempt in range(TTS_ATTEMPTS):  # edge-tts sometimes raises NoAudioReceived; bounded retry
         tmp.unlink(missing_ok=True)
-        raise RuntimeError(f"edge-tts lỗi (cần mạng): {e}") from e
+        try:
+            # own thread = own event loop: asyncio.run() fails inside the MCP server's running loop
+            with ThreadPoolExecutor(1) as ex:
+                ex.submit(asyncio.run, run()).result()
+            if tmp.exists() and tmp.stat().st_size > 0:
+                err = None
+                break
+            err = RuntimeError("file audio rỗng")
+        except Exception as e:
+            err = e
+        if attempt + 1 < TTS_ATTEMPTS:
+            time.sleep(RETRY_DELAY_S * (attempt + 1))
+    if err is not None:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError(f"edge-tts lỗi (cần mạng): {err!r}") from err
     tmp.replace(out)
     return out
 
