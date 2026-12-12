@@ -2093,13 +2093,14 @@ def _split(value: str, sep: str) -> list:
 def load_products_csv(path: str) -> list:
     """CSV columns: name, price, category, images (|-separated), selling_points (|-separated),
     product_url, commission_pct, sold_count, notes, style, status.
-    Rows with status 'done' or 'skip' are ignored."""
+    Rows with any non-empty status (done, skip, review, needs_images, script_review...) are ignored,
+    same as the Sheet path."""
     products = []
     with open(path, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             if not (row.get("name") or "").strip():
                 continue
-            if (row.get("status") or "").strip().lower() in ("done", "skip"):
+            if (row.get("status") or "").strip():
                 continue
             products.append(_product_from_row(row))
     return products
