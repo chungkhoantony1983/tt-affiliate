@@ -1,0 +1,64 @@
+{
+  "id": "chu-khi-cong",
+  "name": "Người dẫn bài tập (nam trung niên)",
+  "role": "Dẫn chuyện, không chứng thực sản phẩm",
+  "gender": "male",
+  "age_group": "middle",
+  "applies_to": [
+    "exercise"
+  ],
+  "images": [
+    {
+      "file": "IMG_6604.png",
+      "sha256": "79ac9504f8378b002ba680fa34f4038fa324426845e9fd7f4cc2dd44b413fbc4",
+      "crop": [
+        519,
+        861,
+        979,
+        1321
+      ],
+      "portrait": [
+        443,
+        766,
+        1055,
+        1854
+      ],
+      "mouth": [
+        707,
+        1087,
+        791,
+        1142
+      ]
+    },
+    {
+      "file": "IMG_6608.png",
+      "sha256": "6a23af6cb8122ee7a6c63e289084c3b5bd9bfa8f8b67d737c20165d2c5d903d1",
+      "crop": [
+        519,
+        861,
+        979,
+        1321
+      ],
+      "portrait": [
+        443,
+        766,
+        1055,
+        1854
+      ],
+      "mouth": [
+        707,
+        1087,
+        791,
+        1142
+      ]
+    }
+  ],
+  "default_image": 0,
+  "shape": "circle",
+  "size": 300,
+  "positions": [
+    "top_right",
+    "mid_left",
+    "top_left"
+  ]
+}
