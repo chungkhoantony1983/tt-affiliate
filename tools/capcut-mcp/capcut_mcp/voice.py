@@ -13,8 +13,8 @@ from pathlib import Path
 from .common import CACHE_DIR
 
 TTS_TIMEOUT_S = 60  # per attempt
-TTS_ATTEMPTS = 3
-RETRY_DELAY_S = 1.5
+TTS_ATTEMPTS = 5
+RETRY_DELAY_S = 2  # backoff 2, 4, 8, 16 s: outages come in bursts
 
 VOICES = {"female": ("vi-VN-HoaiMyNeural", "+10%"), "male": ("vi-VN-NamMinhNeural", "+8%")}
 
@@ -70,7 +70,7 @@ def synthesize(text: str, gender: str = "female") -> Path:
         except Exception as e:
             err = e
         if attempt + 1 < TTS_ATTEMPTS:
-            time.sleep(RETRY_DELAY_S * (attempt + 1))
+            time.sleep(RETRY_DELAY_S * 2 ** attempt)
     if err is not None:
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"edge-tts lỗi (cần mạng): {err!r}") from err
