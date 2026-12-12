@@ -188,7 +188,8 @@ def run_product(copy: Path, revoice_all_edge: bool, sandbox: Path, log_path: Pat
     cmd = [sys.executable, str(CODE_ROOT / "demo.py"), "--render-only", str(copy)]
     if revoice_all_edge:
         cmd += ["--revoice-all", "edge"]
-    env = {**os.environ, **SAFE_ENV, "VIDEO_ROOT": str(sandbox / "video_root")}   # never the real video root
+    env = {**os.environ, **SAFE_ENV, "VIDEO_ROOT": str(sandbox / "video_root"),
+           "GEMINI_TTS_USAGE_FILE": str(sandbox / "gemini-tts-usage.json")}   # never the real video root or quota ledger
     log(f"$ (cwd {sandbox}) {' '.join(cmd)}")
     global _child
     status, lines = None, []
@@ -250,7 +251,8 @@ def run_exercise(copy: Path, script: dict, src_root: Path, sandbox: Path, log_pa
     watched = [p for p in (cur_src, clips_src) if p]
     before = {str(p): tree_hashes(p) for p in watched}
 
-    os.environ.update(SAFE_ENV, VIDEO_ROOT=str(sandbox / "video_root"))   # never the real video root
+    os.environ.update(SAFE_ENV, VIDEO_ROOT=str(sandbox / "video_root"),
+                      GEMINI_TTS_USAGE_FILE=str(sandbox / "gemini-tts-usage.json"))   # never the real video root or quota ledger
     os.chdir(sandbox)
     sys.path.insert(0, str(CODE_ROOT))
     import demo
