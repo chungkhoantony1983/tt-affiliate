@@ -442,5 +442,12 @@ out = Path(r["dir"])
 demo.continue_layout(out)
 assert (out / "video.mp4").stat().st_size > 1000
 print("12 real render OK")
+# ---- 13. --csv skips every non-empty status (issue #39)
+csvp = T / "p.csv"
+sts = ["", "done", "skip", "review", "needs_images", "script_review"]
+csvp.write_text("name,status\n" + "\n".join(f"P{i},{x}" for i, x in enumerate(sts)) + "\n", encoding="utf-8")
+assert [p["name"] for p in demo.load_products_csv(str(csvp))] == ["P0"]
+print("13 csv status OK")
+
 shutil.rmtree(T, ignore_errors=True)
 print("ALL OK")
