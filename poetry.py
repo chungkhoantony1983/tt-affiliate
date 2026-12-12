@@ -65,7 +65,7 @@ FFMPEG = ffmpeg_bin()
 
 
 def run(cmd):
-    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    r = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=600)
     if r.returncode != 0:
         raise RuntimeError("ffmpeg failed: " + r.stderr.decode("utf-8", "ignore")[-800:])
     return r
@@ -1015,15 +1015,22 @@ def _clean(text):
 
 async def _edge(text, path, rate=None):
     import edge_tts
-    for attempt in range(6):
+    part = str(path) + ".part"
+    for attempt in range(5):   # backoff 2,4,8,16 s like demo.edge_save; the free endpoint drops some requests or hangs: timeout + bounded retry
         try:
-            await edge_tts.Communicate(_clean(text), VOICE, rate=rate or VOICE_RATE, pitch=VOICE_PITCH).save(str(path))
+            await asyncio.wait_for(edge_tts.Communicate(_clean(text), VOICE, rate=rate or VOICE_RATE,
+                                                        pitch=VOICE_PITCH).save(part), 60)
+            if os.path.getsize(part) == 0:
+                raise RuntimeError("empty audio file")
+            os.replace(part, str(path))
             return
-        except Exception as e:  # the free endpoint drops some requests
-            if attempt == 5:
+        except Exception as e:
+            if os.path.exists(part):
+                os.remove(part)
+            if attempt == 4:
                 raise
-            print("   retry %d after: %s" % (attempt + 1, str(e)[:80]))
-            await asyncio.sleep(2 * (attempt + 1))
+            print("   retry %d after: %s" % (attempt + 1, str(e)[:80] or type(e).__name__))
+            await asyncio.sleep(2 * 2 ** attempt)
 
 
 def make_voice(scenes, work, mode, rate=None):
