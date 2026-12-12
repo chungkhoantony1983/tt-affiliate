@@ -1747,7 +1747,22 @@ def _travel_pending() -> list:
 
 
 class TravelCreateRequest(BaseModel):
-    row: int = Field(..., ge=2)
+    """Either a row of the Travel tab (#63) or a new question typed in the form (DR-0028)."""
+    row: Optional[int] = Field(None, ge=2)
+    question: str = ""
+    pillar: str = ""
+    source_urls: str = ""
+    facts_manual: str = ""
+    destination: str = ""
+    audience: str = ""
+    series: str = ""
+    hook_style: str = ""
+    notes: str = ""
+
+
+@router.get("/travel-options")
+def get_travel_options():
+    return studio_travel.travel_options()
 
 
 @router.get("/travel-rows")
@@ -1763,6 +1778,18 @@ def list_travel_rows():
 
 @router.post("/create-travel", dependencies=[Depends(require_studio)])
 def create_travel(req: TravelCreateRequest):
+    fields = {k: getattr(req, k) for k in TravelCreateRequest.model_fields if k != "row"}
+    if req.row is None:
+        row = studio_travel.check_create_input(fields)
+        _no_job_or_409()   # before writing anything (C-0028-3); _start_create_job checks again under the lock
+        path = studio_travel.write_create_csv(_logs_root(), row)
+        try:
+            return _start_create_job(None, ["--travel", "--csv", str(path)])
+        except HTTPException:
+            path.unlink(missing_ok=True)   # lost the race to another request: this file was never handed to a job
+            raise
+    if any(fields.values()):
+        raise HTTPException(status_code=400, detail="Chỉ chọn một cách: nhập câu hỏi mới, hoặc chọn dòng trong tab Travel.")
     _no_job_or_409()
     if not any(int(r["_row"]) == req.row for r in _travel_pending()):
         raise HTTPException(status_code=400, detail=f"Dòng {req.row} không còn là câu hỏi chưa làm. Tải lại danh sách.")

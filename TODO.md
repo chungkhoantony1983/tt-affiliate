@@ -278,6 +278,14 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] Nợ (chore riêng, không nằm trong PR #103): miễn nhóm luật PDF SL-028/029/034/051 của `validate_rules.py` cho `backend/app/web/*.html` (Studio là trang web, không xuất PDF). Hiện mọi Edit trên `studio.html` bị hook chặn. Phải sửa ở SSoT nguồn của `/sync` vì `agent/scripts/sync.sh` ghi đè `hooks/`
 - [ ] Giao diện hoãn (MKTG): tooltip phân biệt "Đã duyệt" / "Đã lưu trên Drive"; thumbnail riêng cho thẻ hồ sơ; câu báo trong tab trống rằng video duyệt trước ngày triển khai chỉ tìm được trên Drive
 
+### M2n — Studio tạo video du lịch bằng câu hỏi mới (DR-0028, issue [#136](https://github.com/chungkhoantony1983/tt-affiliate/issues/136), 2026-12-12)
+
+- [x] Ô "Du lịch Việt Nam" có chế độ "Nhập câu hỏi mới" (không cần Sheet) bên cạnh "Chọn từ tab Travel"; Studio kiểm link nguồn trước khi chạy, ghi CSV một dòng rồi chạy `demo.py --travel --csv`, chạy thẳng tới Chờ duyệt. `travel.py`/`demo.py` không đổi. $0, 0 lượt Gemini; 1–4 lượt Groq/video như `--travel --sheet`
+- [ ] **[Bạn]** Khởi động lại Studio cổng 8000 sau khi merge; tạo 1 video với câu "Do Canadians need a visa for Vietnam?" + link `https://travel.gc.ca/destinations/vietnam` (E-1 của DR-0028, tốn Groq free)
+- [ ] Nợ (R-2, Q-2): `scripts/travel_daily.py` chỉ đếm video chờ duyệt theo tab Travel, không thấy video tạo bằng câu hỏi mới. Mở issue nếu dùng cả lịch 07:00 lẫn form thường xuyên
+- [ ] Nợ (R-4): `travel_daily.py` chạy ngoài khoá job Studio, có thể dựng song song với job Studio (có từ #63)
+- [ ] Sau: soạn bố cục cho video du lịch (thêm/xoá/đổi chỗ cảnh), gộp với DR-0017 GĐ 3
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

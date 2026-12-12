@@ -216,6 +216,8 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 | POST | `/videos/{folder}/layout/cancel` | "Bỏ các chỗ vừa sửa": chép lại bản sao lưu. 409 khi bản sao lưu đã bị `--continue` xoá |
 | POST | `/videos/{folder}/rewrite` | Body `{"scenes": ["s2"] \| "all", "instruction": "…"}`. Ghi `rewrite_request`, chạy `demo.py --rewrite` nền |
 | POST | `/videos/{folder}/continue` | Body `{"revoice_all": null \| "edge"}`. Chạy `demo.py --continue [--revoice-all edge]` nền |
+| GET | `/travel-options` | DR-0028. Chỉ đọc `content/travel/`: `destinations[{code, name}]`, `audiences[{code}]`, `pillars[{code, name, examples}]`, `series[{code}]`, `defaults{destination, audience}`, `sources{<điểm đến>: [{domain, auto_fetch}]}`, `warnings[]` (file JSON hỏng bị bỏ) |
+| POST | `/create-travel` | `{row}` (#63) → `demo.py --travel --sheet --sheet-row N`. Không có `row` (DR-0028): `{question, pillar, source_urls, facts_manual, destination, audience, series, hook_style, notes}` → kiểm (400, C-0028-2) → 409 nếu có job → `storage/studio-logs/travel-input-*.csv` → `demo.py --travel --csv FILE`. Cả hai cùng gửi → 400. Chi tiết: `travel-content.md` § Tạo từ Studio |
 | POST | `/job/cancel` | DR-0027. Dừng job đang chạy (kể cả job còn sót lại sau khi Studio khởi động lại): `killpg(pgid, SIGTERM)`, sau 10 s còn sống → `SIGKILL`; ghi `[JOB_CANCELLED]` vào log; `GET /job` → `error_kind: cancelled`. 409 khi không có job hoặc job là `approve` (không cắt giữa lúc tải Drive). Job vừa tự kết thúc → trả trạng thái thật, không đánh dấu `cancelled` |
 
 - Mỗi lúc chỉ một job. Job thứ hai, hoặc sửa/tải ảnh/xem trước khi job đang chạy → 409 ("Đang có một việc khác chạy (<tên việc>)…"). Kiểm job và ghi file nằm trong cùng `_job_lock` (C-0014-14).

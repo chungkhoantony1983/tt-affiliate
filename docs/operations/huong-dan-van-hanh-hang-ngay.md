@@ -389,7 +389,14 @@ Mỗi video trả lời **một câu hỏi thật của du khách** về Việt 
 
 ### Tạo video
 
-**Cách 1 (trên Studio, không gõ lệnh):** **+ Tạo video mới** → ô **Du lịch Việt Nam** → chọn câu hỏi trong danh sách (các dòng tab Travel còn trống ô `status`) → bấm **Tạo video du lịch**. Máy làm luôn tới khi video vào mục **Chờ duyệt** (vài phút), không có bước soạn bố cục.
+**Cách 1 (trên Studio, không gõ lệnh):** **+ Tạo video mới** → ô **Du lịch Việt Nam**, rồi chọn một trong hai:
+
+- **Nhập câu hỏi mới** (không cần Google Sheet): gõ **Câu hỏi của khách du lịch (tiếng Anh)**, chọn **Nhóm chủ đề**, rồi điền **Link nguồn chính thức** (mỗi dòng một link) hoặc **Thông tin tự chép từ trang chính thức** (theo mẫu `câu tóm tắt | câu chép nguyên văn | link`, xem mục "Trang chặn máy tải" bên dưới). Phải có ít nhất một trong hai, máy không tự tìm nguồn. Studio báo ngay nếu link không thuộc danh sách nguồn tin cậy, hoặc thuộc trang chặn máy tải (lúc đó chép tay câu cần dùng). **Tuỳ chọn thêm** (thu gọn): loạt video, cách mở đầu, ghi chú cho AI.
+- **Chọn từ tab Travel**: chọn câu hỏi trong danh sách (các dòng tab Travel còn trống ô `status`).
+
+Bấm **Tạo video du lịch**. Máy làm luôn tới khi video vào mục **Chờ duyệt** (vài phút), không có bước soạn bố cục, không tốn lượt Gemini. Nếu máy báo **Chưa tạo được video** (thường do không có câu nào khớp nguyên văn trang nguồn), chữ bạn đã nhập vẫn còn trong form: sửa link hoặc thêm thông tin tự chép rồi bấm lại.
+
+Video tạo bằng câu hỏi mới **không** thêm dòng vào tab Travel. Nếu câu hỏi giống hệt một dòng tab Travel còn trống `status`, dòng đó tự chuyển sang `review` để lịch 07:00 không làm lại. Lịch 07:00 chỉ đếm video chờ duyệt theo tab Travel, nên không thấy video tạo bằng câu hỏi mới.
 
 **Cách 2 (lệnh):** chạy lệnh trong cửa sổ Terminal thứ hai (mục 4, bước 3), vẫn đang ở thư mục dự án. Mỗi lần chạy ra **một video**:
 ```bash

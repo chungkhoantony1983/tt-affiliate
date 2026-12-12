@@ -1448,35 +1448,96 @@ function kindTilesMarkup() {
   return `<div class="tiles" role="group" aria-label="Loại video">
     ${t("product", "Sản phẩm TikTok Shop", "Video giới thiệu một sản phẩm, có kêu gọi bấm giỏ hàng.")}
     ${t("topic", "Bài tập, mẹo, kiến thức", "Không bán hàng. Bạn viết sườn, AI viết lời đọc.")}
-    ${t("travel", "Du lịch Việt Nam", "Nói tiếng Anh, có nguồn. Chọn một câu hỏi trong tab Travel.")}
+    ${t("travel", "Du lịch Việt Nam", "Nói tiếng Anh, có nguồn. Nhập câu hỏi mới hoặc chọn trong tab Travel.")}
   </div>`;
 }
 
-// Travel (issue #63): pick a pending question of the Travel tab; demo.py --travel does the rest (no layout step)
+// Travel: type a new question (DR-0028) or pick a pending row of the Travel tab (issue #63); no layout step
+const emptyTravelDraft = () => ({ mode: "new", question: "", pillar: "", source_urls: "", facts_manual: "",
+  destination: "", audience: "", series: "", hook_style: "", notes: "" });
+let travelDraft = emptyTravelDraft();   // outlives createState: a failed job must not lose what was typed
+let travelFromForm = false;
+
+function travelNewMarkup() {
+  const o = createState.travelOptions, d = travelDraft;
+  if (!o) {
+    api("/travel-options").then((r) => { createState.travelOptions = r; })
+      .catch((e) => { createState.travelOptions = { destinations: [], audiences: [], pillars: [], series: [], defaults: {}, warnings: [e.message] }; })
+      .finally(() => { if (mode === "create" && createState.kind === "travel") renderCreate(); });
+    return '<p class="sub">Đang đọc danh sách chủ đề…</p>';
+  }
+  d.destination = d.destination || o.defaults.destination || "";
+  d.audience = d.audience || o.defaults.audience || "";
+  const opt = (value, label, key) => `<option value="${esc(value)}" ${d[key] === value ? "selected" : ""}>${esc(label)}</option>`;
+  const pick = (key, label, list, name) => list.length > 1
+    ? `<label class="f" for="tr-${key}">${label}</label><select id="tr-${key}" data-tr="${key}">${list.map((x) => opt(x.code, name(x), key)).join("")}</select>`
+    : `<p class="hint">${label}: <b>${esc(list.length ? name(list[0]) : "chưa có")}</b></p>`;
+  const area = (key, label, rows, attrs) => `<label class="f" for="tr-${key}">${label}</label><textarea id="tr-${key}" data-tr="${key}" rows="${rows}" ${attrs}>${esc(d[key])}</textarea>`;
+  const pillar = o.pillars.find((p) => p.code === d.pillar);
+  return `
+    ${(o.warnings || []).map((w) => `<div class="banner bad">${esc(w)}</div>`).join("")}
+    <label class="f" for="tr-question">Câu hỏi của khách du lịch (tiếng Anh)</label>
+    <input type="text" id="tr-question" data-tr="question" maxlength="200" placeholder="Ví dụ: Do I need a visa?" value="${esc(d.question)}">
+    <label class="f" for="tr-pillar">Nhóm chủ đề</label>
+    <select id="tr-pillar" data-tr="pillar">${opt("", "Chọn nhóm chủ đề", "pillar")}${o.pillars.map((p) => opt(p.code, p.name, "pillar")).join("")}</select>
+    <div class="hint" id="tr-examples">${pillar ? "Ví dụ: " + esc(pillar.examples) : ""}</div>
+    ${area("source_urls", "Link nguồn chính thức (mỗi dòng một link)", 2, 'placeholder="https://..."')}
+    <div class="hint">Máy không tự tìm nguồn: cần link ở ô này hoặc thông tin tự chép ở ô dưới.</div>
+    ${area("facts_manual", "Thông tin tự chép từ trang chính thức", 3, 'maxlength="2000" placeholder="câu tóm tắt | câu chép nguyên văn | link"')}
+    <div class="hint">Dùng khi trang chặn máy tải. Mỗi dòng theo mẫu: câu tóm tắt | câu chép nguyên văn | link.</div>
+    ${pick("destination", "Điểm đến", o.destinations, (x) => x.name)}
+    ${pick("audience", "Người xem", o.audiences, (x) => x.code)}
+    <details ${d.series || d.hook_style || d.notes ? "open" : ""}><summary>Tuỳ chọn thêm</summary>
+      <label class="f" for="tr-series">Thuộc loạt video</label>
+      <select id="tr-series" data-tr="series">${opt("", "Không thuộc loạt nào", "series")}${o.series.map((x) => opt(x.code, x.code, "series")).join("")}</select>
+      <label class="f" for="tr-hook_style">Cách mở đầu</label>
+      <select id="tr-hook_style" data-tr="hook_style">${opt("", "Mặc định", "hook_style")}${opt("question", "Đặt câu hỏi", "hook_style")}${opt("answer_first", "Trả lời ngay", "hook_style")}</select>
+      ${area("notes", "Ghi chú cho AI", 2, 'maxlength="1000"')}
+    </details>
+    <div class="hint">Máy đọc nguồn, viết kịch bản tiếng Anh, tìm hình, đọc giọng miễn phí và dựng luôn. Xong, video vào Chờ duyệt; bạn xác nhận từng hình rồi mới duyệt được. Không tốn lượt Gemini.</div>`;
+}
+
 function travelFormMarkup() {
+  const b = (k, label) => `<button type="button" class="btn" data-tr-mode="${k}" aria-pressed="${travelDraft.mode === k}">${label}</button>`;
+  return `<div class="card"><h3>Câu hỏi du lịch</h3>
+    <div class="source-tabs" role="group" aria-label="Cách chọn câu hỏi">${b("new", "Nhập câu hỏi mới")}${b("row", "Chọn từ tab Travel")}</div>
+    ${travelDraft.mode === "row" ? travelRowMarkup() : travelNewMarkup()}</div>`;
+}
+
+function travelRowMarkup() {
   const rows = createState.travelRows;
   if (!rows) {
     api("/travel-rows").then((d) => { createState.travelRows = d.rows || []; createState.travelMsg = d.message || ""; })
       .catch((e) => { createState.travelRows = []; createState.travelMsg = e.message; })
       .finally(() => { if (mode === "create" && createState.kind === "travel") renderCreate(); });
-    return '<div class="card"><p class="sub">Đang đọc tab Travel…</p></div>';
+    return '<p class="sub">Đang đọc tab Travel…</p>';
   }
-  const body = rows.length
+  return rows.length
     ? `<label class="f" for="tr-row">Câu hỏi (dòng còn trống ô status)</label>
        <select id="tr-row">${rows.map((r) => `<option value="${r.row}">Dòng ${r.row}: ${esc(r.question)}${r.series ? ` (series ${esc(r.series)})` : ""}${r.hook_style === "answer_first" ? " (mở đầu: trả lời ngay)" : ""}</option>`).join("")}</select>
        <div class="hint">Máy viết kịch bản tiếng Anh có nguồn, tìm hình, đọc giọng miễn phí và dựng luôn (vài phút). Xong, video vào mục Chờ duyệt; bạn xác nhận từng hình rồi mới duyệt được.</div>`
     : `<p class="sub">${esc(createState.travelMsg || "Không còn câu hỏi nào chưa làm. Thêm dòng mới vào tab Travel trên Google Sheet.")}</p>`;
-  return `<div class="card"><h3>Chọn câu hỏi</h3>${body}</div>`;
 }
 
 function updateTravelBar() {
-  const bar = $("#bar"), busy = jobBusy(), has = (createState.travelRows || []).length > 0;
+  document.querySelectorAll("[data-tr-mode]").forEach((b) => { b.onclick = () => { travelDraft.mode = b.dataset.trMode; renderCreate(); }; });
+  document.querySelectorAll("[data-tr]").forEach((el) => { el.oninput = () => {
+    travelDraft[el.dataset.tr] = el.value;
+    if (el.dataset.tr !== "pillar") return;
+    const p = createState.travelOptions.pillars.find((x) => x.code === el.value);
+    $("#tr-examples").textContent = p ? "Ví dụ: " + p.examples : "";
+  }; });
+  const byRow = travelDraft.mode === "row", busy = jobBusy();
+  const has = byRow ? (createState.travelRows || []).length > 0 : !!createState.travelOptions;
+  const bar = $("#bar");
   bar.hidden = false;
-  bar.innerHTML = `<span class="why">${esc(busy ? "Đang xử lý, đợi một chút…" : has ? "Chỉ dùng AI viết chữ và giọng miễn phí, không tốn lượt Gemini." : "Chưa có câu hỏi để làm.")}</span>
+  bar.innerHTML = `<span class="why">${esc(busy ? "Đang xử lý, đợi một chút…" : byRow && !has ? "Chưa có câu hỏi để làm." : "Chỉ dùng AI viết chữ và giọng miễn phí, không tốn lượt Gemini.")}</span>
     <button class="btn primary" id="b-create" ${!busy && has ? "" : "disabled"}>Tạo video du lịch</button>`;
   $("#b-create").onclick = async () => {
+    const { mode: _, ...fields } = travelDraft;
     try {
-      await api("/create-travel", { method: "POST", json: { row: parseInt($("#tr-row").value, 10) } });
+      await api("/create-travel", { method: "POST", json: byRow ? { row: parseInt($("#tr-row").value, 10) } : fields });
+      travelFromForm = !byRow;
       createState.travelRows = null;   // the row leaves the pending list once the job writes its status
       watchJob();
     } catch (e) { showBanner("bad", e.message); }
@@ -1955,6 +2016,7 @@ async function startCreateTopic() {
 }
 
 async function startCreate() {
+  travelFromForm = false;   // product/topic job: its messages, not the travel form's
   syncCreateDomToState();
   if (createState.kind === "topic") { await startCreateTopic(); return; }
   const p = parsePriceRaw(createState.priceRaw);
@@ -2531,7 +2593,13 @@ async function jobFinished(job) {
   if (job.state === "done" && job.action === "create" && !job.folder) {
     // demo.py exits 0 without a folder when the sheet row went to needs_sources (fact_check failed twice): never open another video
     const reasons = (job.notices || []).filter((l) => l.includes("[FACT_CHECK]")).map((l) => l.replace(/^.*?\[FACT_CHECK\]\s*/, ""));
-    banner = {
+    banner = travelFromForm ? {
+      kind: "bad",
+      html: "<b>Chưa tạo được video.</b> " + (reasons.length
+        ? "<ul>" + [...new Set(reasons)].slice(0, 8).map((r) => `<li>${esc(r)}</li>`).join("") + "</ul>"
+        : "Không lấy được dữ kiện nào khớp nguyên văn trang nguồn. ")
+        + "Kiểm lại link hoặc thêm thông tin tự chép rồi bấm Tạo video du lịch. Chữ bạn đã nhập vẫn còn trong form." + log,
+    } : {
       kind: "bad",
       html: "<b>Chưa tạo được video.</b> " + (reasons.length
         ? "AI viết sai số liệu 2 lần nên kịch bản bị dừng. Dòng trên Google Sheet đã chuyển sang <code>needs_sources</code>."
@@ -2542,6 +2610,7 @@ async function jobFinished(job) {
     say("Chưa tạo được video");
   } else if (job.state === "done" && job.action === "create") {
     await loadList();
+    if (travelFromForm) { travelDraft = emptyTravelDraft(); travelFromForm = false; }
     if (mode === "create" || !current) {
       banner = null;
       const target = job.folder && videos.some((v) => v.folder === job.folder)
@@ -2602,7 +2671,9 @@ async function jobFinished(job) {
   } else if (job.action === "create") {
     banner = {
       kind: "bad",
-      html: timeoutPrefix(job) + "Chưa viết được kịch bản. Bạn hãy kiểm tra lại thông tin ở dưới rồi bấm Viết kịch bản để thử lại." + log,
+      html: timeoutPrefix(job) + (travelFromForm
+        ? "Chưa tạo được video. Chữ bạn đã nhập vẫn còn trong form, bấm Tạo video du lịch để thử lại."
+        : "Chưa viết được kịch bản. Bạn hãy kiểm tra lại thông tin ở dưới rồi bấm Viết kịch bản để thử lại.") + log,
     };
     if (mode !== "create") {
       await openCreate(true);
