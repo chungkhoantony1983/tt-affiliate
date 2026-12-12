@@ -2573,7 +2573,9 @@ def move_to_drive(out_dir: Path, product_name: str) -> dict:
         # Not "ready": the caller must not mark the row done, and the folder stays for a retry (issue #16)
         print(f"[DRIVE_FAILED] Không tải lên được Drive ({' '.join(str(e).split())[:120]}): video chưa được đánh dấu done, "
               f"thư mục và post.txt vẫn còn nguyên ở {out_dir}; kiểm tra mạng / đăng nhập Drive rồi duyệt lại.")
+        (out_dir / "_drive_failed").write_text(" ".join(str(e).split())[:200], encoding="utf-8")  # Studio label; "_" = not uploaded
         return {"status": "drive_failed"}
+    (out_dir / "_drive_failed").unlink(missing_ok=True)
     print(f"☁️  Drive: {link}")
     if not KEEP_LOCAL:
         shutil.rmtree(out_dir)
