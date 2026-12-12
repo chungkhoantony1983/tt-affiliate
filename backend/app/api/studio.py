@@ -551,7 +551,36 @@ def list_videos():
             "voice_role": _voice(script)["voice_role"],
             "has_video": (folder / "video.mp4").is_file(),
         })
+    real = {i["folder"] for i in items}
+    for rec in video_paths.archived_dirs():   # DR-0026: the real folder wins on the same name
+        if rec.name not in real:
+            info = _archived_info(rec)
+            items.append({"folder": rec.name, "title": info["title"], "label": "archived",
+                          "updated": int((rec / "approved.json").stat().st_mtime),
+                          "voice_role": "", "has_video": False})
     return {"videos": items, "drive": bool(settings.DRIVE_FOLDER_ID)}
+
+
+def _archived_info(rec: Path) -> dict:
+    """Read-only view of an approved record (DR-0026); tolerant of a broken approved.json / missing script.json."""
+    def obj(name):
+        d = _read_json(rec / name)
+        return d if isinstance(d, dict) else {}
+    meta, script, product = obj("approved.json"), obj("script.json"), obj("product.json")
+    tags = script.get("hashtags")
+    hashtags = " ".join(str(t) for t in tags) if isinstance(tags, list) else ""
+    caption = str(script.get("caption") or "").strip()
+    segs = script.get("segments")
+    link = str(meta.get("drive_link") or "")
+    return {
+        "title": _title(rec, product, script), "caption": caption, "hashtags": hashtags,
+        "post_text": f"{caption} {hashtags}".strip(),
+        "drive_link": link if link.startswith("https://drive.google.com/") else None,
+        "approved_at": str(meta.get("approved_at") or "") or None,
+        "lines": [str(s.get("line") or "") for s in segs if isinstance(s, dict)] if isinstance(segs, list) else [],
+        "product_url": next((u for u in [str(product.get("product_url") or "").strip()]
+                             if u.lower().startswith(("http://", "https://"))), None),
+    }
 
 
 def _kind_of(path: Path, product: dict) -> str:
@@ -582,6 +611,13 @@ norm_line = layout_rules.norm_line
 
 @router.get("/videos/{folder}")
 def video_detail(folder: str):
+    if not any(f.name == folder for f in _folders()):   # DR-0026: no real folder → approved record, view only
+        rec = video_paths.find_archived(folder)
+        if rec is None:
+            raise HTTPException(status_code=404, detail="Không tìm thấy video này")
+        info = _archived_info(rec)
+        return {"folder": rec.name, "label": "archived", "has_video": False, "video_url": None, "stage": None,
+                "drive": bool(settings.DRIVE_FOLDER_ID), "voice_role": "", **info}
     path = _folder_or_404(folder)
     script = _read_json(path / "script.json")
     product = _read_json(path / "product.json")
@@ -601,6 +637,8 @@ def video_detail(folder: str):
         "hashtags": hashtags,
         "post_text": f"{(script.get('caption') or '').strip()} {hashtags}".strip(),
         "drive": bool(settings.DRIVE_FOLDER_ID),
+        # --keep-local: the record exists next to the real folder (DR-0026)
+        "drive_link": (_archived_info(rec)["drive_link"] if (rec := video_paths.find_archived(path.name)) else None),
         # shown as a link so the operator can open the shop page and copy images (http/https only)
         "product_url": next((u for u in [str(product.get("product_url") or "").strip()]
                              if u.lower().startswith(("http://", "https://"))), None),

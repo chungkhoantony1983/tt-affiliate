@@ -266,6 +266,12 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] Xem UI các trạng thái chưa xem: Soạn bố cục, đang chạy / lỗi / bố cục cũ (stale), trang video du lịch, màn hình mobile 390 px
 - [ ] Nợ kỹ thuật: gom bộ đọc `.env` vào một chỗ (`script_review._env` là bộ thứ ba)
 
+### M2m — Studio tra lại video đã duyệt sau khi Drive xoá bản trên máy (DR-0026, issue [#103](https://github.com/chungkhoantony1983/tt-affiliate/issues/103), 2026-12-12)
+
+- [ ] DR-0026 chờ duyệt. Gốc: `demo.move_to_drive` / `travel._move_to_drive` upload Drive xong thì `rmtree` thư mục; Studio `_folders()` chỉ liệt kê thư mục còn `video.mp4` → video đã duyệt biến mất khỏi tab "Đã duyệt"
+- [ ] Hướng chốt: trước khi xoá, ghi hồ sơ chữ vào `VIDEO_ROOT/_approved/<tên>/` (`script.json`, `post.txt`, `product.json`/`topic.json`/`facts.json`/`credits.txt` + `approved.json` có link Drive, giờ duyệt); ghi lỗi thì không xoá (C-0026-1). Studio hiện nhãn "Đã lưu trên Drive", chỉ xem. 0 lượt Gemini/Groq, $0; `app.html`/`api/creator.py` không đổi
+- [ ] Để sau: khôi phục hồ sơ cho video đã xoá trước đây từ Drive (Q-2 của DR-0026); nút xoá hồ sơ (Q-1). `approved.json` dùng được làm dấu "Drive OK" khi sửa [#59](https://github.com/chungkhoantony1983/tt-affiliate/issues/59)
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

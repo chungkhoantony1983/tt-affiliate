@@ -2689,7 +2689,10 @@ def _move_to_drive(out_dir: Path, snap_dest: str, keep_local: bool):
             f"thư mục và post.txt vẫn còn nguyên ở {out_dir}; kiểm tra mạng / đăng nhập Drive rồi bấm Duyệt lại.")
         return None
     log(f"☁️  Drive: {link}")
-    if not keep_local:
+    archived = demo.video_paths.archive_approved(out_dir, link)   # DR-0026: text record before deleting
+    if not archived:
+        log(f"[ARCHIVE_FAILED] Không lưu được hồ sơ video đã duyệt; giữ nguyên thư mục {out_dir} (video đã lên Drive).")
+    if not keep_local and archived:
         shutil.rmtree(out_dir)
         log(f"🧹 Deleted local folder {out_dir}")
     return {"dir": link}
