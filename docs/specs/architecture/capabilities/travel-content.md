@@ -5,8 +5,8 @@
 > chủ đề hay đối tượng mới không cần sửa code (C-0002-5). Bản đầu: điểm đến `vn`, đối tượng `en-us`
 > (tiếng Anh giọng Mỹ, phụ đề tiếng Việt).
 >
-> Quyết định và lý do: `docs/decision-records/DR-0002-travel-content.md`. Trạng thái: **thiết kế đã duyệt**,
-> chưa có code.
+> Quyết định và lý do: `docs/decision-records/DR-0002-travel-content.md`. Trạng thái: **đang chạy** (`travel.py`,
+> Studio).
 
 ---
 
@@ -327,9 +327,14 @@ Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, count
 - Riêng du lịch: chấm tiếng Anh tự nhiên và phụ đề `line_vi` đúng nghĩa `line`; **không** chấm lại dữ kiện so với nguồn (đã có DR-0018, cờ "Cần xem lời" vẫn riêng). Ảnh: cảnh có `canh_`/`tu_chup_`/`_the_` hoặc `media` = `ok`, `outro`/`teaser` = `na`.
 - Chỉ gắn cờ, không ảnh hưởng cổng `visual_ok`, `claim_check` hay Duyệt. Không tạo ảnh AI (GĐ 2 bỏ).
 
-## Tạo từ Studio và soạn bố cục (DR-0014, chưa làm)
+## Tạo từ Studio (DR-0028, thay phần du lịch của DR-0014)
 
-DR-0014 đã duyệt phần du lịch (tạo từ Studio với câu hỏi, nguồn, các ý trả lời; dừng sau `write_and_check` ở `script_review`; luật bố cục hook đầu / outro cuối cố định, số cảnh trả lời theo `answer_segments`), nhưng **để PR sau** (người dùng chốt Q-5, 2026-11-25). Hiện tại: trên Studio ô "Du lịch Việt Nam" mờ, ghi "Sắp có trên Studio"; `POST /api/studio/create` với `kind: travel` trả 400; thư mục travel không mở được "Sửa bố cục" (409). Tạo video du lịch vẫn bằng lệnh `demo.py --travel --sheet`.
+Ô "Du lịch Việt Nam" có hai chế độ, cả hai **chạy thẳng** tới Chờ duyệt (không có bước soạn bố cục; mọi cổng `fact_check`, `facts_stale`, `visual_ok`, `claim_check` giữ nguyên, C-0028-1):
+
+- **Nhập câu hỏi mới** (mặc định): `GET /travel-options` đọc `content/travel/` (điểm đến, người xem, nhóm chủ đề, series, domain nguồn + `auto_fetch`). `POST /create-travel` không có `row`: kiểm câu hỏi 10–200 ký tự một dòng, mã hồ sơ, `hook_style`, link qua `_host_ok`; link thuộc domain `auto_fetch: false` → 400 (dùng ô thông tin tự chép); phải có ≥ 1 link tải được hoặc ≥ 1 dòng `facts_manual` đúng khuôn (C-0028-2, 0 mạng, 0 Groq). Đạt → ghi `storage/studio-logs/travel-input-*.csv` (`mkstemp`, chỉ sau khi chắc không có job, file > 7 ngày bị xoá, C-0028-3) → `demo.py --travel --csv FILE`.
+- **Chọn từ tab Travel** (#63): `POST /create-travel {row}` → `demo.py --travel --sheet --sheet-row N`. Gửi cả `row` lẫn trường form → 400.
+
+Studio không thêm/sửa dòng tab Travel (C-0028-4); câu trùng một dòng còn trống status thì `_set_sheet_status` đổi dòng đó như khi chạy Sheet. Không ra video (`needs_sources`) → banner không nhắc Sheet, form giữ chữ đã nhập. Soạn bố cục cho du lịch (thêm/xoá/đổi chỗ cảnh): DR sau, gộp với DR-0017 GĐ 3.
 
 ---
 
