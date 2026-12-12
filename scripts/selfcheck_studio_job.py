@@ -318,6 +318,14 @@ try:
     assert client.post("/api/studio/job/cancel", headers=HDR).status_code == 200
     assert {f.name: f.read_bytes() for f in S.iterdir()} == before
     print("D-12 (files untouched) OK")
+
+    # DR-0026 review: a non-string caption in script.json must not 500 the list
+    W = make_video("20261212_100200_selfcheck_title")
+    (W / "script.json").write_text(json.dumps({"caption": 7, "segments": [{"line": "x"}]}), encoding="utf-8")
+    (W / "product.json").unlink(missing_ok=True)
+    assert client.get("/api/studio/videos").status_code == 200
+    assert client.get(f"/api/studio/videos/{W.name}").status_code == 200
+    print("title non-string OK")
 finally:
     try:
         kill_all()

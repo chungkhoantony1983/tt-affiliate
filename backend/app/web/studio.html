@@ -1205,7 +1205,14 @@ function renderList() {
   const q = foldText(searchQuery);
   const shown = q ? inTab.filter((v) => foldText(v.title).includes(q)) : inTab;
   if (!shown.length) {
-    if (q) { ul.innerHTML = '<li class="empty">Không có video nào khớp.</li>'; return; }
+    if (q) {
+      const other = videos.filter((v) => tabOf(v) !== activeTab && foldText(v.title).includes(q));
+      const t2 = other.length ? TABS.find((t) => t.id === tabOf(other[0])) : null;
+      const n = other.length && other.every((v) => tabOf(v) === tabOf(other[0]));   // one tab only, else the name would mislead
+      ul.innerHTML = '<li class="empty">Không có video nào khớp.'
+        + (other.length ? `<br><small>Có ${other.length} video khớp ở ${n && t2 ? "tab " + esc(t2.label) : "tab khác"}.</small>` : "") + "</li>";
+      return;
+    }
     const tab = TABS.find((t) => t.id === activeTab);
     ul.innerHTML = `<li class="empty">${esc(tab ? tab.empty : "Không có video nào.")}</li>`;
     return;
@@ -1215,13 +1222,14 @@ function renderList() {
       ? `<span class="vthumb" aria-hidden="true"><video muted playsinline preload="metadata" src="/api/studio/videos/${encodeURIComponent(v.folder)}/video#t=0.5"></video></span>`
       : `<span class="vthumb vthumb-empty" aria-hidden="true">${FILM_ICON_SVG}</span>`;
     const dateStr = when(v.folder);
+    const arch = v.label === "archived" ? '<span class="vdate">Video ở Drive, máy chỉ giữ chữ đăng kèm</span>' : "";
     return `
     <li><button type="button" data-folder="${esc(v.folder)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
       ${thumb}
       <span class="vmeta">
         <span class="t">${esc(v.title)}${newFolders.has(v.folder) ? ' <span class="badge b-new">Mới</span>' : ""}</span>
         <span class="m"><span class="badge b-${v.label}">${LABELS[v.label]}</span>${v.has_video === false && v.label !== "archived" ? '<span class="chip">Chưa dựng video</span>' : ""}${
-          VOICE_BADGES[v.voice_role] ? `<span class="badge b-voice">${VOICE_BADGES[v.voice_role]}</span>` : ""}${dateStr ? `<span class="vdate">${esc(dateStr)}</span>` : ""}</span>
+          VOICE_BADGES[v.voice_role] ? `<span class="badge b-voice">${VOICE_BADGES[v.voice_role]}</span>` : ""}${dateStr ? `<span class="vdate">${esc(dateStr)}</span>` : ""}</span>${arch ? `<span class="m">${arch}</span>` : ""}
       </span>
     </button></li>`;
   }).join("");
@@ -1997,8 +2005,10 @@ function render() {
       <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-archived">${LABELS.archived}</span></div>
       ${productLinkMarkup(v)}
       <div class="card"><h3>Video đã duyệt</h3>
-        <p class="sub">Video này đã được duyệt${day ? ` ngày ${esc(day)}` : ""} và lưu trên Drive. Máy không còn giữ file video nên chỉ xem lại được chữ đăng kèm và lời đọc.</p>
-        ${v.drive_link ? `<p><a class="btn small" href="${esc(v.drive_link)}" target="_blank" rel="noopener noreferrer">Mở trên Drive</a></p>` : ""}
+        ${day ? `<p class="sub"><b>Duyệt ngày ${esc(day)}</b></p>` : ""}
+        <p class="sub">Sau khi duyệt, video được đưa lên Drive và xoá khỏi máy cho nhẹ. Muốn đăng lên TikTok: tải video từ Drive về, rồi dán chữ đăng kèm bên dưới.</p>
+        ${v.drive_link ? `<p><a class="btn small" href="${esc(v.drive_link)}" target="_blank" rel="noopener noreferrer">Mở video trên Drive</a></p>`
+          : `<p class="sub">Chưa có liên kết Drive, hãy tìm theo tên thư mục: ${esc(v.folder)}</p>`}
         <label class="f" for="archived-post">Chữ đăng kèm video</label>
         <textarea id="archived-post" readonly rows="4">${esc(v.post_text)}</textarea>
         <div class="copy-row"><button class="btn small" data-copy="post">Chép chữ đăng kèm</button></div>
