@@ -18,7 +18,7 @@ T = Path(tempfile.mkdtemp(prefix="layout_check_"))
 os.chdir(T)
 for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT"):
     os.environ[k] = ""
-os.environ.update(TTS_PROVIDER="edge", APPROVAL_MODE="web", IMAGE_PROVIDER="manual")
+os.environ.update(GEMINI_TTS_USAGE_FILE=str(T / "gemini-tts-usage.json"), TTS_PROVIDER="edge", APPROVAL_MODE="web", IMAGE_PROVIDER="manual")
 import demo  # noqa: E402
 import layout_rules  # noqa: E402
 
@@ -442,5 +442,12 @@ out = Path(r["dir"])
 demo.continue_layout(out)
 assert (out / "video.mp4").stat().st_size > 1000
 print("12 real render OK")
+# ---- 13. --csv skips every non-empty status (issue #39)
+csvp = T / "p.csv"
+sts = ["", "done", "skip", "review", "needs_images", "script_review"]
+csvp.write_text("name,status\n" + "\n".join(f"P{i},{x}" for i, x in enumerate(sts)) + "\n", encoding="utf-8")
+assert [p["name"] for p in demo.load_products_csv(str(csvp))] == ["P0"]
+print("13 csv status OK")
+
 shutil.rmtree(T, ignore_errors=True)
 print("ALL OK")

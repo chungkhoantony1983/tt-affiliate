@@ -1232,24 +1232,40 @@ assert slow_lines(_t) == [2, 3] and slow_lines(_t, only={3}) == [3] and not slow
 
 
 async def _tts(text: str, speaker: str, output_path: str, persona: str = "nu_nam") -> None:
-    import edge_tts
-
     voice, rate, pitch = VOICES.get(speaker, VOICES["narrator"])
     if speaker == "narrator":
         # edge-tts has one northern male voice; use it for the male persona.
         default = "vi-VN-NamMinhNeural" if persona == "nam_bac" else voice
         voice = os.environ.get("TTS_VOICE", default)
-    # The free edge-tts endpoint drops roughly 1 in 4 requests ("No audio was received"), so retry with backoff.
-    attempts = 6
-    for attempt in range(attempts):
+    await edge_save(_clean_tts_text(text), voice, rate, pitch, output_path)
+
+
+# outages come in bursts of tens of seconds: back off 2, 4, 8, 16 s (~30 s total)
+EDGE_TTS_TIMEOUT_S, EDGE_TTS_ATTEMPTS, EDGE_TTS_RETRY_S = 60, 5, 2
+
+
+async def edge_save(text: str, voice: str, rate: str, pitch: str, output_path: str) -> None:
+    """One edge-tts clip: per-try timeout, bounded retry (the free endpoint drops ~1 in 4 requests with
+    "No audio was received" or hangs), never leaves an empty file. Raises the last error."""
+    import edge_tts
+
+    out = Path(output_path)
+    part = out.with_name(out.name + ".part")
+    for attempt in range(EDGE_TTS_ATTEMPTS):
+        part.unlink(missing_ok=True)
         try:
-            await edge_tts.Communicate(_clean_tts_text(text), voice, rate=rate, pitch=pitch).save(output_path)
+            await asyncio.wait_for(edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(str(part)),
+                                   EDGE_TTS_TIMEOUT_S)
+            if not part.exists() or part.stat().st_size == 0:
+                raise RuntimeError("empty audio file")
+            part.replace(out)
             return
-        except Exception as e:
-            if attempt == attempts - 1:
+        except Exception as e:   # includes asyncio.TimeoutError
+            part.unlink(missing_ok=True)
+            if attempt == EDGE_TTS_ATTEMPTS - 1:
                 raise
-            print(f"   Retry {attempt + 1}/{attempts - 1} after error: {str(e)[:80]}")
-            await asyncio.sleep(2 * (attempt + 1))
+            print(f"   Retry {attempt + 1}/{EDGE_TTS_ATTEMPTS - 1} after error: {str(e)[:80] or type(e).__name__}")
+            await asyncio.sleep(EDGE_TTS_RETRY_S * 2 ** attempt)
 
 
 def generate_voiceovers(segments: list, out_dir: Path, persona: str = "nu_nam", provider: str = None,
@@ -2093,13 +2109,14 @@ def _split(value: str, sep: str) -> list:
 def load_products_csv(path: str) -> list:
     """CSV columns: name, price, category, images (|-separated), selling_points (|-separated),
     product_url, commission_pct, sold_count, notes, style, status.
-    Rows with status 'done' or 'skip' are ignored."""
+    Rows with any non-empty status (done, skip, review, needs_images, script_review...) are ignored,
+    same as the Sheet path."""
     products = []
     with open(path, encoding="utf-8-sig") as f:
         for row in csv.DictReader(f):
             if not (row.get("name") or "").strip():
                 continue
-            if (row.get("status") or "").strip().lower() in ("done", "skip"):
+            if (row.get("status") or "").strip():
                 continue
             products.append(_product_from_row(row))
     return products
@@ -2583,6 +2600,17 @@ EXIT_NOT_READY = 4        # --approve on a folder that still needs a render or s
 EXIT_DRIVE_FAILED = 7      # --approve: Drive upload failed; nothing is marked done, the folder stays (same code as travel.py)
 
 
+def _finish_edge_revoice(segments: list, out_dir: Path) -> str:
+    """Fill audio metadata after audio_{i}.mp3 were swapped in by an edge re-voice."""
+    from mutagen.mp3 import MP3
+
+    for i, seg in enumerate(segments):
+        path = out_dir / f"audio_{i}.mp3"
+        seg.update(audio_path=str(path), duration=float(MP3(str(path)).info.length), audio_line=seg["line"],
+                   tts_model=None, tts_fallback=None)
+    return "edge"
+
+
 def render_only(out_dir: Path, revoice_all: str = None, reread_slow: bool = False) -> dict:
     """Studio "Dựng lại video": re-voice edited lines (or every line with revoice_all), render,
     refresh prompts.txt. Never asks for approval and never touches Drive."""
@@ -2600,7 +2628,14 @@ def render_only(out_dir: Path, revoice_all: str = None, reread_slow: bool = Fals
                                    "no API call made, no audio changed")
         persona = script.get("voice_persona") or choose_persona(product)
         script["voice_persona"] = persona
-        script["tts_provider"] = generate_voiceovers(script["segments"], out_dir, persona, provider=revoice_all)
+        if revoice_all == "edge":
+            # All or nothing (C-0001-1): voice into temp files, swap in only when every line worked.
+            tmp = {i: out_dir / f"_new_audio_{i}.mp3" for i in range(len(script["segments"]))}
+            _voice_to_temp(script["segments"], tmp, "edge", persona, None)   # RevoiceError: nothing changed
+            for i, p in tmp.items():
+                p.replace(out_dir / f"audio_{i}.mp3")
+        script["tts_provider"] = generate_voiceovers(script["segments"], out_dir, persona, provider=revoice_all) \
+            if revoice_all != "edge" else _finish_edge_revoice(script["segments"], out_dir)
     else:
         revoice_changed(script, out_dir)
     if reread_slow and script.get("tts_provider", "gemini") == "gemini":   # old clips made before the check

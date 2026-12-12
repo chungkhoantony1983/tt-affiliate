@@ -20,6 +20,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -55,6 +56,7 @@ CLIP_MAGIC = (b"ftyp", b"moov", b"wide", b"mdat", b"free")  # bytes 4..8 of an M
 SCENE_GAP_S = 0.25  # demo.GAP: silence after each spoken line, part of the scene
 SCENE_END_HOLD_S = 0.8  # demo.END_HOLD: extra hold on the last scene
 STUDIO_JOB_TIMEOUT_S = 1200  # C-0020-4
+CANCEL_GRACE_S = 10  # DR-0027 C-0027-2: SIGTERM, then SIGKILL after this many seconds
 CLIP_BAD = "Chỉ nhận clip MP4 hoặc MOV. Hãy tải lại file gốc từ Gemini."
 CLIP_BROKEN = "Clip này không mở được (file hỏng hoặc không phải video). Hãy tải lại file gốc từ Gemini."
 CLIP_TOO_SHORT = (
@@ -74,6 +76,8 @@ ERROR_KINDS = {3: "revoice", 4: "not_ready", 5: "fact_check", 6: "facts_stale", 
                9: "layout_not_ready", 12: "rewrite_failed"}
 JOB_NAMES = {"create": "viết kịch bản", "render": "dựng lại video", "approve": "duyệt video",
              "capcut": "xuất CapCut", "rewrite": "AI viết lại", "continue": "dựng video theo bố cục"}
+CANCEL_NO_JOB = "Không có việc nào đang chạy"
+CANCEL_APPROVE = "Đang duyệt và tải lên Drive, không dừng giữa chừng được"
 BACKUP = "script.before-layout.json"   # written by "Sửa bố cục", removed by demo.py --continue (C-0014-10)
 LOCK_REASONS = {"product": "Cảnh này cố định vì video sản phẩm phải kết bằng lời kêu gọi mua",
                 "topic": "Cảnh này cố định vì video luôn kết bằng lời chào kênh"}
@@ -186,6 +190,40 @@ def _folders() -> List[Path]:
 
 def _folder_or_404(name: str) -> Path:
     for folder in _folders():
+        if folder.name == name:
+            return folder
+    raise HTTPException(status_code=404, detail="Không tìm thấy video này")
+
+
+def _failed_folders() -> List[Path]:
+    """DR-0027: a create that died leaves a folder with no video.mp4 and no stage. Listed so it can be seen and
+    deleted, nothing more (C-0027-3: not part of _folders(), so every other endpoint still answers 404)."""
+    shown = {p.name for p in _folders()}
+    out = []
+    for p in video_paths.video_dirs():
+        if p.name in shown or p.name.startswith("_"):
+            continue
+        # D-14: a folder anything is still writing (this job, travel_daily, poetry, a CLI run) is not "failed" yet
+        if time.time() - _newest_mtime(p) < STUDIO_JOB_TIMEOUT_S:
+            continue
+        out.append(p)
+    return out
+
+
+def _newest_mtime(folder: Path) -> float:
+    """Latest change of the folder or anything inside it (also _work/)."""
+    newest = 0.0
+    for root, dirs, files in os.walk(folder):
+        for n in [root] + [os.path.join(root, f) for f in files + dirs]:
+            try:
+                newest = max(newest, os.lstat(n).st_mtime)
+            except OSError:
+                pass
+    return newest
+
+
+def _folder_or_failed_or_404(name: str) -> Path:
+    for folder in _folders() + _failed_folders():
         if folder.name == name:
             return folder
     raise HTTPException(status_code=404, detail="Không tìm thấy video này")
@@ -347,15 +385,77 @@ def _not_staged_or_409(folder: Path) -> None:
 _job_lock = threading.Lock()
 _job: dict = {}
 _proc: Optional[subprocess.Popen] = None
+_lockfile_lock = threading.RLock()   # job.pid: read-judge-remove and write never interleave (R-2)
+
+
+def _lock_path() -> Path:
+    return _logs_root() / "job.pid"
+
+
+def _pid_is_demo(pid: int) -> bool:
+    """Alive and its command line contains demo.py (a reused pid of another program is not our job, R-1)."""
+    try:
+        out = subprocess.run(["ps", "-p", str(pid), "-o", "command="], capture_output=True, text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return "demo.py" in out and "<defunct>" not in out
+
+
+def _write_lock(proc: subprocess.Popen, action: str, folder: str, log_path: Path) -> None:
+    with _lockfile_lock:
+        _logs_root().mkdir(parents=True, exist_ok=True)
+        _write_json(_lock_path(), {"version": 1, "pid": proc.pid, "pgid": proc.pid, "action": action,
+                                   "folder": folder, "log": str(log_path), "started_at": _job["started_at"]})
+
+
+def _drop_lock(pid: Optional[int] = None) -> None:
+    with _lockfile_lock:
+        cur = _read_json(_lock_path())
+        if pid is None or (isinstance(cur, dict) and cur.get("pid") == pid):
+            _lock_path().unlink(missing_ok=True)
+
+
+def _read_lock() -> dict:
+    """The job in job.pid when it still runs, else {} (dead / reused / broken lock is removed). A job that
+    outlived its Studio and passed the 20 minutes is killed here (C-0020-4)."""
+    with _lockfile_lock:
+        data = _read_json(_lock_path())
+        data = data if isinstance(data, dict) else {}
+        pid = data.get("pid")
+        if not (isinstance(pid, int) and pid > 1 and data.get("pgid") == pid   # never signal a group that is not the job's
+
+                and isinstance(data.get("started_at"), (int, float)) and isinstance(data.get("log"), str)
+                and _pid_is_demo(pid)):
+            _lock_path().unlink(missing_ok=True)
+            return {}
+        if time.time() - data["started_at"] > STUDIO_JOB_TIMEOUT_S:
+            try:
+                with open(data["log"], "a", encoding="utf-8") as log:
+                    log.write("\n[JOB_TIMEOUT] Việc này chạy quá 20 phút nên đã tự dừng. Hãy bấm làm lại.\n")
+                os.killpg(data["pgid"], signal.SIGKILL)
+            except (OSError, ProcessLookupError, PermissionError):
+                pass
+            _lock_path().unlink(missing_ok=True)
+            return {}
+        return data
+
+
+def _live_job() -> dict:
+    """The running job: our own child, else one left by an earlier Studio process (job.pid). {} when none."""
+    if _proc is not None and _proc.poll() is None:
+        pid = getattr(_proc, "pid", None)
+        return {**_job, "pid": pid, "pgid": pid}
+    return _read_lock()
 
 
 def _job_running() -> bool:
-    return _proc is not None and _proc.poll() is None
+    return bool(_live_job())
 
 
 def _no_job_or_409() -> None:
-    if _job_running():
-        what = JOB_NAMES.get(_job.get("action", ""), "")
+    job = _live_job()
+    if job:
+        what = JOB_NAMES.get(job.get("action", ""), "")
         raise HTTPException(status_code=409,
                             detail=f"Đang có một việc khác chạy{f' ({what})' if what else ''}. Đợi xong rồi thử lại sau ít phút.")
 
@@ -410,9 +510,10 @@ def _review_after(action: str, folder: str, log_path: Path) -> None:
 
 
 def _watch(proc: subprocess.Popen, log_path: Path, action: str = "", folder: str = "") -> None:
-    """C-0020-4: a demo.py run that hangs is killed so the next job can start."""
+    """C-0020-4: a demo.py run that hangs is killed so the next job can start. Drops job.pid when it ends."""
     try:
         proc.wait(timeout=STUDIO_JOB_TIMEOUT_S)
+        _drop_lock(proc.pid)
         if proc.returncode == 0 and action in ("create", "rewrite"):
             _review_after(action, folder, log_path)
     except subprocess.TimeoutExpired:
@@ -423,6 +524,7 @@ def _watch(proc: subprocess.Popen, log_path: Path, action: str = "", folder: str
         except (ProcessLookupError, PermissionError):
             proc.kill()
         proc.wait()
+        _drop_lock(proc.pid)
 
 
 def _start_job(action: str, folder: Path, args: list, before=None) -> dict:
@@ -442,9 +544,10 @@ def _start_job(action: str, folder: Path, args: list, before=None) -> dict:
                                      start_new_session=True)
         finally:
             log.close()  # the child keeps its own handle
-        threading.Thread(target=_watch, args=(_proc, log_path, action, folder.name), daemon=True).start()
         _job.clear()
-        _job.update(action=action, folder=folder.name, log=str(log_path))
+        _job.update(action=action, folder=folder.name, log=str(log_path), started_at=time.time())
+        _write_lock(_proc, action, folder.name, log_path)
+        threading.Thread(target=_watch, args=(_proc, log_path, action, folder.name), daemon=True).start()
         return job_status()
 
 
@@ -472,9 +575,10 @@ def _start_create_job(spec: Optional[dict], args: Optional[list] = None) -> dict
             )
         finally:
             log.close()
-        threading.Thread(target=_watch, args=(_proc, log_path, "create"), daemon=True).start()
         _job.clear()
-        _job.update(action="create", folder="", log=str(log_path))
+        _job.update(action="create", folder="", log=str(log_path), started_at=time.time())
+        _write_lock(_proc, "create", "", log_path)
+        threading.Thread(target=_watch, args=(_proc, log_path, "create"), daemon=True).start()
         return job_status()
 
 
@@ -488,31 +592,76 @@ def _log_lines(path: str, n: int = 40) -> list:
 
 @router.get("/job")
 def job_status():
-    if not _job:
+    live = _live_job()
+    src = _job or live   # after a Studio restart only job.pid knows the job
+    if not src:
         return {"state": "idle"}
-    lines = _log_lines(_job["log"], n=80)
-    folder = _job["folder"]
-    if _job["action"] in ("create", "continue"):   # both print "Studio folder: <name>"
+    lines = _log_lines(src["log"], n=80)
+    folder = src["folder"]
+    if src["action"] in ("create", "continue"):   # both print "Studio folder: <name>"
         found = next(
             (line.split("Studio folder:", 1)[1].strip() for line in reversed(lines) if "Studio folder:" in line),
             None,
         )
         if found:
             folder = found
-            _job["folder"] = found
-    status = {"action": _job["action"], "folder": folder, "log": lines[-15:]}
-    if _job_running():
+            src["folder"] = found
+    status = {"action": src["action"], "folder": folder, "log": lines[-15:]}
+    if live:
         return {**status, "state": "running"}
     code = _proc.returncode if _proc else -1
-    if code == 0:
+    if code == 0 and not src.get("cancelled"):
         drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive: https://" in line), None)
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
         return {**status, "state": "done", "drive_link": drive, "notices": fc[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
-    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[JOB_TIMEOUT] "] + (["❌ "] if code == 9 else [])
+    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
-    return {**status, "state": "error", "error_kind": ERROR_KINDS.get(code, "failed"),
+    kind = "cancelled" if src.get("cancelled") else ERROR_KINDS.get(code, "failed")
+    return {**status, "state": "error", "error_kind": kind,
             "notices": notices[-8:], "repo_root": str(REPO_ROOT)}
+
+
+@router.post("/job/cancel", dependencies=[Depends(require_studio)])
+def cancel_job():
+    """DR-0027: stop the running job (SIGTERM to its group, SIGKILL after CANCEL_GRACE_S). Files are left as they are."""
+    with _job_lock:   # held until the group is gone (up to ~15 s) on purpose: a child ffmpeg may still be writing files
+        job = _live_job()
+        if not job:
+            raise HTTPException(status_code=409, detail=CANCEL_NO_JOB)
+        if job.get("action") == "approve":   # a cut Drive upload leaves a half folder there (Q-1)
+            raise HTTPException(status_code=409, detail=CANCEL_APPROVE)
+        pgid = job["pgid"]
+        try:
+            os.killpg(pgid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):   # it just finished by itself: report what really happened
+            _drop_lock(job["pid"])
+            return job_status()
+        if not _job:   # orphan after a restart: make GET /job say "cancelled"
+            _job.update(action=job["action"], folder=job["folder"], log=job["log"], started_at=job["started_at"])
+        _job["cancelled"] = True
+        with open(job["log"], "a", encoding="utf-8") as log:
+            log.write("\n[JOB_CANCELLED] Bạn đã dừng việc này. Phần đã làm được vẫn giữ lại.\n")
+        deadline = time.time() + CANCEL_GRACE_S
+        while True:
+            try:
+                os.killpg(pgid, 0)   # only asks "still there?"
+            except (ProcessLookupError, PermissionError):
+                break
+            if time.time() > deadline:
+                try:
+                    os.killpg(pgid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                break
+            time.sleep(0.1)
+        if _proc is not None and _proc.pid == pgid:
+            try:
+                _proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                pass
+        _drop_lock(job["pid"])
+        return job_status()
 
 
 # ---------------------------------------------------------------------------
@@ -551,6 +700,9 @@ def list_videos():
             "voice_role": _voice(script)["voice_role"],
             "has_video": (folder / "video.mp4").is_file(),
         })
+    for folder in _failed_folders():
+        items.append({"folder": folder.name, "title": _title(folder, {}, {}), "label": "create_failed",
+                      "updated": int(folder.stat().st_mtime), "voice_role": None, "has_video": False})
     real = {i["folder"] for i in items}
     for rec in video_paths.archived_dirs():   # DR-0026: the real folder wins on the same name
         if rec.name not in real:
@@ -611,14 +763,17 @@ norm_line = layout_rules.norm_line
 
 @router.get("/videos/{folder}")
 def video_detail(folder: str):
-    if not any(f.name == folder for f in _folders()):   # DR-0026: no real folder → approved record, view only
-        rec = video_paths.find_archived(folder)
-        if rec is None:
-            raise HTTPException(status_code=404, detail="Không tìm thấy video này")
-        info = _archived_info(rec)
-        return {"folder": rec.name, "label": "archived", "has_video": False, "video_url": None, "stage": None,
-                "drive": bool(settings.DRIVE_FOLDER_ID), "voice_role": "", **info}
-    path = _folder_or_404(folder)
+    if (not any(f.name == folder for f in _folders())
+            and not any(f.name == folder for f in _failed_folders())):
+        rec = video_paths.find_archived(folder)   # DR-0026: no real folder → approved record, view only
+        if rec is not None:
+            info = _archived_info(rec)
+            return {"folder": rec.name, "label": "archived", "has_video": False, "video_url": None, "stage": None,
+                    "drive": bool(settings.DRIVE_FOLDER_ID), "voice_role": "", **info}
+    path = _folder_or_failed_or_404(folder)
+    if path not in _folders():
+        return {"folder": path.name, "title": _title(path, {}, {}), "label": "create_failed", "stage": None,
+                "has_video": False, "video_url": None, "caption": "", "hashtags": "", "post_text": ""}
     script = _read_json(path / "script.json")
     product = _read_json(path / "product.json")
     hashtags = " ".join(script.get("hashtags") or [])
@@ -1299,7 +1454,7 @@ def delete_video(folder: str):
     """Move a video folder to VIDEO_ROOT/_trash (recoverable; never deletes files or touches Drive/TikTok/Sheet)."""
     with _job_lock:
         _no_job_or_409()
-        path = _folder_or_404(folder)
+        path = _folder_or_failed_or_404(folder)
         trash_dir = video_paths.video_root() / "_trash"
         try:
             trash_dir.mkdir(parents=True, exist_ok=True)

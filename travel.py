@@ -2217,19 +2217,10 @@ def tts_text(line: str, snap: dict) -> str:
 
 
 async def _edge_tts(text: str, voice: str, rate: str, pitch: str, output_path: str) -> None:
-    import edge_tts
-
-    # The free endpoint drops roughly 1 in 4 requests ("No audio was received"): retry with backoff.
-    attempts = 6
-    for attempt in range(attempts):
-        try:
-            await edge_tts.Communicate(text, voice, rate=rate, pitch=pitch).save(output_path)
-            return
-        except Exception as e:
-            if attempt == attempts - 1:
-                raise RuntimeError(await _explain_tts_failure(voice, e)) from None
-            log(f"   Retry {attempt + 1}/{attempts - 1} after error: {str(e)[:80]}")
-            await asyncio.sleep(2 * (attempt + 1))
+    try:
+        await demo.edge_save(text, voice, rate, pitch, output_path)   # timeout + bounded retry
+    except Exception as e:
+        raise RuntimeError(await _explain_tts_failure(voice, e)) from None
 
 
 async def _explain_tts_failure(voice: str, err: Exception) -> str:
@@ -2239,11 +2230,11 @@ async def _explain_tts_failure(voice: str, err: Exception) -> str:
     try:
         names = {v["ShortName"] for v in await edge_tts.list_voices()}
     except Exception:
-        return (f"Không kết nối được dịch vụ đọc giọng edge-tts (lỗi mạng tạm thời, đã thử 6 lần): "
+        return (f"Không kết nối được dịch vụ đọc giọng edge-tts (lỗi mạng tạm thời, đã thử 5 lần): "
                 f"{str(err)[:80]}. Kiểm tra mạng rồi Dựng lại.")
     if voice not in names:
         return f"Giọng '{voice}' không có trong edge-tts: sửa voices.edge trong hồ sơ đối tượng."
-    return (f"edge-tts không trả âm thanh sau 6 lần thử (dịch vụ đang quá tải hoặc chặn tạm thời): "
+    return (f"edge-tts không trả âm thanh sau 5 lần thử (dịch vụ đang quá tải hoặc chặn tạm thời): "
             f"{str(err)[:80]}. Thử lại sau vài phút.")
 
 
@@ -3047,6 +3038,10 @@ def main_new(args) -> int:
     except Exception as e:
         log(f"❌ {rows[0]['question'][:60]}: {e}")
         r = {"status": "error", "error": str(e)}
+    if r["status"] == "error" and args.sheet is not None:   # issue #107: a non-empty status keeps a broken row out of the next pending list
+        _set_sheet_status({"question": rows[0]["question"].strip(), "tab": tab,
+                           "destination": rows[0].get("destination", "").strip(),
+                           "audience": rows[0].get("audience", "").strip()}, "error")
     log("\n" + "=" * 60 + "\n📊 SUMMARY\n" + "=" * 60)
     log(f"{r['status']:<24} {rows[0]['question'][:60]}  {r.get('dir', r.get('error', ''))}")
     return 1 if r["status"] == "error" else 0

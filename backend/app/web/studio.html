@@ -174,6 +174,7 @@ input[type=search].vsearch:focus { background: var(--panel); border-color: var(-
 .b-approved { background: var(--ok-bg); color: var(--ok); }
 .b-approved::before { background: var(--ok-dot); }
 .b-view_only { background: var(--soft); color: var(--muted); }
+.b-create_failed { background: var(--bad-bg); color: var(--bad); }
 .b-voice { background: var(--info-bg); color: var(--info); }
 .b-voice::before { background: var(--info-dot); }
 .b-layout { background: var(--info-bg); color: var(--info); }
@@ -854,7 +855,7 @@ function travelErrorHtml(job) {
 <script>
 "use strict";
 const API = "/api/studio";
-const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", view_only: "Chỉ xem" };
+const LABELS = { layout: "Đang soạn bố cục", review: "Chờ duyệt đăng", needs_images: "Cần ảnh", needs_check: "Cần xem hình", needs_words: "Cần xem lời",approved: "Đã duyệt", view_only: "Chỉ xem", create_failed: "Tạo lỗi" };
 const SPEAKERS = { narrator: "Người dẫn", con_gai: "Con gái", con_trai: "Con trai", me: "Mẹ", bo: "Bố", ba: "Bà", ong: "Ông" };
 const KINDS = { story: "Tiểu phẩm", product: "Sản phẩm", cta: "Kêu gọi mua", topic: "Nội dung", outro: "Kết" };
 const VOICE_BADGES = { free: "Giọng miễn phí", backup: "Gemini phụ" };
@@ -1137,7 +1138,16 @@ document.addEventListener("click", (e) => {
   if (!b || b.disabled) return;
   if (b.dataset.act === "revoice") askRevoice("edge");
   else if (b.dataset.act === "regemini") askRevoice("gemini");
+  else if (b.dataset.act === "cancel-job") askCancelJob();
 });
+
+async function askCancelJob() {
+  const ok = await ask({ title: "Dừng việc đang chạy?", text: "Phần đã làm được sẽ được giữ lại. Bạn có thể làm tiếp hoặc làm lại sau.",
+    yes: "Dừng việc này", no: "Để chạy tiếp" });
+  if (!ok) return;
+  try { await api("/job/cancel", { method: "POST" }); } catch (e) { showBanner("bad", e.message); }
+  watchJob();   // the next check reads the stopped job
+}
 
 // ---------------- list ----------------
 const TABS = [
@@ -1983,11 +1993,18 @@ function render() {
     <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-${v.label}">${LABELS[v.label]}</span>
       <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
     ${productLinkMarkup(v)}
-    ${v.label !== "view_only" && v.kind !== "travel" ? stepsMarkup(v.label === "approved" ? 3 : 2) : ""}
+    ${v.label !== "view_only" && v.label !== "create_failed" && v.kind !== "travel" ? stepsMarkup(v.label === "approved" ? 3 : 2) : ""}
     <div id="banner">${banner ? bannerMarkup() : ""}</div>${reviewBar(v)}${v.kind === "travel" ? travelStaleBanner(v) : ""}
     <div id="voiceline"></div>`;
   const player = `<div class="player"><video id="vid" controls playsinline preload="metadata" src="${esc(v.video_url)}#t=0.1"></video></div>`;
 
+  if (v.label === "create_failed") {
+    main.innerHTML = head + `<div class="card"><h3>Video này chưa tạo xong</h3>
+      <p class="sub">Lần tạo trước bị lỗi hoặc đã bị dừng nên chưa có kịch bản đầy đủ. Bạn không sửa được video này. Bấm Xoá video rồi tạo lại.</p></div>`;
+    $("#bar").hidden = true;
+    bindCommon();
+    return;
+  }
   if (v.label === "view_only") {
     main.innerHTML = head + `<div class="detail">${player}<div>
       <div class="card"><h3>Chữ đăng kèm video</h3>
@@ -2210,7 +2227,7 @@ function updateBar() {
   const v = current, bar = $("#bar");
   if ($("#b-del")) $("#b-del").disabled = jobBusy();
   if (mode === "create") { updateCreateBar(); return; }
-  if (!v || v.label === "view_only") { bar.hidden = true; return; }
+  if (!v || v.label === "view_only" || v.label === "create_failed") { bar.hidden = true; return; }
   if (v.stage === "script_review") { updateLayoutBar(); return; }
   const changed = changedLines();
   document.querySelectorAll("[data-scene]").forEach((el) => {
@@ -2440,7 +2457,8 @@ function watchJob() {
       else if (job.action === "rewrite") what = "Đang viết lại (thường vài giây).";
       else if (job.action === "continue") what = "Đang dựng video theo bố cục: đọc giọng rồi dựng hình.";
       else what = "Đang dựng lại video, thường mất 1–2 phút.";
-      banner = { kind: "job", html: `<span class="spinner"></span>${what} ${esc(stepText(job))}` };
+      const stop = job.action === "approve" ? "" : ' <button type="button" class="btn small" data-act="cancel-job">Dừng</button>';   // D-11: a Drive upload is never cut
+      banner = { kind: "job", html: `<span class="spinner"></span>${what} ${esc(stepText(job))}${stop}` };
       paintBanner();
       return;
     }
@@ -2467,6 +2485,15 @@ async function jobFinished(job) {
   const log = `<details><summary>Xem chi tiết kỹ thuật</summary><pre>${esc(job.log.join("\n"))}</pre></details>`;
   const driveLink = job.drive_link ? ` <a href="${esc(job.drive_link)}" target="_blank" rel="noopener">Mở thư mục Drive</a>` : "";
   await loadQuota();  // the job may have used Gemini requests, or learned that a voice ran out
+  if (job.error_kind === "cancelled") {
+    await loadList();
+    banner = { kind: "info", html: "Đã dừng. Phần đã làm được vẫn giữ lại." };
+    const item = videos.find((v) => v.folder === job.folder);
+    if (item && item.label === "create_failed") banner = { kind: "info", html: "Đã dừng. Video này chưa tạo xong, bạn có thể xoá nó ở danh sách." };
+    if (item) await openVideo(job.folder, true); else paintBanner();
+    say("Đã dừng việc đang chạy");
+    return;
+  }
   if (job.action === "continue" || job.action === "rewrite") { await layoutJobFinished(job, log); return; }
   if (job.state === "done" && job.action === "create" && !job.folder) {
     // demo.py exits 0 without a folder when the sheet row went to needs_sources (fact_check failed twice): never open another video

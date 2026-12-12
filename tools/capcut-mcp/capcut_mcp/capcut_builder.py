@@ -15,8 +15,8 @@ import pycapcut as cc
 from pycapcut import (ClipSettings, KeyframeProperty, TextBackground, TextBorder,
                       TextShadow, TextStyle, TrackType)
 
-from .prepare import prepare_spec
-from .common import (ASPECTS, POSITIONS, fetch_media, get_drafts_folder, hex_to_rgb01,
+from .prepare import clip_plan, prepare_spec
+from .common import (ASPECTS, POSITIONS, fetch_media, find_ffmpeg, get_drafts_folder, hex_to_rgb01,
                      is_video, safe_name, solid_color_png)
 
 SEC = 1_000_000
@@ -150,6 +150,16 @@ def _copy_in(src: Path, assets: Path, idx: int) -> Path:
     return dst
 
 
+def _last_frame(video: Path, at_us: int, assets: Path, idx: int) -> Path:
+    import subprocess
+    out = assets / f"hold_{idx:02d}.png"
+    ff = find_ffmpeg() or "ffmpeg"
+    t = max(at_us / SEC - 0.1, 0)
+    subprocess.run([ff, "-y", "-ss", f"{t:.3f}", "-i", str(video), "-frames:v", "1", str(out)],
+                   capture_output=True, check=True)
+    return out
+
+
 def _motion(seg: cc.VideoSegment, motion: str, dur: int) -> None:
     if motion in (None, "none"):
         return
@@ -225,12 +235,18 @@ def build_capcut_draft(spec: dict[str, Any], *, overwrite: bool = True,
         media = fetch_media(sc["media"]) if sc.get("media") else solid_color_png(sc["background"], width, height)
         media = _copy_in(media, assets, i)
         material = cc.VideoMaterial(str(media))
+        hold = None
         if is_video(media):
-            src_dur = min(dur, material.duration)
-            dur = src_dur
-            seg = cc.VideoSegment(material, cc.Timerange(cursor, dur),
-                                  source_timerange=cc.Timerange(int(sc.get("trim_start", 0) * SEC), dur),
+            speed, play, held = clip_plan(sc, dur / SEC)
+            trim = int(sc.get("trim_start", 0) * SEC)
+            play_us = dur if held == 0 else int(play * SEC)
+            src_us = min(int(play_us * speed), material.duration - trim)
+            seg = cc.VideoSegment(material, cc.Timerange(cursor, play_us),
+                                  source_timerange=cc.Timerange(trim, src_us),
                                   volume=float(sc.get("volume", 0.0)))
+            if held > 0.04:  # clip too short even at 0.5x: hold the last frame for the rest
+                hold = cc.VideoSegment(cc.VideoMaterial(str(_last_frame(media, trim + src_us, assets, i))),
+                                       cc.Timerange(cursor + play_us, dur - play_us))
         else:
             seg = cc.VideoSegment(material, cc.Timerange(cursor, dur))
             _motion(seg, sc["motion"], dur)
@@ -250,6 +266,8 @@ def build_capcut_draft(spec: dict[str, Any], *, overwrite: bool = True,
         if tr is not None:
             seg.add_transition(tr)
         script.add_segment(seg, "main")
+        if hold is not None:
+            script.add_segment(hold, "main")
         fx = pick("scene_effect", "scene_effect") if sc.get("scene_effect") else None
         if fx is not None:
             script.add_effect(fx, cc.Timerange(cursor, dur), "fx")

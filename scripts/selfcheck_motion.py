@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 T = Path(tempfile.mkdtemp(prefix="motion_check_"))
 os.chdir(T)
-os.environ.update(VIDEO_ROOT=str(T / "vroot"), CAPCUT_AUTO_EXPORT="", VIDEO_MOTION="1", VIDEO_SFX="1")
+os.environ.update(GEMINI_TTS_USAGE_FILE=str(T / "gemini-tts-usage.json"), VIDEO_ROOT=str(T / "vroot"), CAPCUT_AUTO_EXPORT="", VIDEO_MOTION="1", VIDEO_SFX="1")
 import demo  # noqa: E402
 import video_motion as vm  # noqa: E402
 from PIL import Image, ImageDraw  # noqa: E402
