@@ -3044,6 +3044,10 @@ def main_new(args) -> int:
     except Exception as e:
         log(f"❌ {rows[0]['question'][:60]}: {e}")
         r = {"status": "error", "error": str(e)}
+    if r["status"] == "error" and args.sheet is not None:   # issue #107: a non-empty status keeps a broken row out of the next pending list
+        _set_sheet_status({"question": rows[0]["question"].strip(), "tab": tab,
+                           "destination": rows[0].get("destination", "").strip(),
+                           "audience": rows[0].get("audience", "").strip()}, "error")
     log("\n" + "=" * 60 + "\n📊 SUMMARY\n" + "=" * 60)
     log(f"{r['status']:<24} {rows[0]['question'][:60]}  {r.get('dir', r.get('error', ''))}")
     return 1 if r["status"] == "error" else 0
