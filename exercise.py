@@ -564,6 +564,62 @@ def _angle_panel_box(clip: Path) -> tuple:
     return ANGLE_PANEL_X, top + box_h - ph, ANGLE_PANEL_W, ph
 
 
+def _alpha_bands(img, gap: int = 24, pad: int = 6) -> list:
+    """Boxes (x0, y0, x1, y1) of the text blocks on the transparent `_overlay` layer: rows with ink, split where
+    >= `gap` empty rows separate them (DR-0025 Q-6: the presenter's mouth must not sit under any of them)."""
+    a = img.getchannel("A")
+    w, h = a.size
+    bands, start, last = [], None, None
+    for y in range(h):
+        if a.crop((0, y, w, y + 1)).getbbox():
+            if start is None:
+                start = y
+            elif y - last > gap:
+                bands.append((start, last))
+                start = y
+            last = y
+    if start is not None:
+        bands.append((start, last))
+    boxes = []
+    for y0, y1 in bands:
+        bb = a.crop((0, y0, w, y1 + 1)).getbbox()
+        boxes.append((max(bb[0] - pad, 0), max(y0 - pad, 0), min(bb[2] + pad, w), min(y1 + 1 + pad, h)))
+    return boxes
+
+
+def _presenter_setup(script: dict, out_dir: Path, bounds: list, durs: list, fps: float, overlays: dict) -> tuple:
+    """DR-0025: (plan, goc inputs). No `presenter` / on=false -> (None, {}) and nothing else runs, so the FFmpeg
+    command is exactly as before (D-11). Exercise videos only get the face on the hook (scene 0, no split: it
+    would cover the movement clip) or the corner still. Never raises for presenter problems (C-0025-5)."""
+    setting = script.get("presenter")
+    for key in ("presenter_pieces", "presenter_layout"):
+        script.pop(key, None)
+    if not isinstance(setting, dict) or not setting.get("on"):
+        return None, {}
+    import presenter
+
+    scenes, boxes = [], {}
+    for i, seg in enumerate(script["segments"]):
+        boxes[i] = _alpha_bands(overlays[i])
+        scenes.append({"kind": seg["kind"], "duration": durs[i], "s0": bounds[i][0],
+                       "audio": out_dir / Path(seg["audio_path"]).name})
+    plan = presenter.build_plan(out_dir, script, "exercise", scenes, boxes, presenter.voice_gender("exercise", script),
+                                fps)
+    for msg in plan.messages:
+        print(f"   {msg}")
+    if not plan.active:
+        return plan, {}
+    script["presenter_pieces"] = plan.to_json()
+    script["presenter_layout"] = plan.layout
+    goc = {}
+    if plan.layout == "goc":
+        size = int(plan.presenter.get("size", 300))
+        goc = {"still": presenter.goc_png(plan.presenter, plan.image_index, out_dir / "_pgoc.png", size),
+               "ring": presenter.goc_ring_png(size, out_dir / "_pgoc_ring.png", plan.presenter.get("shape", "circle")),
+               "size": size, "placements": plan.goc}
+    return plan, goc
+
+
 def render(script: dict, out_dir: Path) -> str:
     segs, clips = script["segments"], script["clips"]
     n = len(segs)
@@ -578,12 +634,23 @@ def render(script: dict, out_dir: Path) -> str:
     for seg in segs:
         audio = out_dir / Path(seg["audio_path"]).name
         bounds.append(_speech_bounds(audio, seg["duration"]))
-    k = 0  # next ffmpeg input index
+    durs = []
     for i, seg in enumerate(segs):
         s0, s1 = bounds[i]
         dur = (s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0)
         if seg["kind"] == "ex_step":
             dur = max(dur, STEP_MIN_SECONDS)  # audio is padded with silence to scene_dur below
+        durs.append(dur)
+    overlays = {}
+    if script.get("presenter"):   # only when asked for: the text layers are drawn once here and saved below
+        for i in range(n):
+            angle = angles[i] if i < len(angles) else None
+            overlays[i] = _overlay(script, i, _angle_panel_box(out_dir / clips[angle["clip"]]["file"]) if angle else None)
+    pres_plan, pgoc = _presenter_setup(script, out_dir, bounds, durs, fps, overlays)
+    k = 0  # next ffmpeg input index
+    for i, seg in enumerate(segs):
+        s0, s1 = bounds[i]
+        dur = durs[i]
         seg["scene_dur"] = round(dur, 3)
         seg["speech_trim"] = [round(s0, 3), round(s1, 3)]
         vdur = dur + (XFADE if i < n - 1 else 0)  # overlaps the next scene by the cross-fade
@@ -592,7 +659,7 @@ def render(script: dict, out_dir: Path) -> str:
         angle = angles[i] if i < len(angles) else None
         aclip = out_dir / clips[angle["clip"]]["file"] if angle else None
         png = out_dir / f"_scene_{i}.png"
-        _overlay(script, i, _angle_panel_box(aclip) if aclip else None).save(png)
+        (overlays[i] if i in overlays else _overlay(script, i, _angle_panel_box(aclip) if aclip else None)).save(png)
         temp.append(png)
         args, slow = _clip_input(clip, vdur)
         inputs += args
@@ -618,6 +685,16 @@ def render(script: dict, out_dir: Path) -> str:
             base_label = f"based{i}"
         else:
             base_label = f"base{i}"
+        piece = pres_plan.piece_for(i) if pres_plan and pres_plan.layout == "xen_ke" else None
+        if piece:   # face clip on the scene picture, under the text layer (hook only: no split in exercise videos)
+            import presenter
+
+            inputs += ["-i", str(piece["clip"])]
+            chain += ";".join(presenter.piece_filter(piece, pres_plan, f"{k}:v", base_label, f"{base_label}p", fps,
+                                                     f"p{i}")) + ";"
+            base_label += "p"
+            k += 1
+            print(f"   Scene {i + 1}: presenter {piece['mode']} {piece['seconds']:g}s")
         inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{vdur:.3f}", "-i", str(png)]
         o = k
         k += 1
@@ -635,15 +712,30 @@ def render(script: dict, out_dir: Path) -> str:
                        f"aresample=44100,aformat=channel_layouts=mono,"
                        f"afade=t=in:st=0:d=0.02,afade=t=out:st={fade_out_at:.3f}:d=0.05,"
                        f"apad=whole_dur={seg['scene_dur']:.3f}[a{i}]")
+    final = "vpre" if pgoc else "vout"
     # Picture cross-fades; scene i+1 starts XFADE early, so total length = sum of scene_dur (matches audio)
     prev, offset = "v0", 0.0
     for i in range(1, n):
         offset += segs[i - 1]["scene_dur"]
-        out = "vout" if i == n - 1 else f"x{i}"
+        out = final if i == n - 1 else f"x{i}"
         filters.append(f"[{prev}][v{i}]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[{out}]")
         prev = out
     if n == 1:
-        filters.append("[v0]null[vout]")
+        filters.append(f"[v0]null[{final}]")
+    if pgoc:   # corner still over the finished picture; scene i spans [sum of earlier scene_dur, + scene_dur]
+        import presenter
+
+        spans, glow, t = {}, [], 0.0
+        for i, seg in enumerate(segs):
+            spans[i] = (t, t + seg["scene_dur"])
+            glow.append((t, t + bounds[i][1] - bounds[i][0]))
+            t += seg["scene_dur"]
+        g = base + n
+        tt = f"{t:.3f}"   # looped stills must end: overlay would otherwise wait for them forever
+        inputs += ["-loop", "1", "-framerate", str(fps), "-t", tt, "-i", str(pgoc["still"]),
+                   "-loop", "1", "-framerate", str(fps), "-t", tt, "-i", str(pgoc["ring"])]
+        filters += presenter.goc_filter(final, f"{g}:v", "vout", pgoc["placements"], spans, pgoc["size"], f"{g + 1}:v",
+                                        glow)
     filters.append("".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[aout]")
 
     video_path = out_dir / "video.mp4"
@@ -652,6 +744,7 @@ def render(script: dict, out_dir: Path) -> str:
            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(video_path)]
     print(f"🎬 Rendering exercise video ({n} scenes, {len(clips)} clip(s))...")
     result = subprocess.run(cmd, capture_output=True, text=True)
+    temp += [out_dir / "_pgoc.png", out_dir / "_pgoc_ring.png"]
     for p in temp + list(out_dir.glob("_pp_*.mp4")):  # ping-pong copies are rebuilt on each render
         p.unlink(missing_ok=True)
     if result.returncode != 0:
@@ -666,6 +759,21 @@ def render(script: dict, out_dir: Path) -> str:
 # Flow
 # ---------------------------------------------------------------------------
 
+def _presenter_post_line(script: dict) -> str:
+    """DR-0025 Q-16: checklist line when the last render put the AI presenter in video.mp4 (xen_ke or goc), else ''."""
+    if not (isinstance(script.get("presenter"), dict) and script["presenter"].get("on")
+            and script.get("presenter_layout") in ("xen_ke", "goc")):
+        return ""
+    try:
+        import presenter
+
+        pres, _ = presenter.load_presenter(script["presenter"].get("id"))
+        name = (pres or {}).get("name") or script["presenter"].get("id")
+    except Exception:
+        name = script["presenter"].get("id")
+    return f"[ ] Video có người dẫn do AI tạo ({name}): BẮT BUỘC bật nhãn 'Nội dung do AI tạo' (Cài đặt khác)\n"
+
+
 def write_post_kit(out_dir: Path, script: dict) -> None:
     caption = f"{script['caption']} {' '.join(script['hashtags'])}".strip()
     credits = "\n".join(f"- {c.get('page', c['source'])}" for c in script["clips"])
@@ -677,6 +785,7 @@ def write_post_kit(out_dir: Path, script: dict) -> None:
         "[ ] TikTok → + → Tải lên → chọn video, dán caption\n"
         "[ ] KHÔNG gắn sản phẩm (video bài tập, không phải video bán hàng)\n"
         "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc và hình do AI tạo)\n"
+        f"{_presenter_post_line(script)}"
         "[ ] Đăng\n\n"
         "=== CLIP MINH HOẠ (Pixabay không bắt buộc ghi nguồn) ===\n"
         f"{credits}\n",

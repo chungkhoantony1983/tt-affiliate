@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Union
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
 from app.api import studio_travel
@@ -44,6 +44,7 @@ import script_review  # noqa: E402  (root module, stdlib only: DR-0024 agent rev
 import layout_rules  # noqa: E402  (root module, stdlib only; shared with demo.py, DR-0014)
 import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
 import video_motion  # noqa: E402  (root module, stdlib only: probe_clip reads one frame, C-0020-5)
+import presenter  # noqa: E402  (root module, DR-0025: JSON of the AI presenters; never calls the paid API from here)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 PIL_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
 MAX_UPLOAD = 15 * 1024 * 1024
@@ -73,9 +74,10 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 
 # demo.py exit codes (EXIT_REVOICE_FAILED, EXIT_NOT_READY; travel: 5 wrong number, 6 stale facts)
 ERROR_KINDS = {3: "revoice", 4: "not_ready", 5: "fact_check", 6: "facts_stale", 7: "drive_failed",
-               9: "layout_not_ready", 12: "rewrite_failed"}
+               9: "layout_not_ready", 12: "rewrite_failed", 13: "unvoiced"}
 JOB_NAMES = {"create": "viết kịch bản", "render": "dựng lại video", "approve": "duyệt video",
-             "capcut": "xuất CapCut", "rewrite": "AI viết lại", "continue": "dựng video theo bố cục"}
+             "capcut": "xuất CapCut", "rewrite": "AI viết lại", "continue": "dựng video theo bố cục",
+             "presenter_lipsync": "tạo người dẫn nói"}
 CANCEL_NO_JOB = "Không có việc nào đang chạy"
 CANCEL_APPROVE = "Đang duyệt và tải lên Drive, không dừng giữa chừng được"
 BACKUP = "script.before-layout.json"   # written by "Sửa bố cục", removed by demo.py --continue (C-0014-10)
@@ -609,15 +611,20 @@ def job_status():
             folder = found
             src["folder"] = found
     status = {"action": src["action"], "folder": folder, "log": lines[-15:]}
+    if src["action"] == "presenter_lipsync":   # DR-0025 Q-15: "[LIPSYNC_PROGRESS] k/n" printed by demo.py
+        hit = next((re.fullmatch(r"\[LIPSYNC_PROGRESS\]\s*(\d+)/(\d+)", l.strip()) for l in reversed(lines)
+                    if l.strip().startswith("[LIPSYNC_PROGRESS]")), None)
+        status["progress"] = {"done": int(hit.group(1)), "total": int(hit.group(2))} if hit else None
     if live:
         return {**status, "state": "running"}
     code = _proc.returncode if _proc else -1
     if code == 0 and not src.get("cancelled"):
         drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive: https://" in line), None)
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
-        return {**status, "state": "done", "drive_link": drive, "notices": (fc + [l.strip() for l in lines if l.strip().startswith("[ARCHIVE_FAILED] ")])[-8:],
+        lip = [l.strip() for l in lines if l.strip().startswith("[LIPSYNC_FALLBACK] ")] if src["action"] == "presenter_lipsync" else []
+        return {**status, "state": "done", "drive_link": drive, "notices": (fc + lip + [l.strip() for l in lines if l.strip().startswith("[ARCHIVE_FAILED] ")])[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
-    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[ARCHIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] "] + (["❌ "] if code == 9 else [])
+    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[ARCHIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] ", "[LIPSYNC_FALLBACK] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
     kind = "cancelled" if src.get("cancelled") else ERROR_KINDS.get(code, "failed")
     return {**status, "state": "error", "error_kind": kind,
@@ -856,6 +863,7 @@ def video_detail(folder: str):
         "is_legacy_render": has_video and not script.get("motion_rendered"),
         "has_ai_content": any_clip or engine == "gemini" or any(s.get("image_url") for s in segments),
     }
+    result["presenter"] = _presenter_detail(script, kind)   # DR-0025
     result["review"] = script_review.public_view(path, script["segments"])   # DR-0024, None = never reviewed
     result["review_on"] = bool(script_review.agent_name())
     if studio_travel.is_travel(path):
@@ -909,7 +917,17 @@ class SegmentEdit(BaseModel):
     card_text: Optional[str] = Field(None, max_length=120)  # travel only: words on a text card (DR-0017)
 
 
+class PresenterEdit(BaseModel):
+    """DR-0025 Q-15: script.json -> presenter. on=false turns the presenter off (keeps the other fields)."""
+    id: Optional[str] = Field(None, max_length=64)
+    image: int = 0
+    layout: str = "xen_ke"
+    position: str = "auto"
+    on: bool = True
+
+
 class VideoEdit(BaseModel):
+    presenter: Optional[PresenterEdit] = None
     caption: Optional[str] = None
     hashtags: Optional[str] = None
     hook: Optional[str] = None
@@ -980,6 +998,9 @@ def _save_video(folder: str, edit: VideoEdit):
             if new.image_has_text is not None and new.image_has_text != bool(seg.get("image_has_text")):
                 seg["image_has_text"] = new.image_has_text
                 needs_render = True
+
+    if edit.presenter is not None and _apply_presenter(script, edit.presenter, _kind_of(path, product)):
+        needs_render = True
 
     if needs_render:
         script["needs_render"] = True
@@ -1399,6 +1420,276 @@ def keep_claim(folder: str, req: ClaimKeep):
         return video_detail(folder)
 
 
+# ---------------------------------------------------------------------------
+# AI presenter (DR-0025, capability presenter-overlay). Studio only reads the character JSON, edits
+# script.json -> presenter and runs `demo.py --presenter-lipsync` in a subprocess (C-0001-2). The paid call
+# happens only in that subprocess, after the operator confirmed the price (C-0025-7).
+# ---------------------------------------------------------------------------
+
+PRESENTER_KINDS = ("product", "topic", "travel")
+PRESENTER_ENV = ("PRESENTER_DIR", "PRESENTER_CONTENT_DIR", "VIDEO_ROOT", "PRESENTER_LIPSYNC_MODEL", "PRESENTER_LIPSYNC_RES")
+PRESENTER_PREVIEW_PX = 160
+ESTIMATE_TIMEOUT_S = 30   # DR-0025 Q-12: same as the --review guard idea, its own process and lock
+ESTIMATE_MSG = {
+    "off": "Chưa dùng được người dẫn nói, video dùng ô góc.",
+    "nothing": "Không còn đoạn nào cần tạo thêm, video đã có đủ người dẫn nói.",
+    "ledger": "Sổ chi của người dẫn bị lỗi nên chưa tạo được. Hãy báo Dev.",
+}
+_estimate_lock = threading.Lock()
+_presenter_cache: dict = {}   # (path, mtime_ns, size, sha) -> bool / preview bytes
+
+
+def _pres_env() -> dict:
+    """os.environ first, then the repo .env (Studio does not load .env into its own environment)."""
+    return {k: script_review._env(k) for k in PRESENTER_ENV}
+
+
+def _lipsync_available() -> bool:
+    mode = script_review._env("PRESENTER_LIPSYNC", "none").lower()
+    return mode == "fake" or (mode == "hedra" and bool(script_review._env("HEDRA_API_KEY")))
+
+
+def _presenter_file(pres: dict, index: int) -> Optional[Path]:
+    """The hash-checked original image of a character, or None. Never leaves PRESENTER_DIR/<id>/."""
+    try:
+        base = (presenter.presenter_dir(_pres_env()) / pres["id"]).resolve()
+        img = pres["images"][index]
+        path = (base / img["file"]).resolve()
+        if path.parent != base or not path.is_file():
+            return None
+        st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size, img["sha256"])
+        if key not in _presenter_cache:
+            _presenter_cache[key] = presenter.sha256_file(path) == img["sha256"]
+        return path if _presenter_cache[key] else None
+    except (OSError, IndexError, KeyError, TypeError):
+        return None
+
+
+def _presenter_choice(pres: dict) -> dict:
+    return {"id": pres["id"], "name": pres.get("name") or pres["id"], "role": pres.get("role") or "",
+            "gender": pres["gender"], "age_group": pres.get("age_group") or "", "applies_to": pres["applies_to"],
+            "default_image": pres.get("default_image", 0),
+            "images": [{"index": i, "ok": bool(_presenter_file(pres, i)),
+                        "preview_url": f"/api/studio/presenters/{pres['id']}/image/{i}"}
+                       for i in range(len(pres["images"]))]}
+
+
+@router.get("/presenters")
+def list_presenters(kind: str = ""):
+    """Characters from content/presenters/*.json (read only), filtered by video kind. Images are cropped previews."""
+    if kind and kind not in PRESENTER_KINDS:
+        raise HTTPException(status_code=400, detail="Loại video không đúng")
+    return {"lipsync_available": _lipsync_available(),
+            "presenters": [_presenter_choice(p) for p in presenter.list_presenters(kind, _pres_env())]}
+
+
+@router.get("/presenters/{pid}/image/{index}")
+def presenter_image(pid: str, index: int):
+    """Small square preview of the head-and-shoulders crop. The id is validated by presenter.load_presenter
+    (a file name, no path), the image file by its JSON name rule + sha256 + must sit directly in PRESENTER_DIR/<id>/."""
+    pres, _bad = presenter.load_presenter(pid, _pres_env())
+    if not pres or not 0 <= index < len(pres["images"]):
+        raise HTTPException(status_code=404, detail="Không có ảnh này")
+    path = _presenter_file(pres, index)
+    if path is None:
+        raise HTTPException(status_code=404, detail="Không có ảnh này")
+    key = ("preview", str(path), path.stat().st_mtime_ns, tuple(pres["images"][index]["crop"]))
+    data = _presenter_cache.get(key)
+    if data is None:
+        try:
+            from PIL import Image
+            with Image.open(path) as im:
+                w, h = im.size
+                x0, y0, x1, y1 = (int(v) for v in pres["images"][index]["crop"])
+                if not (0 <= x0 < x1 <= w and 0 <= y0 < y1 <= h):
+                    raise ValueError("crop")
+                face = im.convert("RGB").crop((x0, y0, x1, y1)).resize((PRESENTER_PREVIEW_PX,) * 2)
+            buf = io.BytesIO()
+            face.save(buf, format="JPEG", quality=82)
+            data = _presenter_cache[key] = buf.getvalue()
+        except (ImportError, OSError, ValueError):
+            raise HTTPException(status_code=404, detail="Không có ảnh này")
+    return Response(content=data, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=300"})
+
+
+def _apply_presenter(script: dict, edit: "PresenterEdit", kind: str) -> bool:
+    """Validate and store script.json -> presenter. True when the stored setting changed (needs a rebuild)."""
+    old = script.get("presenter") if isinstance(script.get("presenter"), dict) else None
+    if not edit.on:
+        if old is None or not old.get("on"):
+            return False
+        script["presenter"] = {**old, "on": False}
+        return True
+    if kind not in PRESENTER_KINDS:
+        raise HTTPException(status_code=400, detail="Loại video này chưa có người dẫn")
+    pres, _bad = presenter.load_presenter(edit.id, _pres_env())
+    if not pres:
+        raise HTTPException(status_code=400, detail="Không có nhân vật này")
+    if kind not in pres["applies_to"]:
+        raise HTTPException(status_code=400, detail="Nhân vật này không dùng cho loại video này")
+    if not 0 <= edit.image < len(pres["images"]):
+        raise HTTPException(status_code=400, detail="Ảnh nhân vật không đúng")
+    if edit.layout not in presenter.LAYOUTS:
+        raise HTTPException(status_code=400, detail="Kiểu người dẫn không đúng")
+    if edit.position != "auto" and edit.position not in presenter.POSITIONS:
+        raise HTTPException(status_code=400, detail="Vị trí ô góc không đúng")
+    new = {"id": pres["id"], "image": edit.image, "layout": edit.layout, "position": edit.position, "on": True}
+    if old == new:
+        return False
+    script["presenter"] = new
+    script.pop("presenter_estimate", None)   # the old price belongs to the old setting
+    return True
+
+
+def _presenter_fingerprint(script: dict) -> str:
+    """What the price depends on: the presenter setting and every spoken line (a changed line = other audio)."""
+    body = {"p": script.get("presenter"),
+            "s": [[s.get("kind"), s.get("audio_line") or s.get("line") or ""] for s in script.get("segments") or []]}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+
+
+def _presenter_detail(script: dict, kind: str) -> dict:
+    """Everything the "Người dẫn AI" card needs, read-only. Absent presenter = {"setting": None, "on": False}."""
+    setting = script.get("presenter") if isinstance(script.get("presenter"), dict) else None
+    on = bool(setting and setting.get("on"))
+    out = {"supported": kind in PRESENTER_KINDS, "setting": setting, "on": on, "lipsync_available": _lipsync_available(),
+           "voice_mismatch": False, "missing": 0, "total": 0, "fallback_goc": False, "estimate": None,
+           "claims": [], "name": ""}
+    if not on:
+        return out
+    pres, _bad = presenter.load_presenter(setting.get("id"), _pres_env())
+    out["name"] = (pres or {}).get("name") or str(setting.get("id") or "")
+    if pres:
+        mine = presenter.voice_gender(kind, script)
+        out["voice_mismatch"] = bool(mine and mine != pres["gender"])
+    claims = script.get("presenter_claims")
+    out["claims"] = [{"scene": int(c.get("scene", 0)) + 1, "sentence": str(c.get("sentence") or "")[:160]}
+                     for c in claims if isinstance(c, dict) and isinstance(c.get("scene"), int)] if isinstance(claims, list) else []
+    if setting.get("layout") == "xen_ke" and not out["voice_mismatch"] and not script.get("needs_render"):
+        pieces = [p for p in script.get("presenter_pieces") or [] if isinstance(p, dict)]
+        env = _pres_env()
+        missing = [p for p in pieces if not p.get("key") or not presenter.cache_path(str(p["key"]), env).is_file()]
+        out["total"], out["missing"] = len(pieces), len(missing)
+        hook = next((p for p in pieces if p.get("scene") == 0), None)
+        # DR-0025 Q-13: no hook clip (or nothing planned yet) = the whole video falls back to the corner circle
+        out["fallback_goc"] = hook is None or hook in missing
+    est = script.get("presenter_estimate")
+    if isinstance(est, dict) and est.get("fingerprint") == _presenter_fingerprint(script):
+        out["estimate"] = {k: est.get(k) for k in ("usd", "remaining_usd", "need", "at")}
+    return out
+
+
+def _presenter_ready_or_409(path: Path, script: dict) -> None:
+    """Shared by the estimate and the paid job."""
+    setting = script.get("presenter")
+    if not (isinstance(setting, dict) and setting.get("on") and setting.get("layout") == "xen_ke"):
+        raise HTTPException(status_code=409, detail="Hãy chọn nhân vật và kiểu Xen kẽ (người dẫn nói) trước, rồi bấm Lưu thay đổi.")
+    if script.get("needs_render"):
+        raise HTTPException(status_code=409, detail="Bạn đã sửa video, hãy bấm Dựng lại video trước khi tạo người dẫn nói.")
+    if not _lipsync_available():
+        raise HTTPException(status_code=409, detail=ESTIMATE_MSG["off"])
+
+
+def _run_estimate(path: Path) -> dict:
+    """`demo.py --presenter-lipsync DIR --estimate` ($0): stdout carries one JSON object (assumed fields: status,
+    estimate_usd, remaining_usd, need, resume, seconds). Killed after ESTIMATE_TIMEOUT_S."""
+    env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+    proc = subprocess.Popen([sys.executable, str(DEMO), "--presenter-lipsync", str(path), "--estimate"],
+                            cwd=str(REPO_ROOT), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env,
+                            text=True, encoding="utf-8", errors="replace", start_new_session=True)
+    try:
+        out, _ = proc.communicate(timeout=ESTIMATE_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            proc.kill()
+        proc.communicate()
+        raise HTTPException(status_code=504, detail="Ước giá quá lâu (hơn 30 giây). Kiểm tra mạng rồi bấm lại.")
+    if proc.returncode == 13:
+        raise HTTPException(status_code=409, detail="Có câu vừa sửa chưa đọc lại, bấm Dựng lại video trước.")
+    if proc.returncode == 9:
+        raise HTTPException(status_code=409, detail=STAGED_MSG)
+    data = None
+    for line in reversed((out or "").splitlines()):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                data = json.loads(line)
+            except ValueError:
+                data = None
+            break
+    if proc.returncode != 0 or not isinstance(data, dict):
+        raise HTTPException(status_code=500, detail="Chưa ước được giá. Thử lại sau ít phút; lặp lại thì báo Dev.")
+    return data
+
+
+def _money(x) -> Optional[float]:
+    try:
+        return round(float(x), 2) if x is not None and float(x) == float(x) else None
+    except (TypeError, ValueError):
+        return None
+
+
+@router.post("/videos/{folder}/presenter/estimate", dependencies=[Depends(require_studio)])
+def presenter_estimate(folder: str):
+    """Price of the missing lip-sync pieces, asked again every time the button is pressed. Runs beside the job
+    slot (own lock, like --review): it never blocks and is never blocked by a render."""
+    path = _folder_or_404(folder)
+    _editable_or_409(path)
+    script = _read_json(path / "script.json")
+    _not_staged_or_409(path)
+    _presenter_ready_or_409(path, script)
+    if not _estimate_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="Đang ước giá, đợi vài giây rồi bấm lại.")
+    try:
+        data = _run_estimate(path)
+    finally:
+        _estimate_lock.release()
+    status = str(data.get("status") or "")
+    est, left = _money(data.get("estimate_usd")), _money(data.get("remaining_usd"))
+    res = {"state": status if status in ESTIMATE_MSG else "ready", "usd": est, "remaining_usd": left,
+           "need": int(data.get("need") or 0), "resume": int(data.get("resume") or 0),
+           "seconds": _money(data.get("seconds")), "message": ESTIMATE_MSG.get(status, "")}
+    if status == "budget":
+        res["state"] = "budget"
+        res["message"] = "Tháng này không đủ ngân sách để tạo thêm" + (
+            f" (cần ≈ ${est:.2f}, còn ${left:.2f})." if est is not None and left is not None else ".")
+    elif status not in ESTIMATE_MSG and status != "estimate":
+        res["state"] = "off"
+        res["message"] = ESTIMATE_MSG["off"]
+    if res["state"] == "ready":
+        with _job_lock:   # do not rewrite script.json while a job may be writing it
+            if not _live_job():
+                fresh = _read_json(path / "script.json")
+                if fresh.get("presenter") == script.get("presenter"):
+                    fresh["presenter_estimate"] = {"usd": est, "remaining_usd": left, "need": res["need"],
+                                                   "at": datetime.now().isoformat(timespec="seconds"),
+                                                   "fingerprint": _presenter_fingerprint(fresh)}
+                    _write_json(path / "script.json", fresh)
+    return res
+
+
+class PresenterLipsyncRequest(BaseModel):
+    confirm: bool = False   # the operator saw "Sẽ trừ ≈ $x" and pressed [Tạo]
+
+
+@router.post("/videos/{folder}/presenter/lipsync", dependencies=[Depends(require_studio)])
+def presenter_lipsync(folder: str, req: PresenterLipsyncRequest = PresenterLipsyncRequest()):
+    """The only Studio route that can spend money: `demo.py --presenter-lipsync DIR` (one job at a time, <= 20 min;
+    demo.py itself waits at most PRESENTER_LIPSYNC_TIMEOUT_S = 600 s)."""
+    path = _folder_or_404(folder)
+    _editable_or_409(path)
+    if not req.confirm:
+        raise HTTPException(status_code=400, detail="Cần bấm xác nhận trước khi tạo người dẫn nói")
+
+    def before() -> None:
+        _not_staged_or_409(path)
+        _presenter_ready_or_409(path, _read_json(path / "script.json"))
+    return _start_job("presenter_lipsync", path, ["--presenter-lipsync"], before)
+
+
 class RenderRequest(BaseModel):
     # Re-voice every line: "edge" = the free voice, "gemini" = Gemini (demo.py checks the quota first)
     revoice_all: Optional[str] = None
@@ -1429,12 +1720,23 @@ def export_capcut(folder: str):
     return _start_job("capcut", path, ["--capcut"], lambda: _not_staged_or_409(path))
 
 
+class ApproveRequest(BaseModel):
+    ai_label_ack: bool = False   # C-0025-11: "Đã bật nhãn Nội dung do AI tạo khi đăng"
+
+
 @router.post("/videos/{folder}/approve", dependencies=[Depends(require_studio)])
-def approve(folder: str):
+def approve(folder: str, req: ApproveRequest = ApproveRequest()):
     path = _folder_or_404(folder)
     _editable_or_409(path)
     if _read_json(path / "script.json").get("needs_render"):
         raise HTTPException(status_code=409, detail="Bạn đã sửa video, hãy bấm Dựng lại video trước khi duyệt")
+    script_now = _read_json(path / "script.json")
+    if isinstance(script_now.get("presenter"), dict) and script_now["presenter"].get("on"):
+        if script_now.get("presenter_claims"):   # written by demo.py at build time (DR-0025 Q-17)
+            raise HTTPException(status_code=409, detail="Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua. "
+                                "Sửa lời các cảnh được đánh dấu rồi bấm Dựng lại video.")
+        if not req.ai_label_ack:
+            raise HTTPException(status_code=409, detail="Hãy tick \"Đã bật nhãn Nội dung do AI tạo khi đăng\" trước khi duyệt video có người dẫn AI.")
     if _label(path) == "needs_images":
         what = "hình" if studio_travel.is_travel(path) else "ảnh nhân vật"
         raise HTTPException(status_code=409, detail=f"Còn cảnh chưa có {what}, chưa duyệt được")

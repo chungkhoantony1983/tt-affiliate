@@ -292,10 +292,56 @@ def whoosh_times(scenes: list, leads: list) -> list:
     return out
 
 
-def render(ffmpeg: str, scenes: list, output_path: str, sfx: bool = True) -> list:
+def text_boxes(scenes: list) -> dict:
+    """{scene index: [(x0, y0, x1, y1), ...]}: bounding box of every text layer of each scene (static text and each
+    caption chunk), in the 1080x1920 frame. The presenter planner checks the mouth against these (DR-0025 Q-6)."""
+    out = {}
+    for i, scene in enumerate(scenes):
+        layers = ([scene["static"]] if scene.get("static") else []) + [layer for layer, _ in scene.get("layers", [])]
+        boxes = [b for b in (layer.getbbox() for layer in layers) if b]
+        if boxes:
+            out[i] = boxes
+    return out
+
+
+def _goc_inputs_and_filters(presenter, scenes: list, out_dir: Path, prev: str, k: int) -> tuple:
+    """Corner still (the $0 layout): (extra input args, filter lines, output label, next input index)."""
+    import presenter as P
+    placements = [p for p in presenter.goc if p.get("position")]
+    if not placements:
+        return [], [], prev, k
+    pres = presenter.presenter
+    size = int(pres.get("size", 300))
+    shape = pres.get("shape", "circle")
+    total = sum(s["frames"] for s in scenes) / FPS + 0.5
+    still = P.goc_png(pres, presenter.image_index, out_dir / "_scene_goc.png", size)
+    ring = P.goc_ring_png(size, out_dir / "_scene_goc_ring.png", shape)
+    spans, glow, t = {}, [], 0.0
+    placed = {p["scene"] for p in placements}
+    for i, scene in enumerate(scenes):
+        end = t + scene["frames"] / FPS
+        spans[i] = (t, end)
+        if i in placed:
+            for a, b in P.speech_windows(scene["audio"]):
+                a2, b2 = t + a, min(t + b, end)
+                if b2 - a2 > 0.05:
+                    glow.append((round(a2, 3), round(b2, 3)))
+        t = end
+    inputs = ["-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(still),
+              "-loop", "1", "-framerate", str(FPS), "-t", f"{total:.3f}", "-i", str(ring)]
+    lines = P.goc_filter(prev, f"{k}:v", "goc", placements, spans, size, ring=f"{k + 1}:v", glow_spans=glow)
+    return inputs, lines, "goc", k + 2
+
+
+def render(ffmpeg: str, scenes: list, output_path: str, sfx: bool = True, presenter=None) -> list:
     """Build output_path. The old file is replaced only when everything worked.
-    Returns the clip warning (or None) of each scene."""
+    Returns the clip warning (or None) of each scene.
+    presenter (DR-0025): a presenter.Plan. xen_ke: face clips are laid on the scene streams inside the join command,
+    before the text layers; goc: a corner still after the text. None / inactive / layout off: exactly the old command."""
     out_dir, n = Path(output_path).parent, len(scenes)
+    pieces = {}
+    if presenter is not None and presenter.active and presenter.layout == "xen_ke":
+        pieces = {i: p for i in range(n) if (p := presenter.piece_for(i))}
 
     def clean() -> None:
         for p in list(out_dir.glob("_scene_*")) + [out_dir / TMP_VIDEO]:
@@ -313,17 +359,29 @@ def render(ffmpeg: str, scenes: list, output_path: str, sfx: bool = True) -> lis
             warnings.append(warning)
             print(f"   Scene {i + 1}: {scene['frames'] / FPS:.2f}s, {note}")
 
+        if pieces:
+            import presenter as P
         inputs, filters = [], []
         for i in range(n):
             inputs += ["-i", str(out_dir / f"_scene_{i}.mp4")]
-            filters.append(f"[{i}:v]settb=AVTB,fps={FPS},format=yuv420p,setsar=1[v{i}]")
+        clip_at = {}
+        for i in sorted(pieces):   # face clips: one extra input each, after the scene inputs
+            clip_at[i] = n + len(clip_at)
+            inputs += ["-i", str(pieces[i]["clip"])]
+        for i in range(n):
+            if i not in pieces:
+                filters.append(f"[{i}:v]settb=AVTB,fps={FPS},format=yuv420p,setsar=1[v{i}]")
+                continue
+            filters.append(f"[{i}:v]settb=AVTB,fps={FPS},format=yuv420p,setsar=1[v{i}b]")
+            filters += P.piece_filter(pieces[i], presenter, f"{clip_at[i]}:v", f"v{i}b", f"v{i}c", FPS, f"p{i}")
+            filters.append(f"[v{i}c]settb=AVTB,fps={FPS},format=yuv420p,setsar=1[v{i}]")
         prev, start = "v0", 0
         for i in range(1, n):
             start += scenes[i - 1]["frames"]
             filters.append(f"[{prev}][v{i}]xfade=transition=fade:duration={fades[i - 1]:.3f}:"
                            f"offset={start / FPS:.3f}[x{i}]")
             prev = f"x{i}"
-        k, start, t = n, 0, 0
+        k, start, t = n + len(clip_at), 0, 0
         for scene in scenes:   # text is burnt after the join: it never moves or cross-fades (C-0016-1)
             shown = [(scene["static"], start, scene["frames"])] if scene.get("static") else []
             at = start
@@ -342,6 +400,10 @@ def render(ffmpeg: str, scenes: list, output_path: str, sfx: bool = True) -> lis
                 filters.append(f"[{prev}][{k}:v]overlay={x0}:{y0}:enable='gte(n,{first})*lt(n,{first + length})'[t{t}]")
                 prev, k, t = f"t{t}", k + 1, t + 1
             start += scene["frames"]
+        if presenter is not None and presenter.active and presenter.layout == "goc":
+            extra, lines, prev, k = _goc_inputs_and_filters(presenter, scenes, out_dir, prev, k)
+            inputs += extra
+            filters += lines
         filters.append(f"[{prev}]format=yuv420p[vout]")
         for i, scene in enumerate(scenes):
             inputs += ["-i", str(scene["audio"])]
