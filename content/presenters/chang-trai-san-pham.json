@@ -1,0 +1,86 @@
+{
+  "id": "chang-trai-san-pham",
+  "name": "Người dẫn sản phẩm (nam trẻ)",
+  "role": "Dẫn chuyện, không chứng thực sản phẩm",
+  "gender": "male",
+  "age_group": "young",
+  "applies_to": [
+    "product"
+  ],
+  "images": [
+    {
+      "file": "IMG_6594.png",
+      "sha256": "fc6f2b1e82c6f650177f0f23b138c2c5208e3293f0ab3d90f20bce9dafe3ce27",
+      "crop": [
+        449,
+        469,
+        1297,
+        1317
+      ],
+      "portrait": [
+        351,
+        341,
+        1395,
+        2197
+      ],
+      "mouth": [
+        780,
+        885,
+        967,
+        986
+      ]
+    },
+    {
+      "file": "IMG_6600.png",
+      "sha256": "c8667df37cd64e4bc1137042c291d5f6c744bf6f58a820c105c6da8c7b15a9c9",
+      "crop": [
+        466,
+        383,
+        1362,
+        1279
+      ],
+      "portrait": [
+        360,
+        246,
+        1467,
+        2214
+      ],
+      "mouth": [
+        824,
+        828,
+        1004,
+        924
+      ]
+    },
+    {
+      "file": "IMG_6606.png",
+      "sha256": "04a58b7cc73dcd96f1b17bb79d97d363a3c4b89730176eff6672c27517222e8d",
+      "crop": [
+        439,
+        431,
+        1335,
+        1327
+      ],
+      "portrait": [
+        333,
+        294,
+        1440,
+        2262
+      ],
+      "mouth": [
+        788,
+        876,
+        986,
+        972
+      ]
+    }
+  ],
+  "default_image": 0,
+  "shape": "circle",
+  "size": 300,
+  "positions": [
+    "top_right",
+    "mid_left",
+    "top_left"
+  ]
+}

@@ -1947,16 +1947,9 @@ def _motion_scene(i: int, seg: dict, hook, img, price, ai, out_dir: Path, frames
             "static": static, "layers": layers, "audio": out_dir / Path(seg["audio_path"]).name}
 
 
-def render_video(script: dict, product: dict, output_path: str) -> str:
-    """One scene per segment; each scene lasts as long as its spoken line (whole frames).
-    VIDEO_MOTION=1 (default): video_motion.py; VIDEO_MOTION=0: the classic still renderer."""
-    if not motion_enabled():
-        _render_classic(script, product, output_path)
-        for seg in script["segments"]:   # clips are not used here: an old warning no longer applies
-            seg.pop("clip_warning", None)
-        script.pop("motion_rendered", None)
-        return output_path
-    out_dir = Path(output_path).parent
+def _motion_scenes(script: dict, product: dict, out_dir: Path) -> list:
+    """The scenes video_motion.render gets (also used by --presenter-lipsync, so both see the same text boxes
+    and the same scene lengths)."""
     ffmpeg = _ffmpeg_bin()
     plan = _scene_plan(script, product, out_dir)
     n = len(plan)
@@ -1967,8 +1960,66 @@ def render_video(script: dict, product: dict, output_path: str) -> str:
         frames = video_motion.scene_frames(len(video_motion.decode_audio(ffmpeg, audio)), hold)
         scenes.append(_motion_scene(i, seg, hook, img, price, ai, out_dir, frames))
         print(f"   Scene {i + 1} [{seg['kind']}/{seg['speaker']}]: {frames / FPS:.2f}s")
-    warnings = video_motion.render(ffmpeg, scenes, output_path,
-                                   sfx=os.environ.get("VIDEO_SFX", "0").strip() == "1")
+    return scenes
+
+
+def _presenter_kind(product: dict) -> str:
+    return "topic" if product.get("kind") == "topic" else "product"
+
+
+def _presenter_plan(out_dir: Path, script: dict, product: dict, scenes: list):
+    """DR-0025: the presenter plan of a product / topic video, or None when script.json has no presenter
+    (the renderer then runs exactly as before). Never raises (C-0025-5)."""
+    setting = script.get("presenter")
+    if not isinstance(setting, dict) or not setting.get("on"):
+        return None
+    try:
+        import presenter
+        kind = _presenter_kind(product)
+        infos = [{"kind": seg["kind"], "duration": sc["frames"] / FPS, "audio": sc["audio"]}
+                 for seg, sc in zip(script["segments"], scenes)]
+        plan = presenter.build_plan(out_dir, script, kind, infos, video_motion.text_boxes(scenes),
+                                    presenter.voice_gender(kind, script), FPS)
+    except Exception as e:   # a broken presenter setup must not stop the video
+        print(f"[PRESENTER_SKIPPED] error ({type(e).__name__})")
+        return None
+    for m in plan.messages:
+        print(m)
+    return plan
+
+
+def render_video(script: dict, product: dict, output_path: str) -> str:
+    """One scene per segment; each scene lasts as long as its spoken line (whole frames).
+    VIDEO_MOTION=1 (default): video_motion.py; VIDEO_MOTION=0: the classic still renderer."""
+    if not motion_enabled():
+        _render_classic(script, product, output_path)
+        for seg in script["segments"]:   # clips are not used here: an old warning no longer applies
+            seg.pop("clip_warning", None)
+        script.pop("motion_rendered", None)
+        for key in ("presenter_pieces", "presenter_layout", "presenter_claims"):   # the classic renderer has no presenter
+            script.pop(key, None)
+        return output_path
+    out_dir = Path(output_path).parent
+    ffmpeg = _ffmpeg_bin()
+    scenes = _motion_scenes(script, product, out_dir)
+    n = len(scenes)
+    pres = _presenter_plan(out_dir, script, product, scenes)
+    sfx = os.environ.get("VIDEO_SFX", "0").strip() == "1"
+    try:
+        warnings = video_motion.render(ffmpeg, scenes, output_path, sfx=sfx, presenter=pres)
+    except Exception:   # a broken face clip / box must never stop the video (C-0025-5)
+        if pres is None or not pres.active:
+            raise
+        print("[PRESENTER_SKIPPED] render_failed: building the video without the presenter")
+        pres = None
+        warnings = video_motion.render(ffmpeg, scenes, output_path, sfx=sfx)
+    if pres is not None and pres.active:
+        script["presenter_pieces"] = pres.to_json()
+        script["presenter_layout"] = pres.layout   # the one "this video has the presenter" key (all 3 renderers)
+        script["presenter_claims"] = _presenter_claims(script)
+    else:
+        for key in ("presenter_pieces", "presenter_layout", "presenter_claims"):
+            script.pop(key, None)
     script["motion_rendered"] = True   # Studio: older videos get a "new look" notice before re-render (DR-0020)
     for seg, warning in zip(script["segments"], warnings):
         seg.pop("clip_warning", None)
@@ -1978,6 +2029,17 @@ def render_video(script: dict, product: dict, output_path: str) -> str:
     size_mb = Path(output_path).stat().st_size / (1024 * 1024)
     print(f"✅ Video: {output_path}  ({size_mb:.1f} MB, {total:.1f}s, {n} scenes)")
     return output_path
+
+
+def _presenter_claims(script: dict) -> list:
+    """Q-17: first-person experience claims in the spoken lines of a video that has a presenter."""
+    import presenter
+    return presenter.report_claims(script.get("segments"))
+
+
+def _presenter_post_line(script: dict) -> str:
+    import presenter
+    return presenter.post_line(script)
 
 
 def _render_classic(script: dict, product: dict, output_path: str) -> str:
@@ -2089,6 +2151,7 @@ def publish_to_tiktok(video_path: str, script: dict, product: dict) -> dict:
         "[ ] Dán caption ở trên\n"
         + ("" if topic else "[ ] Thêm liên kết → Sản phẩm → chọn đúng sản phẩm trong showcase\n") +
         "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc + hình người do AI tạo)\n"
+        + _presenter_post_line(script) +
         "[ ] Đăng → ghi lại vào bảng §4 trong TODO.md\n"
         f"\nKiểu mở đầu (hook_style): {script.get('hook_style') or '-'}. Ghi vào TODO.md § 4 khi đăng.\n",
         encoding="utf-8",
@@ -2553,6 +2616,10 @@ def finish(out_dir: Path, script: dict, product: dict, skip_approval: bool) -> d
 
 def publish(out_dir: Path, script: dict, product: dict) -> dict:
     """Approved: write the upload kit, then move the folder to Drive if configured."""
+    import presenter
+    if presenter.has_presenter(script) and _presenter_claims(script):   # DR-0025 Q-17 / C-0025-1
+        print("❌ Video có người dẫn mà lời kể trải nghiệm cá nhân (xem [PRESENTER_CLAIM] ở trên): sửa lời rồi dựng lại")
+        sys.exit(EXIT_NOT_READY)
     result = publish_to_tiktok(str(out_dir / "video.mp4"), script, product)
     result["dir"] = str(out_dir)
     if os.environ.get("DRIVE_FOLDER_ID"):
@@ -2584,6 +2651,127 @@ def move_to_drive(out_dir: Path, product_name: str) -> dict:
         shutil.rmtree(out_dir)
         print(f"🧹 Deleted local folder {out_dir}")
     return {"dir": link}
+
+
+EXIT_LIPSYNC_LINES_STALE = 13   # --presenter-lipsync: edited lines are not read aloud yet; build the video first
+EXIT_LIPSYNC_RENDER_FAILED = 14   # --presenter-lipsync: the clips are made (and paid) but the video could not be rebuilt
+EXIT_LIPSYNC_PRICE_CHANGED = 15   # --presenter-lipsync --max-usd: the price grew past what the operator confirmed
+LIPSYNC_ESTIMATE_SECONDS = 30
+
+
+def _gemini_audio_uncleaned(script: dict, d: Path) -> list:
+    """Scenes whose Gemini audio still has the click clean-up pending (clean_gemini_audio would rewrite the file)."""
+    if script.get("tts_provider", "gemini") != "gemini":
+        return []
+    return [i for i, seg in enumerate(script["segments"])
+            if (d / f"audio_{i}.mp3").exists() and seg.get("clean_size") != _file_sig(d / f"audio_{i}.mp3")]
+
+
+def _lipsync_rebuild(d: Path, kind: str) -> bool:
+    """DR-0025 Q-11: after new face clips exist the job rebuilds the video itself (same code as Studio's "Dựng lại")."""
+    try:
+        if kind == "travel":
+            import travel
+            return travel.render_only(d) == 0
+        if kind == "exercise":
+            import exercise
+            exercise.render_existing(d)
+            return True
+        return render_only(d).get("status") in ("review", "needs_images")
+    except (Exception, SystemExit) as e:   # the clips are paid for and cached: a later "Dựng lại" uses them
+        print(f"❌ Chưa dựng lại được video sau khi tạo người dẫn nói ({type(e).__name__}): bấm Dựng lại video", file=sys.stderr)
+        return False
+
+
+def presenter_lipsync_cmd(d: Path, estimate_only: bool, max_usd: float = None) -> int:
+    """DR-0025 Q-9: the only command that may spend money. Order: stage -> exit 9, (clean_gemini_audio), edited
+    lines still pending -> exit 13, plan (same scenes and text boxes as the renderer of this folder kind) ->
+    presenter_lipsync.run -> rebuild the video (Q-11) -> exit 14 when that fails.
+    --estimate writes NOTHING (no audio, no script.json): a Gemini folder whose click clean-up is still pending
+    answers status "needs_render". stdout: with --estimate exactly one JSON line (logs go to stderr); otherwise
+    logs, then the JSON as last line. Exit 0 whenever a result was produced (see "status"); 4 = folder kind not
+    supported; 15 = dearer than --max-usd (the operator must confirm again)."""
+    import presenter
+    import presenter_lipsync
+    started = time.monotonic()
+    block_if_staged(d, "--presenter-lipsync")                        # exit 9
+    try:
+        script = _read_json(d / "script.json")
+    except (OSError, ValueError) as e:
+        print(f"❌ script.json: {e}", file=sys.stderr)
+        return 1
+    if (d / "topic.json").is_file():
+        kind = "travel"
+    elif (d / "product.json").is_file():
+        kind = "product"
+    elif script.get("series_id"):
+        kind = "exercise"
+    else:
+        print("❌ --presenter-lipsync: thư mục này không phải video sản phẩm, chủ đề, du lịch hay bài tập", file=sys.stderr)
+        return EXIT_NOT_READY
+    product = _read_json(d / "product.json") if kind == "product" else {}
+    log = (lambda m: print(m, file=sys.stderr)) if estimate_only else print
+    if kind == "product":
+        if estimate_only:
+            if _gemini_audio_uncleaned(script, d):
+                print(json.dumps({"status": "needs_render", "need": 0, "resume": 0, "estimate_usd": 0.0,
+                                  "remaining_usd": None, "reason": "audio_not_clean"}, ensure_ascii=False))
+                return 0
+        else:
+            try:
+                if clean_gemini_audio(script, d):
+                    save_script(d, script)
+            except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as e:
+                log(f"   ⚠️  audio click clean-up skipped: {str(e)[:100]}")
+    stale = [i + 1 for i, s in enumerate(script["segments"])
+             if layout_rules.norm_line(s["line"]) != layout_rules.norm_line(s.get("audio_line") or s["line"])]
+    if stale:
+        print(f"❌ Cảnh {stale} có lời đã sửa mà chưa đọc lại: bấm Dựng lại video trước", file=sys.stderr)
+        return EXIT_LIPSYNC_LINES_STALE
+    import contextlib
+    plan = None
+    with contextlib.redirect_stdout(sys.stderr if estimate_only else sys.stdout):   # renderer prints: keep stdout clean
+        if kind == "product":
+            scenes = _motion_scenes(script, product, d)
+            plan = _presenter_plan(d, script, product, scenes)
+        else:
+            try:
+                if kind == "travel":
+                    import travel
+                    info = travel.presenter_scenes(d)
+                else:
+                    import exercise
+                    info = exercise.presenter_scenes(d)
+            except (ValueError, KeyError, OSError) as e:
+                print(f"❌ Chưa lập được kế hoạch người dẫn ({type(e).__name__}: {str(e)[:120]})", file=sys.stderr)
+                return EXIT_NOT_READY
+            script = info["script"]
+            plan = presenter.build_plan(d, script, info["kind"], info["scenes"], info["boxes"], info["gender"], info["fps"])
+            for m in plan.messages:
+                print(m)
+    if plan is None:
+        plan = presenter.Plan()
+        log("[PRESENTER_SKIPPED] no presenter in script.json")
+    res = presenter_lipsync.run(d, plan, estimate_only=estimate_only, out=log, started=started, max_usd=max_usd)
+    out = {k: res.get(k) for k in ("status", "need", "resume", "estimate_usd", "remaining_usd", "done", "failed", "pending")}
+    out["reason"] = res.get("reason")
+    out["layout"] = plan.wanted_layout        # what the setting asks for (off | xen_ke | goc)
+    out["render_layout"] = plan.layout        # what a render would do now: goc = corner still until the hook clip exists
+    out["pieces"] = [{"scene": p["scene"], "mode": p["mode"], "seconds": p["seconds"], "key": p.get("key"),
+                      "cached": bool(p.get("clip"))} for p in plan.pieces]
+    out["record"] = presenter_lipsync.estimate_record(plan, res)   # Studio stores it as script.json -> presenter_estimate
+    out["messages"] = list(plan.messages) + list(res.get("messages") or [])
+    code = EXIT_LIPSYNC_PRICE_CHANGED if res.get("status") == "price_changed" else 0
+    if not estimate_only and code == 0 and (res.get("done") or script.get("needs_render")):
+        script["needs_render"] = True   # until the rebuild below succeeds the video must not be approved
+        save_script(d, script)
+        out["rebuilt"] = _lipsync_rebuild(d, kind)
+        if out["rebuilt"]:
+            print("[LIPSYNC_REBUILT] video.mp4 đã dựng lại với người dẫn nói")   # Studio: only now "Đã tạo xong"
+        else:
+            code = EXIT_LIPSYNC_RENDER_FAILED
+    print(json.dumps(out, ensure_ascii=False))
+    return code
 
 
 def rerender(out_dir: Path, skip_approval: bool) -> dict:
@@ -2856,7 +3044,8 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
     return finish(out_dir, script, product, False)
 
 
-FOLDER_ARGS = ("render_only", "continue_dir", "rewrite", "capcut", "approve", "exercise_rerender", "refresh_facts")
+FOLDER_ARGS = ("render_only", "continue_dir", "rewrite", "capcut", "approve", "exercise_rerender", "refresh_facts",
+               "presenter_lipsync")
 
 
 def _out_base(args, kind: str) -> Path:
@@ -2905,6 +3094,14 @@ def main():
                         help="Layout step done (Studio): voice new/re-worded scenes, rename files, render (DR-0014)")
     parser.add_argument("--rewrite", metavar="DIR",
                         help="Layout step (Studio): AI rewrites the scenes listed in script.json rewrite_request")
+    parser.add_argument("--presenter-lipsync", metavar="DIR",
+                        help="Studio (DR-0025): make the AI presenter's lip-sync clips for a built video (the ONLY paid "
+                             "command; PRESENTER_LIPSYNC=hedra|fake). Last stdout line = JSON result")
+    parser.add_argument("--estimate", action="store_true",
+                        help="With --presenter-lipsync: price only, $0, no upload; stdout = one JSON line")
+    parser.add_argument("--max-usd", type=float, default=None,
+                        help="With --presenter-lipsync: the price the operator confirmed; a price more than 20%% above it "
+                             "sends no job (exit 15)")
     parser.add_argument("--review", metavar="DIR",
                         help="Agent review of the script, flags only (DR-0024); writes _script_review.json, exit 0 even on agent errors")
     parser.add_argument("--capcut", metavar="DIR",
@@ -3005,6 +3202,10 @@ def main():
         if args.continue_dir:
             set_sheet_status(product.get("product_url", ""), args.tab, r["status"], product.get("sheet_row"))
         return
+    if (args.estimate or args.max_usd is not None) and not args.presenter_lipsync:
+        parser.error("--estimate / --max-usd need --presenter-lipsync DIR")
+    if args.presenter_lipsync:
+        sys.exit(presenter_lipsync_cmd(Path(args.presenter_lipsync), args.estimate, args.max_usd))
     if args.capcut:
         block_if_staged(Path(args.capcut), "--capcut")
         import capcut_export

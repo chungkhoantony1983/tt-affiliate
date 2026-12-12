@@ -1,0 +1,64 @@
+{
+  "id": "co-gai-du-lich",
+  "name": "Người dẫn du lịch (nữ trẻ, tiếng Anh)",
+  "role": "Dẫn chuyện, không chứng thực sản phẩm",
+  "gender": "female",
+  "age_group": "young",
+  "applies_to": [
+    "travel"
+  ],
+  "images": [
+    {
+      "file": "IMG_6595.png",
+      "sha256": "13d764e2d11bdb4d61c3e302b5c23b59b74616bef23594f7cd43ca762db3aec4",
+      "crop": [
+        432,
+        254,
+        1280,
+        1102
+      ],
+      "portrait": [
+        334,
+        126,
+        1378,
+        1982
+      ],
+      "mouth": [
+        763,
+        670,
+        950,
+        771
+      ]
+    },
+    {
+      "file": "IMG_6605.png",
+      "sha256": "e608350957501a44cdab42bdcc960f5bf966546fd9a96497777c9e3b45f94628",
+      "crop": [
+        474,
+        479,
+        1370,
+        1375
+      ],
+      "portrait": [
+        369,
+        342,
+        1476,
+        2310
+      ],
+      "mouth": [
+        824,
+        924,
+        1021,
+        1020
+      ]
+    }
+  ],
+  "default_image": 0,
+  "shape": "circle",
+  "size": 300,
+  "positions": [
+    "top_right",
+    "mid_left",
+    "top_left"
+  ]
+}

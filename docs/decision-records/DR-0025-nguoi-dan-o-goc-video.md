@@ -2,13 +2,13 @@
 
 | Trạng thái | Ngày | Đề xuất | Duyệt |
 |-----------|------|---------|-------|
-| 📋 Đề xuất (Chờ duyệt) | 2026-12-06 | BA (Issue #95) | |
+| ✅ Đã duyệt (thực thi: code xong, chờ E-7 trên máy nhà) | 2026-12-06 | BA (Issue #95) | Người dùng 2026-12-12: "Code, nhưng chưa chi tiền Hedra" |
 
 Capability: `presenter-overlay` (mới), chạm `video-render`, `travel-content`, bài tập (`exercise.py`) · GitHub issue: #95 · Cấp: L
 
 Số DR: đã fetch và quét mọi ref local/remote và mọi worktree ngày 2026-12-06; số lớn nhất là DR-0023 (có trên `main`), nên dùng DR-0024; đổi thành DR-0025 ngày 2026-12-09 vì DR-0024 đã được PR #97 (agent review kịch bản) dùng trên `main`. Tên file giữ `nguoi-dan-o-goc-video` để không gãy liên kết.
 
-Lịch sử: 2026-12-06 bản đầu (GĐ1 ô góc $0, lip-sync để sau). 2026-12-09 người dùng chọn xen_ke + lip-sync ngay (trả lời Q-3: "làm thẳng kiểu xen kẽ có lip-sync"); DR viết lại § 1.0, 1.1, 2–13. 2026-12-09 (chiều) sửa theo góp ý Tech Lead + MKTG, xem § 13.1.
+Lịch sử: 2026-12-06 bản đầu (GĐ1 ô góc $0, lip-sync để sau). 2026-12-09 người dùng chọn xen_ke + lip-sync ngay (trả lời Q-3: "làm thẳng kiểu xen kẽ có lip-sync"); DR viết lại § 1.0, 1.1, 2–13. 2026-12-09 (chiều) sửa theo góp ý Tech Lead + MKTG, xem § 13.1. 2026-12-12 người dùng duyệt "Code, nhưng chưa chi tiền Hedra": code xong (nhánh `claude/project-thread-p44lr7`), Dev-0 chưa chạy, kết quả ở § 13.2–13.6.
 
 ## 1. Bối cảnh
 
@@ -238,14 +238,14 @@ supersedes: không có (DR chưa duyệt, sửa tại chỗ). Giữ nguyên C-00
 
 | Tài liệu | Sửa gì | Xong |
 |----------|--------|------|
-| `docs/specs/architecture/capabilities/presenter-overlay.md` (mới) | Spec L3 | ✅ (nháp, cập nhật theo review 2026-12-09) |
-| `docs/specs/architecture/capabilities/video-render.md` | 1 mục trỏ sang `presenter-overlay.md` | |
-| `docs/specs/architecture/capabilities/travel-content.md` | Người dẫn, `_base_overlay` không dải tối khi có mặt, đổi giọng nữ khi có P1 | |
-| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Bật người dẫn, nút "Tạo người dẫn nói", hộp xác nhận, đọc số tiền, tick nhãn AI | |
-| `agent/commands/nguoi-dan.md` | Bỏ "BẢN NHÁP" khi code xong | (nháp, cập nhật 2026-12-09) |
-| `.claude/CLAUDE.md` | Mục "Người dẫn", `--presenter-lipsync`, exit 13, dòng chi phí Hedra trong bảng AI Tools | |
-| `.env.example` | 9 biến ở § 4 | |
-| `TODO.md` | Quyết định đang mở, chi tiêu tháng | ✅ |
+| `docs/specs/architecture/capabilities/presenter-overlay.md` (mới) | Spec L3 | ✅ 2026-12-12 (theo code) |
+| `docs/specs/architecture/capabilities/video-render.md` | 1 mục trỏ sang `presenter-overlay.md` | ✅ 2026-12-12 |
+| `docs/specs/architecture/capabilities/travel-content.md` | Người dẫn, `_base_overlay` không dải tối khi có mặt, đổi giọng nữ khi có P1 | ✅ 2026-12-12 (nút đổi giọng: không làm, Q-5 chưa trả lời) |
+| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Bật người dẫn, nút "Tạo người dẫn nói", hộp xác nhận, đọc số tiền, tick nhãn AI | ✅ 2026-12-12 (mục 4f) |
+| `agent/commands/nguoi-dan.md` | Bỏ "BẢN NHÁP" khi code xong | ✅ 2026-12-12 (`nguoi-dan/1`) |
+| `.claude/CLAUDE.md` | Mục "Người dẫn", `--presenter-lipsync`, exit 13, dòng chi phí Hedra trong bảng AI Tools | ✅ 2026-12-12 (thêm exit 14, 15) |
+| `.env.example` | 9 biến ở § 4 | ✅ (Dev A, thêm 6 biến `HEDRA_*` chờ Dev-0) |
+| `TODO.md` | Quyết định đang mở, chi tiêu tháng | ✅ 2026-12-12 |
 
 ## 9. File thay đổi
 
@@ -341,7 +341,7 @@ Provider giả: ghi clip màu đặc có số khung = độ dài audio × fps gi
 
 ## 13. Kết quả
 
-(Điền sau Dev-0, Dev, Reviewer, Tech Lead, Tester, MKTG.)
+Tóm tắt (2026-12-12): người dùng duyệt DR với lựa chọn "Code, nhưng chưa chi tiền Hedra". Code xong 3 commit + vòng sửa 1 trên nhánh `claude/project-thread-p44lr7` (`e928ad9`, `ea1a0a8`, `b4e66ad`). Reviewer vòng 2 và Tech Lead: không còn mục Chặn. Mọi kiểm chạy trên cloud bằng provider giả. **Chưa có**: Dev-0, E-7 (Hedra thật), MKTG xem khung hình. Chi tiêu Hedra tới nay: $0.
 
 ### 13.1 Góp ý review 2026-12-09 (DR, trước khi code)
 
@@ -370,6 +370,84 @@ Provider giả: ghi clip màu đặc có số khung = độ dài audio × fps gi
 | MKTG Nên 9 (nhãn "Đang dùng ô góc") | Q-13, E-4 |
 | MKTG Gợi ý 10 (miệng giây 0; mắt bị chữ che) | Dev-0 đo giây 0; `eyes` → việc sau (§ 5) |
 | MKTG Gợi ý 11 (cắt ở ranh giới cụm từ) | Việc sau (§ 5), tuỳ E-7 |
+
+### 13.2 Việc đã làm
+
+| # | Việc | Kết quả |
+|---|------|---------|
+| 3 | Dev-0 (máy nhà) | **Chưa chạy**: người dùng chọn chưa chi tiền Hedra (2026-12-12). Code dùng mặc định chờ Dev-0, xem § 13.5 |
+| 4 | A1 `presenter.py`, 4 JSON `content/presenters/`, `scripts/selfcheck_presenter.py` | Xong. `sha256` tính từ ảnh thật. P1 bỏ IMG_6596 theo đề xuất BA (Q-1 chưa trả lời). Toạ độ `crop`/`portrait`/`mouth` là **ước lượng theo mắt**, cần chỉnh khi xem E-7 |
+| 5 | A2 `presenter_lipsync.py` | Xong (Hedra + provider giả `PRESENTER_LIPSYNC=fake`, chỉ chạy trong tiến trình). Vòng sửa 1: hạn chung ≤ 900 s tính từ đầu lệnh, bản ghi `submitting` trước POST, kiểm trần trong cùng `flock`, `--max-usd`, dọn file tạm |
+| 6 | B `video_motion.py`, `demo.py` | Xong: `--presenter-lipsync DIR [--estimate] [--max-usd X]`, exit 13/14/15, `presenter_pieces`/`presenter_layout`/`presenter_claims`, dòng nhãn AI trong `post.txt`, tự dựng lại sau lip-sync (`[LIPSYNC_REBUILT]`). `scripts/selfcheck_presenter_render.py` |
+| 7 | C `travel.py`, `exercise.py` | Xong: hộp chữ + bản không dải tối (travel), clip hook bài tập theo fps bộ dựng, ô góc, đường lùi. Vòng sửa 1: `presenter_scenes()` cho lip-sync travel/bài tập, cổng `presenter_claims`. `scripts/selfcheck_presenter_travel_ex.py` |
+| 8 | D Studio | Xong: `GET /presenters`, ảnh xem trước, `PUT presenter`, `POST …/presenter/estimate` (30 s, khoá riêng), `POST …/presenter/lipsync` (bắt buộc `confirm` + `usd`), tiến độ k/n, tick nhãn AI, nhãn ô góc, cờ lời trải nghiệm, cảnh báo lệch giọng. `scripts/selfcheck_studio_presenter.py`. Nút "Đổi sang giọng nữ" (Q-5) **không làm** vì Q-5 chưa trả lời |
+| 9, 10 | Reviewer, Tech Lead | § 13.3 |
+| 11 | Tester | § 13.4 |
+| 12, 13 | E-7, MKTG | Chưa làm (cần Hedra thật trên máy nhà) |
+
+### 13.3 Review
+
+Reviewer vòng 1 (3 Chặn, 3 Nên sửa, 7 Gợi ý) và Tech Lead (2 Nên sửa, 5 Gợi ý, 2 Nợ kỹ thuật). Dev sửa một vòng; Reviewer vòng 2: **không còn mục Chặn**.
+
+| Mục | Vấn đề | Xử lý |
+|-----|--------|-------|
+| R Chặn 1 | `--presenter-lipsync` thoát 4 với travel/bài tập → hai loại này không bao giờ có clip | Sửa: `travel.presenter_scenes`, `exercise.presenter_scenes` dùng chung tính cảnh với bộ dựng |
+| R Chặn 2 | Travel/bài tập không chặn lời trải nghiệm (C-0025-1) | Sửa: `presenter.report_claims` dùng chung; `travel.approve` exit 4; bài tập `finish` không duyệt |
+| R Chặn 3 | Job lip-sync không dựng lại video nhưng Studio báo "Đã tạo xong" | Sửa: `_lipsync_rebuild`, exit **14** khi dựng lỗi; Studio chỉ báo xong khi `job.rebuilt` |
+| R Nên 4 / TL 6 | `--estimate` ghi audio/`script.json` | Sửa: chỉ đọc; audio Gemini chưa làm sạch → `needs_render` |
+| R Nên 5 | Studio không biết giọng travel | Sửa: đọc `voices.edge`, thêm `voice_unknown` |
+| R Nên 6 / TL 1 | Ảnh `crop` sai / FFmpeg lỗi làm hỏng cả video (trái C-0025-5) | Sửa: kiểm hộp theo cỡ ảnh thật, bắt mọi lỗi, dựng lại không người dẫn ở cả 3 bộ dựng |
+| TL 2 | Hạn chờ tính sau khi gửi job, không kẹp | Sửa: hạn ≤ 900 s tính từ đầu lệnh, dọn file tạm |
+| TL 3, 4 | Khe trả tiền mà sổ không biết; hai tiến trình cùng vượt trần | Sửa: `submitting` trước POST, kiểm trần + ghi trong một `flock` |
+| TL 5 | Xác nhận không gắn số tiền | Sửa: `usd` bắt buộc → `--max-usd`, giá tăng > 20 % → exit **15**, 0 job |
+| R 7, 8, 9 | Khoá `presenter_layout`, `presenter_estimate {keys}`, `FOLDER_ARGS` | Sửa |
+| R 10 / N-1 | `default_setting` (`PRESENTER_AUTO`) chưa nối; bài tập "Chỉ xem" trên Studio, không có cờ CLI bật người dẫn | **Để sau** (§ 13.5) |
+| R 12 | Studio coi `PRESENTER_LIPSYNC=fake` là dùng được | Để sau: máy nhà không đặt `fake` |
+| N-2 | Chữ "đợi tới 10 phút" chưa đúng (có dựng lại) | Sửa ở Studio: "có thể đợi tới 15 phút", nói rõ quá giờ thì bấm Dựng lại, không trừ tiền lần nữa |
+| N-3 | CLI dựng lại khi `needs_render` có sẵn dù không tạo đoạn nào | Giữ nguyên (không sai) |
+| TL 7, 8, 9 | `trim` nhánh chia đôi (+164 MB RAM, +11 % thời gian); `_alpha_bands` chép đôi; `_cache` không dọn | Nợ kỹ thuật (§ 13.5). Điều kiện bài tập theo `presenter.on`: đã sửa |
+
+Kiểm của Reviewer: C-0001-1/2/3, C-0016-1, C-0025-7, C-0025-9 đạt; không lời gọi Gemini mới; `app.html` và `/api/creator` không đổi.
+
+### 13.4 Kết quả test
+
+Tester chạy trước vòng sửa 1 (cloud, provider giả, ảnh thật chép vào `PRESENTER_DIR` tạm, không mạng/Gemini/Groq/Hedra). Ghi nguyên kết luận:
+
+| D / E | Kết quả Tester |
+|-------|----------------|
+| D-1, D-2 (sản phẩm, chủ đề) | PASS |
+| D-2 (du lịch, bài tập) | PASS ở mức dựng (selfcheck); E2E bằng CLI không chạy được (exit 4, "chưa nối"). Đã sửa ở vòng sửa 1 (R Chặn 1), kiểm lại bằng selfcheck của Dev + Reviewer vòng 2; **Tester chưa chạy lại** |
+| D-3, D-20 | PASS |
+| D-11 (tắt người dẫn = `main`) | PASS (sha256 `video.mp4` = bản `origin/main`) |
+| D-7, D-13, D-15, D-16, D-17, D-21, D-27 | PASS |
+| D-34 | PASS (nhìn khung) |
+| D-6 / D-33 | PASS |
+| D-5, 9, 10, 12, 14, 18, 19, 22, 23, 24–26, 28–32, 35–37 | PASS qua selfcheck, không dựng lại E2E |
+| E-1, E-2 (cloud) | PASS sản phẩm + chủ đề; du lịch/bài tập chỉ selfcheck |
+| E-3..E-6, E-8, giao diện Studio | Cần người kiểm / `selfcheck_studio_presenter` OK (API), không xem giao diện |
+| E-7, số $ thật, môi khớp, độ nét 720p | Cần máy nhà |
+| Nghe giọng / môi (clip giả là ảnh tĩnh) | Cần người kiểm |
+
+Selfcheck sau vòng sửa 1 (log của Dev): `selfcheck_presenter`, `selfcheck_presenter_render`, `selfcheck_presenter_travel_ex`, `selfcheck_studio_presenter`, `selfcheck_motion`, `selfcheck_layout`, `selfcheck_travel_media`, `selfcheck_travel_hook`, `selfcheck_travel_stuck`, `selfcheck_studio_labels`, `selfcheck_delete`, `selfcheck_concepts`: đều OK. `selfcheck_studio_job` có một assert (SIGKILL sau 10 s) lỗi trong sandbox cloud, không do DR này; cần chạy lại trên máy nhà.
+
+### 13.5 Lệch so với DR, mặc định tạm, việc sau
+
+| Mục | Nội dung |
+|-----|----------|
+| Bài tập | Studio vẫn "Chỉ xem" cho video bài tập, không có ô "Người dẫn AI". Lip-sync bài tập chỉ chạy bằng `demo.py --presenter-lipsync` sau khi sửa tay `script.json → presenter`. E-2 bài tập chưa qua theo luồng Studio. Việc sau: mở bài tập trên Studio (PR riêng) |
+| Bật người dẫn | Chỉ bật được trên Studio (sản phẩm, chủ đề, du lịch). `PRESENTER_AUTO` / `presenter.default_setting` có trong code nhưng **chưa nối** vào tạo video mới (Reviewer N-1, R 10), không có cờ CLI bật người dẫn. Mặc định đang tắt nên chưa ảnh hưởng. Nối vào cần người dùng đồng ý |
+| Dev-0 | Chưa chạy (người dùng chưa chi tiền Hedra, 2026-12-12). Các biến sau là **mặc định chờ Dev-0**: `PRESENTER_LIPSYNC_MODEL` (trống = `character-3`, chưa biết có 9:16), `HEDRA_BASE_URL`, `HEDRA_AUTH_SCHEME` (mặc định `key`), `HEDRA_INPUT_JSON` (tên trường input là phỏng đoán), `HEDRA_ESTIMATE_MODE` (mặc định `local` = giá/giây × giây, không gọi mạng), `HEDRA_PRICE_PER_S_USD` (trống = bảng bên thứ ba), `HEDRA_MIN_BILLED_S` (0, chưa rõ). Chưa biết: tên trường phản hồi, job FAILED có bị trừ tiền không (code ghi cost 0), thời gian chờ thật, miệng đã nói ở giây 0, fps clip, Hedra có khoá idempotency không |
+| Q chưa trả lời | Q-1, Q-2, Q-4..Q-11 vẫn trống. Code theo đề xuất BA: bỏ IMG_6596, ô tròn trên-phải, trần $10, `PRESENTER_AUTO=0`. Q-5 (nút đổi giọng nữ) và Q-6 (chữ "Người dẫn AI" trên mặt) **không làm** |
+| Mã thoát mới | `demo.py --presenter-lipsync`: **13** còn câu sửa chưa đọc lại (0 tiền); **14** đã tạo clip (đã trả tiền) nhưng dựng lại lỗi, bấm Dựng lại không trả lại; **15** giá vượt số đã xác nhận > 20 %, 0 job. 4 = thư mục không phải 4 loại / chưa lập được kế hoạch. CLI `presenter_lipsync.py` trả 4 cho travel/bài tập (dùng `demo.py`) |
+| Nợ kỹ thuật | `_alpha_bands` (và trước đây `_presenter_post_line`) chép ở `travel.py` + `exercise.py`, nên chuyển vào `presenter.py`; `PRESENTER_DIR/_cache` không có chính sách dọn; `split_filter` không `trim` nhánh phụ (+164 MB RAM, +11 % thời gian với 2 đoạn, Tech Lead đo); `per_job` đặt trước = ước trung bình nên giá thật một đoạn có thể cao hơn chút (trần vẫn giữ theo ước) |
+| Rủi ro | Job lip-sync travel có thể gần 1200 s khi lip-sync dùng hết 900 s rồi dựng lại; khi đó `needs_render` giữ nguyên, clip đã lưu, bấm Dựng lại (không trả tiền lại) |
+
+### 13.6 Việc còn lại trước khi bật thật
+
+1. Người dùng trả lời Q-4 (trần $), Q-10 (điều khoản Hedra), Q-11 (cho Dev-0 chi ≤ $1), Q-1 (IMG_6596).
+2. Máy nhà: chép ảnh vào `PRESENTER_DIR/<id>/`, chạy Dev-0, ghi số đo vào mục này, chỉnh `.env` (`HEDRA_*`).
+3. E-7 một video sản phẩm P2; MKTG xem khung hình (môi, mặt, chữ che miệng), chỉnh toạ độ trong JSON nếu cần.
+4. Tester chạy lại E-2 du lịch/bài tập bằng CLI sau vòng sửa 1 (provider giả).
 
 ## 14. Liên quan
 
