@@ -118,9 +118,7 @@ def main():
     # GN-001 is prose_gate in learned-rules.yaml (VND + USD allowed), so no hook check.
 
     # === SL-028 ===
-    # Studio UI is a web page, never exported to PDF, so the PDF-artifact rule does not apply to it.
-    if re.search(r'\.html$', file_path) and not file_path.endswith('backend/app/web/studio.html') \
-            and re.search(r'box-shadow\s*:', content):
+    if re.search(r'\.html$', file_path) and re.search(r'box-shadow\s*:', content):
         print("\u26a0 SL-028 違反: box-shadow 全面禁止（Playwright PDF で矩形アーティファクト化）。border で代替。", file=sys.stderr)
         print("  修正方法: box-shadow を削除し border: 1px solid #e0e8e6 等で代替", file=sys.stderr)
         sys.exit(2)
