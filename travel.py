@@ -2539,15 +2539,23 @@ def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, d
     return note, len(chunks)
 
 
-def _presenter_setup(script: dict, facts: list, snap: dict, out_dir: Path, bounds: list, durs: list) -> tuple:
-    """DR-0025: (plan, bare overlays, goc inputs) for this render. Presenter off (no `presenter` or on=false)
-    -> (None, {}, {}) and nothing else is computed, so the FFmpeg commands stay exactly as before (D-11).
-    Never raises for presenter problems (C-0025-5): they come back as plan.messages / no plan."""
-    setting = script.get("presenter")
-    for key in ("presenter_pieces", "presenter_layout"):
-        script.pop(key, None)
-    if not isinstance(setting, dict) or not setting.get("on"):
-        return None, {}, {}
+def _scene_timing(segs: list, out_dir: Path) -> tuple:
+    """([(speech start, speech end)], [scene seconds]) of every scene: the one place that decides how long a
+    scene lasts (used by render() and by presenter_scenes(), so both see the same lengths)."""
+    n = len(segs)
+    bounds, durs = [], []
+    for i, seg in enumerate(segs):
+        audio = out_dir / f"audio_{i}.mp3"
+        if not audio.is_file():
+            raise ValueError(f"Thiếu {audio.name}: dựng lại để đọc câu này")
+        s0, s1 = _speech_bounds(audio, seg["duration"])
+        bounds.append((s0, s1))
+        durs.append(round((s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0), 3))
+    return bounds, durs
+
+
+def _presenter_scene_data(script: dict, facts: list, snap: dict, out_dir: Path, bounds: list, durs: list) -> tuple:
+    """(scenes for presenter.build_plan, text boxes per scene, text layers without dark bands, voice gender)."""
     import presenter
 
     segs, media = script["segments"], script["media"]
@@ -2561,14 +2569,43 @@ def _presenter_setup(script: dict, facts: list, snap: dict, out_dir: Path, bound
         scenes.append({"kind": seg["kind"], "beat": seg.get("beat"), "duration": durs[i], "s0": bounds[i][0],
                        "audio": out_dir / f"audio_{i}.mp3",
                        "card": bool(m and m["provider"] == "card" and seg["kind"] not in END_KINDS)})
-    plan = presenter.build_plan(out_dir, script, "travel", scenes, boxes,
-                                presenter.voice_gender("travel", script, edge), FPS)
+    return scenes, boxes, bare, presenter.voice_gender("travel", script, edge)
+
+
+def presenter_scenes(d: Path) -> dict:
+    """DR-0025: what presenter.build_plan needs for a built travel folder (demo.py --presenter-lipsync): the same
+    scenes, lengths and text boxes render() uses, so the lip-sync clips it pays for are the ones the render finds
+    in the cache. Raises ValueError (Vietnamese) when the folder is too old or has no audio."""
+    topic, script, facts = _load_dir(d)
+    bounds, durs = _scene_timing(script["segments"], d)
+    scenes, boxes, _bare, gender = _presenter_scene_data(script, facts, topic["profile_snapshot"], d, bounds, durs)
+    return {"script": script, "kind": "travel", "scenes": scenes, "boxes": boxes, "gender": gender, "fps": FPS}
+
+
+def _presenter_drop(script: dict) -> None:
+    for key in ("presenter_pieces", "presenter_layout", "presenter_claims"):
+        script.pop(key, None)
+
+
+def _presenter_setup(script: dict, facts: list, snap: dict, out_dir: Path, bounds: list, durs: list) -> tuple:
+    """DR-0025: (plan, bare overlays, goc inputs) for this render. Presenter off (no `presenter` or on=false)
+    -> (None, {}, {}) and nothing else is computed, so the FFmpeg commands stay exactly as before (D-11).
+    Presenter problems come back as plan.messages / no plan; the caller also catches anything unexpected (C-0025-5)."""
+    setting = script.get("presenter")
+    _presenter_drop(script)
+    if not isinstance(setting, dict) or not setting.get("on"):
+        return None, {}, {}
+    import presenter
+
+    scenes, boxes, bare, gender = _presenter_scene_data(script, facts, snap, out_dir, bounds, durs)
+    plan = presenter.build_plan(out_dir, script, "travel", scenes, boxes, gender, FPS)
     for msg in plan.messages:
         log(f"   {msg}")
     if not plan.active:
         return plan, {}, {}
     script["presenter_pieces"] = plan.to_json()
     script["presenter_layout"] = plan.layout
+    script["presenter_claims"] = presenter.report_claims(script["segments"], log)   # Q-17 / C-0025-1
     inputs = {}
     if plan.layout == "goc":
         size = int(plan.presenter.get("size", 300))
@@ -2640,33 +2677,45 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
     plan, temp, scene_files = [], [], []
     log(f"🎬 Rendering travel video ({n} scenes, {len(media)} media), one scene at a time...")
     try:
+        bounds, durs = _scene_timing(segs, out_dir)
         for i, seg in enumerate(segs):
-            audio = out_dir / f"audio_{i}.mp3"
-            if not audio.is_file():
-                raise ValueError(f"Thiếu {audio.name}: dựng lại để đọc câu này")
-            s0, s1 = _speech_bounds(audio, seg["duration"])
-            dur = (s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0)
-            seg["scene_dur"], seg["speech_trim"] = round(dur, 3), [round(s0, 3), round(s1, 3)]
-            plan.append((s0, s1))
-        pres_plan, bare, pgoc = _presenter_setup(script, facts, snap, out_dir, plan,
-                                                 [s["scene_dur"] for s in segs])
+            seg["scene_dur"], seg["speech_trim"] = durs[i], [round(bounds[i][0], 3), round(bounds[i][1], 3)]
+            plan.append(bounds[i])
+        try:
+            pres_plan, bare, pgoc = _presenter_setup(script, facts, snap, out_dir, plan, [s["scene_dur"] for s in segs])
+        except Exception as e:   # a broken presenter setup must not stop the video (C-0025-5)
+            log(f"   [PRESENTER_SKIPPED] error ({type(e).__name__})")
+            _presenter_drop(script)
+            pres_plan, bare, pgoc = None, {}, {}
         temp += [out_dir / "_pgoc.png", out_dir / "_pgoc_ring.png"] if pgoc else []
-        for i, seg in enumerate(segs):
-            s0, s1 = plan[i]
-            dur = seg["scene_dur"]
-            m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
-            scene_mp4 = out_dir / f"_scene_{i}.mp4"
-            temp.append(scene_mp4)
-            use = sum(1 for s in segs[:i] if m and s.get("media") == seg.get("media"))
-            piece = pres_plan.piece_for(i) if pres_plan and pres_plan.layout == "xen_ke" else None
-            face = {"piece": piece, "plan": pres_plan, "bare": bare[i]} if piece else None
-            place = pgoc.get("by_scene", {}).get(i)
-            goc = {"still": pgoc["still"], "ring": pgoc["ring"], "size": pgoc["size"], "placement": place,
-                   "shape": pres_plan.presenter.get("shape", "circle")} if place else None
-            note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw, scene_mp4,
-                                         temp, use, face, goc)
-            scene_files.append(scene_mp4)
-            log(f"   Scene {i + 1} [{seg['kind']}]: {dur:.1f}s  {note}  ({pieces} subtitle piece(s))")
+
+        def build_scenes(pres_plan, bare, pgoc):
+            for i, seg in enumerate(segs):
+                s0, s1 = plan[i]
+                dur = seg["scene_dur"]
+                m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
+                scene_mp4 = out_dir / f"_scene_{i}.mp4"
+                temp.append(scene_mp4)
+                use = sum(1 for s in segs[:i] if m and s.get("media") == seg.get("media"))
+                piece = pres_plan.piece_for(i) if pres_plan and pres_plan.layout == "xen_ke" else None
+                face = {"piece": piece, "plan": pres_plan, "bare": bare[i]} if piece else None
+                place = pgoc.get("by_scene", {}).get(i)
+                goc = {"still": pgoc["still"], "ring": pgoc["ring"], "size": pgoc["size"], "placement": place,
+                       "shape": pres_plan.presenter.get("shape", "circle")} if place else None
+                note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw,
+                                             scene_mp4, temp, use, face, goc)
+                scene_files.append(scene_mp4)
+                log(f"   Scene {i + 1} [{seg['kind']}]: {dur:.1f}s  {note}  ({pieces} subtitle piece(s))")
+
+        try:
+            build_scenes(pres_plan, bare, pgoc)
+        except Exception:
+            if pres_plan is None or not pres_plan.active:
+                raise
+            log("   [PRESENTER_SKIPPED] render_failed: building the video without the presenter")   # C-0025-5
+            _presenter_drop(script)
+            scene_files.clear()
+            build_scenes(None, {}, {})
         # Join: video copied scene after scene (hard cuts, nothing buffered); audio joined in one filter so it has no gaps
         listing = out_dir / "_scenes.txt"
         listing.write_text("".join(f"file '{p.name}'\n" for p in scene_files), encoding="utf-8")
@@ -2737,21 +2786,6 @@ def _set_sheet_status(topic: dict, status: str, only_from=("", "review", "needs_
         log(f"   ⚠️  Không cập nhật được Sheet ({str(e)[:100]}) — tự ghi status={status}")
 
 
-def _presenter_post_line(script: dict) -> str:
-    """DR-0025 Q-16: checklist line when the last render put the AI presenter in video.mp4 (xen_ke or goc), else ''."""
-    if not (isinstance(script.get("presenter"), dict) and script["presenter"].get("on")
-            and script.get("presenter_layout") in ("xen_ke", "goc")):
-        return ""
-    try:
-        import presenter
-
-        pres, _ = presenter.load_presenter(script["presenter"].get("id"))
-        name = (pres or {}).get("name") or script["presenter"].get("id")
-    except Exception:
-        name = script["presenter"].get("id")
-    return f"[ ] Video có người dẫn do AI tạo ({name}): BẮT BUỘC bật nhãn 'Nội dung do AI tạo' (Cài đặt khác)\n"
-
-
 def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path:
     labels = snap["audience"]["labels"]
     names = ", ".join(source_names(script, facts)) or "-"
@@ -2767,7 +2801,8 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
     own_scenes = [str(n) for n, s in enumerate(script["segments"], 1)
                   if isinstance(s.get("media"), int) and media[s["media"]]["provider"] == "own"]
     own_line = ("\n=== GHI CÔNG ẢNH (dán vào cuối lời giới thiệu (caption) khi đăng) ===\nSome photos taken by the creator.\n" if own_scenes else "")
-    presenter_line = _presenter_post_line(script)
+    import presenter
+    presenter_line = presenter.post_line(script)
     ai_label = (f"[ ] Giọng đọc máy và ảnh AI ở cảnh {', '.join(ai_scenes)}: BẮT BUỘC bật nhãn 'Nội dung do AI tạo' "
                 f"(Cài đặt khác)\n" if ai_scenes
                 else "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n")
@@ -2921,6 +2956,10 @@ def approve(d: Path, keep_local: bool = False) -> int:
     snap = topic["profile_snapshot"]
     if script.get("needs_render") or not (d / "video.mp4").is_file():
         log("❌ The video is older than the latest edits — render it again before approving")
+        return EXIT_NOT_READY
+    import presenter
+    if presenter.has_presenter(script) and presenter.report_claims(script["segments"], log):   # C-0025-1 / Q-17
+        log("❌ Video có người dẫn mà lời kể trải nghiệm cá nhân (xem [PRESENTER_CLAIM] ở trên): sửa lời rồi dựng lại")
         return EXIT_NOT_READY
     missing = missing_scenes(script)
     if missing or (d / "prompts.txt").is_file():

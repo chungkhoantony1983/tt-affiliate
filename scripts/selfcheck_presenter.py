@@ -565,6 +565,114 @@ def t_failures():
     fresh_ledger()
 
 
+def t_fixes():
+    """Fix round 1 (issue #95): crop outside the picture, whole-run deadline, 'submitting' record, budget inside
+    the lock, confirmed price, leftovers."""
+    # image box check (techlead 1): a crop outside the real picture is a skip reason, not a crash later
+    pres, _ = P.load_presenter("chang-trai-san-pham")
+    tiny = dict(pres, id="tiny-x", images=[dict(pres["images"][0], file="t.png")])
+    (PD / "tiny-x").mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (50, 50), (200, 0, 0)).save(PD / "tiny-x" / "t.png")
+    tiny["images"][0]["sha256"] = P.sha256_file(PD / "tiny-x" / "t.png")
+    path, why = P.image_path(tiny, 0)
+    check(path is None and why == "bad_image_box", f"image_path: box outside the picture -> bad_image_box, got {why}")
+    path, why = P.image_path(pres, 0)
+    check(path is not None, f"image_path: real picture still fine ({why})")
+    # clamp
+    check(cfg(PRESENTER_LIPSYNC_TIMEOUT_S=1500).timeout_s == 900 and cfg().timeout_s == 600, "timeout clamped to 900 s")
+    # deadline counted from the process start: no time left -> nothing is submitted
+    fresh_ledger()
+    ck = VClock()
+    f, s = video_folder("fx1", [5, 8, 8, 8, 6], kinds=["product"] * 4 + ["cta"])
+    fp = L.FakeProvider(clock=ck)
+    out = []
+    r = L.run(f, plan_for(f, s), cfg(), fp, clock=ck, out=out.append, started=ck.monotonic() - 601)
+    check(fp.calls["models"] == 0 and "[LIPSYNC_FALLBACK] timeout" in out and not jobs_of(), f"deadline from process start: {fp.calls} {out}")
+    fresh_ledger()
+    fp = L.FakeProvider(clock=ck, delay_s=60)
+    r = L.run(f, plan_for(f, s), cfg(), fp, clock=ck, out=out.append, started=ck.monotonic() - 590)
+    check(len(r["pending"]) == 4 and not r["done"] and fp.calls["download"] == 0, f"deadline reached while polling: pending {r['pending']}")
+    # 'submitting' record before the POST; a POST whose answer is unknown is not repeated for 10 minutes
+    fresh_ledger()
+    ck = VClock()
+
+    class Cut(L.FakeProvider):
+        mode = "net"
+
+        def submit(self, image_handle, audio_handle, seconds):
+            self.calls["models"] += 1
+            seen = [j["status"] for j in jobs_of()]
+            self.seen_during_post = seen
+            raise L.LipsyncError(self.mode, "network error at fake.invalid")
+
+    fp = Cut(clock=ck)
+    f2, s2 = video_folder("fx2", [5, 8, 8, 8, 6], kinds=["product"] * 4 + ["cta"])
+    r = L.run(f2, plan_for(f2, s2), cfg(), fp, clock=ck, out=out.append)
+    check("submitting" in fp.seen_during_post, f"ledger already has a 'submitting' record during the POST: {fp.seen_during_post}")
+    js = jobs_of()
+    check(js and all(j["status"] == "submitting" and j["job_id"] is None for j in js) and len(js) == fp.calls["models"], f"unknown answer stays submitting {js}")
+    n = fp.calls["models"]
+    ck.t += 120
+    fp2 = L.FakeProvider(clock=ck)
+    out2 = []
+    r = L.run(f2, plan_for(f2, s2), cfg(), fp2, clock=ck, out=out2.append)
+    check(fp2.calls["models"] == len(r["done"]) and any("submitting_wait" in m for m in out2) and r["resume"] >= 1, f"waits, does not resend {fp2.calls} {out2}")
+    check(abs(L.ledger_remaining(spend(), 10, ck.time()) - (10 - sum(j["estimate"] for j in jobs_of() if j["status"] in ("submitting", "pending", "lost")) - sum(j["cost"] for j in jobs_of() if j["status"] == "done"))) < 1e-6, "submitting counts in the budget")
+    ck.t += 700
+    fp3 = L.FakeProvider(clock=ck)
+    r = L.run(f2, plan_for(f2, s2), cfg(), fp3, clock=ck, out=out2.append)
+    check(any(j["status"] == "lost" for j in jobs_of()) and fp3.calls["models"] >= 1, "after 10 min: 'lost' (still counted) and the piece is sent again")
+    # an HTTP error answer = refused: released, costs nothing
+    fresh_ledger()
+    fp = Cut(clock=ck)
+    fp.mode = "http_400"
+    L.run(f2, plan_for(f2, s2), cfg(), fp, clock=ck, out=out.append)
+    check(jobs_of() and all(j["status"] == "failed" for j in jobs_of()) and abs(L.ledger_remaining(spend(), 10, ck.time()) - 10) < 1e-9, "refused POST released")
+    # budget checked inside the same locked update as the record: another process takes the money between two jobs
+    fresh_ledger()
+    ck = VClock()
+
+    class Race(L.FakeProvider):
+        def upload(self, path):
+            h = super().upload(path)
+            if self.calls["models"] == 1 and not getattr(self, "stole", False):
+                self.stole = True
+                L.Ledger(PD / "_spend.json").update(lambda d: L.ledger_add(d, "other", "k-other", "j-other", 9.80, ck.time()))
+            return h
+    fp = Race(clock=ck)
+    out = []
+    f3, s3 = video_folder("fx3", [5, 8, 8, 8, 6], kinds=["product"] * 4 + ["cta"])
+    r = L.run(f3, plan_for(f3, s3), cfg(), fp, clock=ck, out=out.append)
+    reserved = sum(j["estimate"] for j in jobs_of())
+    check(fp.calls["models"] == 2 and "[LIPSYNC_FALLBACK] budget" in out and reserved <= 10 + 1e-9,
+          f"cap held by the locked check: {fp.calls['models']} jobs, reserved {reserved}")
+    # --max-usd: confirmed price vs real price
+    fresh_ledger()
+    ck = VClock()
+    f4, s4 = video_folder("fx4", [5, 8, 8, 8, 6], kinds=["product"] * 4 + ["cta"])
+    fp = L.FakeProvider(clock=ck)
+    out = []
+    r = L.run(f4, plan_for(f4, s4), cfg(), fp, clock=ck, out=out.append, max_usd=0.10)
+    check(r["status"] == "price_changed" and fp.calls["models"] == 0 and fp.calls["files"] == 0 and "[LIPSYNC_FALLBACK] price_changed" in out and not jobs_of(),
+          f"price grew past 20 %: no job {r['status']}")
+    r = L.run(f4, plan_for(f4, s4), cfg(), fp, clock=ck, out=out.append, max_usd=0.32)   # est 0.375 <= 0.32 * 1.2
+    check(r["status"] == "ok", f"within 20 % -> runs {r['status']}")
+    # leftovers of a killed run are removed; a fresh _tmp_ (maybe another run's download) is kept
+    fresh_ledger()
+    f5, s5 = video_folder("fx5", [5, 8, 8, 8, 6], kinds=["product"] * 4 + ["cta"])
+    (f5 / "_presenter_portrait.png").write_bytes(b"x")
+    (f5 / "_lip_9.wav").write_bytes(b"x")
+    (PD / "_cache").mkdir(parents=True, exist_ok=True)
+    old, new = PD / "_cache" / "_tmp_old.mp4", PD / "_cache" / "_tmp_new.mp4"
+    old.write_bytes(b"x")
+    new.write_bytes(b"x")
+    os.utime(old, (time.time() - 7200, time.time() - 7200))
+    L.run(f5, plan_for(f5, s5), cfg(), L.FakeProvider(clock=ck), clock=ck, out=out.append)
+    check(not (f5 / "_presenter_portrait.png").exists() and not (f5 / "_lip_9.wav").exists() and not old.exists() and new.exists(),
+          "leftovers cleaned (old _tmp_ gone, fresh one kept)")
+    new.unlink()
+
+
 def _writer(args):
     path, n = args
     led = L.Ledger(path)
@@ -799,7 +907,7 @@ def t_http():
 
 
 def main():
-    for fn in (t_json, t_planner, t_claims, t_skips, t_filters, t_flows, t_failures, t_concurrency, t_kinds_and_cli, t_http):
+    for fn in (t_json, t_planner, t_claims, t_skips, t_filters, t_flows, t_failures, t_fixes, t_concurrency, t_kinds_and_cli, t_http):
         print(f"-- {fn.__name__}", flush=True)
         try:
             fn()

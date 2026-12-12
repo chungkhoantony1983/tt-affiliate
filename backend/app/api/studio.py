@@ -74,7 +74,8 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 
 # demo.py exit codes (EXIT_REVOICE_FAILED, EXIT_NOT_READY; travel: 5 wrong number, 6 stale facts)
 ERROR_KINDS = {3: "revoice", 4: "not_ready", 5: "fact_check", 6: "facts_stale", 7: "drive_failed",
-               9: "layout_not_ready", 12: "rewrite_failed", 13: "unvoiced"}
+               9: "layout_not_ready", 12: "rewrite_failed", 13: "unvoiced",
+               14: "lipsync_rebuild", 15: "price_changed"}   # 14/15: --presenter-lipsync (DR-0025)
 JOB_NAMES = {"create": "viết kịch bản", "render": "dựng lại video", "approve": "duyệt video",
              "capcut": "xuất CapCut", "rewrite": "AI viết lại", "continue": "dựng video theo bố cục",
              "presenter_lipsync": "tạo người dẫn nói"}
@@ -622,8 +623,11 @@ def job_status():
         drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive: https://" in line), None)
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
         lip = [l.strip() for l in lines if l.strip().startswith("[LIPSYNC_FALLBACK] ")] if src["action"] == "presenter_lipsync" else []
-        return {**status, "state": "done", "drive_link": drive, "notices": (fc + lip + [l.strip() for l in lines if l.strip().startswith("[ARCHIVE_FAILED] ")])[-8:],
+        done = {**status, "state": "done", "drive_link": drive, "notices": (fc + lip + [l.strip() for l in lines if l.strip().startswith("[ARCHIVE_FAILED] ")])[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
+        if src["action"] == "presenter_lipsync":   # DR-0025 Q-11: only "rebuilt" means video.mp4 is the new one
+            done["rebuilt"] = any(l.strip().startswith("[LIPSYNC_REBUILT]") for l in lines)
+        return done
     prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[ARCHIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] ", "[LIPSYNC_FALLBACK] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
     kind = "cancelled" if src.get("cancelled") else ERROR_KINDS.get(code, "failed")
@@ -863,7 +867,7 @@ def video_detail(folder: str):
         "is_legacy_render": has_video and not script.get("motion_rendered"),
         "has_ai_content": any_clip or engine == "gemini" or any(s.get("image_url") for s in segments),
     }
-    result["presenter"] = _presenter_detail(script, kind)   # DR-0025
+    result["presenter"] = _presenter_detail(script, kind, _edge_voices(path, kind))   # DR-0025
     result["review"] = script_review.public_view(path, script["segments"])   # DR-0024, None = never reviewed
     result["review_on"] = bool(script_review.agent_name())
     if studio_travel.is_travel(path):
@@ -1542,31 +1546,37 @@ def _apply_presenter(script: dict, edit: "PresenterEdit", kind: str) -> bool:
     return True
 
 
-def _presenter_fingerprint(script: dict) -> str:
-    """What the price depends on: the presenter setting and every spoken line (a changed line = other audio)."""
-    body = {"p": script.get("presenter"),
-            "s": [[s.get("kind"), s.get("audio_line") or s.get("line") or ""] for s in script.get("segments") or []]}
-    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
+def _edge_voices(path: Path, kind: str):
+    """travel: {gender: edge voice name} from the folder's profile snapshot (script.json stores the voice NAME)."""
+    if kind != "travel":
+        return None
+    voices = ((((_read_json(path / "topic.json").get("profile_snapshot") or {}).get("audience") or {})
+               .get("voices") or {}).get("edge") or {})
+    return {g: v.get("voice") for g, v in voices.items() if isinstance(v, dict)}
 
 
-def _presenter_detail(script: dict, kind: str) -> dict:
+def _presenter_detail(script: dict, kind: str, edge_voices=None) -> dict:
     """Everything the "Người dẫn AI" card needs, read-only. Absent presenter = {"setting": None, "on": False}."""
     setting = script.get("presenter") if isinstance(script.get("presenter"), dict) else None
     on = bool(setting and setting.get("on"))
     out = {"supported": kind in PRESENTER_KINDS, "setting": setting, "on": on, "lipsync_available": _lipsync_available(),
-           "voice_mismatch": False, "missing": 0, "total": 0, "fallback_goc": False, "estimate": None,
+           "voice_mismatch": False, "voice_unknown": False, "missing": 0, "total": 0, "fallback_goc": False,
+           "estimate": None,
            "claims": [], "name": ""}
     if not on:
         return out
     pres, _bad = presenter.load_presenter(setting.get("id"), _pres_env())
     out["name"] = (pres or {}).get("name") or str(setting.get("id") or "")
     if pres:
-        mine = presenter.voice_gender(kind, script)
+        mine = presenter.voice_gender(kind, script, edge_voices)
         out["voice_mismatch"] = bool(mine and mine != pres["gender"])
+        out["voice_unknown"] = mine is None   # the renderer then skips the presenter too ([PRESENTER_SKIPPED] voice_unknown)
     claims = script.get("presenter_claims")
     out["claims"] = [{"scene": int(c.get("scene", 0)) + 1, "sentence": str(c.get("sentence") or "")[:160]}
                      for c in claims if isinstance(c, dict) and isinstance(c.get("scene"), int)] if isinstance(claims, list) else []
-    if setting.get("layout") == "xen_ke" and not out["voice_mismatch"] and not script.get("needs_render"):
+    cur_keys = None
+    if (setting.get("layout") == "xen_ke" and not out["voice_mismatch"] and not out["voice_unknown"]
+            and not script.get("needs_render")):
         pieces = [p for p in script.get("presenter_pieces") or [] if isinstance(p, dict)]
         env = _pres_env()
         missing = [p for p in pieces if not p.get("key") or not presenter.cache_path(str(p["key"]), env).is_file()]
@@ -1574,8 +1584,9 @@ def _presenter_detail(script: dict, kind: str) -> dict:
         hook = next((p for p in pieces if p.get("scene") == 0), None)
         # DR-0025 Q-13: no hook clip (or nothing planned yet) = the whole video falls back to the corner circle
         out["fallback_goc"] = hook is None or hook in missing
-    est = script.get("presenter_estimate")
-    if isinstance(est, dict) and est.get("fingerprint") == _presenter_fingerprint(script):
+        cur_keys = sorted(str(p["key"]) for p in missing if p.get("key"))
+    est = script.get("presenter_estimate")   # Q-12: the record demo.py printed {keys, usd, at}; current while the missing keys match
+    if cur_keys is not None and isinstance(est, dict) and est.get("keys") == cur_keys:
         out["estimate"] = {k: est.get(k) for k in ("usd", "remaining_usd", "need", "at")}
     return out
 
@@ -1641,6 +1652,9 @@ def presenter_estimate(folder: str):
     script = _read_json(path / "script.json")
     _not_staged_or_409(path)
     _presenter_ready_or_409(path, script)
+    live = _live_job()
+    if live and live.get("folder") in ("", folder, None):   # a render / job of this folder may be writing audio + script.json
+        raise HTTPException(status_code=409, detail="Video này đang được xử lý, đợi xong rồi bấm lại.")
     if not _estimate_lock.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="Đang ước giá, đợi vài giây rồi bấm lại.")
     try:
@@ -1648,6 +1662,8 @@ def presenter_estimate(folder: str):
     finally:
         _estimate_lock.release()
     status = str(data.get("status") or "")
+    if status == "needs_render":   # Gemini audio still to be cleaned: the price depends on a render that rewrites it
+        raise HTTPException(status_code=409, detail="Hãy bấm Dựng lại video trước, rồi mới ước giá được.")
     est, left = _money(data.get("estimate_usd")), _money(data.get("remaining_usd"))
     res = {"state": status if status in ESTIMATE_MSG else "ready", "usd": est, "remaining_usd": left,
            "need": int(data.get("need") or 0), "resume": int(data.get("resume") or 0),
@@ -1659,20 +1675,22 @@ def presenter_estimate(folder: str):
     elif status not in ESTIMATE_MSG and status != "estimate":
         res["state"] = "off"
         res["message"] = ESTIMATE_MSG["off"]
-    if res["state"] == "ready":
+    record = data.get("record")
+    if res["state"] == "ready" and isinstance(record, dict) and isinstance(record.get("keys"), list):
         with _job_lock:   # do not rewrite script.json while a job may be writing it
             if not _live_job():
                 fresh = _read_json(path / "script.json")
-                if fresh.get("presenter") == script.get("presenter"):
-                    fresh["presenter_estimate"] = {"usd": est, "remaining_usd": left, "need": res["need"],
-                                                   "at": datetime.now().isoformat(timespec="seconds"),
-                                                   "fingerprint": _presenter_fingerprint(fresh)}
+                if fresh.get("presenter") == script.get("presenter") and not fresh.get("needs_render"):
+                    fresh["presenter_estimate"] = {"keys": sorted(str(k) for k in record["keys"]), "usd": est,
+                                                   "remaining_usd": left, "need": res["need"],
+                                                   "at": datetime.now().isoformat(timespec="seconds")}
                     _write_json(path / "script.json", fresh)
     return res
 
 
 class PresenterLipsyncRequest(BaseModel):
     confirm: bool = False   # the operator saw "Sẽ trừ ≈ $x" and pressed [Tạo]
+    usd: Optional[float] = Field(None, ge=0, le=1000)   # that $x: demo.py sends no job when the price grew > 20 % past it
 
 
 @router.post("/videos/{folder}/presenter/lipsync", dependencies=[Depends(require_studio)])
@@ -1681,13 +1699,13 @@ def presenter_lipsync(folder: str, req: PresenterLipsyncRequest = PresenterLipsy
     demo.py itself waits at most PRESENTER_LIPSYNC_TIMEOUT_S = 600 s)."""
     path = _folder_or_404(folder)
     _editable_or_409(path)
-    if not req.confirm:
-        raise HTTPException(status_code=400, detail="Cần bấm xác nhận trước khi tạo người dẫn nói")
+    if not req.confirm or req.usd is None:
+        raise HTTPException(status_code=400, detail="Cần bấm xác nhận số tiền đã hiện trước khi tạo người dẫn nói")
 
     def before() -> None:
         _not_staged_or_409(path)
         _presenter_ready_or_409(path, _read_json(path / "script.json"))
-    return _start_job("presenter_lipsync", path, ["--presenter-lipsync"], before)
+    return _start_job("presenter_lipsync", path, ["--max-usd", f"{req.usd:.4f}", "--presenter-lipsync"], before)
 
 
 class RenderRequest(BaseModel):

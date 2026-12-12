@@ -311,10 +311,166 @@ def exercise_checks():
           "exercise post.txt: no label without a presenter")
 
 
+# ------------------------------------------------------------------ fix round 1 (issue #95): lip-sync, claims, fallback
+
+def _capture():
+    import contextlib
+    import io
+    return contextlib.redirect_stdout(io.StringIO()), io.StringIO()
+
+
+def lipsync_cmd(d, estimate, max_usd=None):
+    """demo.presenter_lipsync_cmd in-process: (exit code, last stdout line parsed, whole stdout)."""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+        code = demo.presenter_lipsync_cmd(d, estimate, max_usd)
+    lines = buf.getvalue().strip().splitlines()
+    return code, (json.loads(lines[-1]) if lines and lines[-1].startswith("{") else None), buf.getvalue()
+
+
+def travel_lipsync_checks():
+    shutil.rmtree(P.cache_dir(), ignore_errors=True)   # clips of the earlier cases share the same tones / keys
+    f, script = travel_folder("tr_lip", ON)
+    script["segments"][2]["line"] = "I visited Hoi An last spring and I love it."   # D-21 in English (reviewer blocking 2)
+    topic = {"kind": "travel", "question": "q", "destination": "vn", "audience": "en-us", "pillar": "food",
+             "profile_snapshot": SNAP}
+    (f / "topic.json").write_text(json.dumps(topic), encoding="utf-8")
+    (f / "facts.json").write_text("[]", encoding="utf-8")
+    for seg in script["segments"]:
+        seg["audio_line"] = seg["line"]
+    (f / "script.json").write_text(json.dumps(script), encoding="utf-8")
+    # 1. presenter_scenes = the scenes render() uses: clips made for ITS keys are found by the render (xen_ke)
+    info = travel.presenter_scenes(f)
+    pl = P.build_plan(f, info["script"], info["kind"], info["scenes"], info["boxes"], info["gender"], info["fps"])
+    check(pl.active and pl.layout == "goc" and [p["scene"] for p in pl.pieces][:2] == [0, 1], f"travel presenter_scenes plan {pl.messages}")
+    # 2. --estimate on a travel folder: one JSON line, $0, folder untouched
+    before = {x.name: x.read_bytes() for x in f.iterdir() if x.is_file()}
+    code, res, _ = lipsync_cmd(f, True)
+    check(code == 0 and res and res["status"] == "estimate" and res["need"] >= 2 and res["record"]["keys"],
+          f"travel --estimate works (was exit 4): {code} {res}")
+    check(before == {x.name: x.read_bytes() for x in f.iterdir() if x.is_file()}, "travel --estimate wrote a file")
+    check({p["key"] for p in pl.pieces} == {p["key"] for p in P.build_plan(f, info["script"], "travel", info["scenes"], info["boxes"],
+                                                                          info["gender"], info["fps"]).pieces}, "travel plan is deterministic")
+    # 3. the paid run (fake provider) -> clips -> the job rebuilds the video itself (Q-11)
+    real_ro = travel.render_only
+
+    def ro(d, revoice_all=None):   # the real render_only needs facts / media lookups: same render() underneath
+        sc = json.loads((d / "script.json").read_text(encoding="utf-8"))
+        travel.render(sc, [], SNAP, d)
+        sc.pop("needs_render", None)
+        (d / "script.json").write_text(json.dumps(sc), encoding="utf-8")
+        return 0
+    travel.render_only = ro
+    try:
+        code, res, out = lipsync_cmd(f, False)
+    finally:
+        travel.render_only = real_ro
+    check(code == 0 and res and res["status"] == "ok" and len(res["done"]) == res["need"] and res["rebuilt"] is True
+          and "[LIPSYNC_REBUILT]" in out, f"travel lip-sync run + rebuild: {code} {res}")
+    sc = json.loads((f / "script.json").read_text(encoding="utf-8"))
+    check(sc.get("presenter_layout") == "xen_ke" and not sc.get("needs_render"), f"travel: rebuilt with the clips (same keys) {sc.get('presenter_layout')}")
+    check(sc["presenter_claims"] and sc["presenter_claims"][0]["scene"] == 2, f"travel presenter_claims {sc.get('presenter_claims')}")
+    check(is_red(frame(f / "video.mp4", 1.0).getpixel((540, 1000))), "travel: the rebuilt video shows the face")
+    # 4. C-0025-1: approve is blocked while a claim stands (video.mp4 exists, nothing else wrong first)
+    seen = []
+    old_log = travel.log
+    travel.log = seen.append
+    try:
+        code = travel.approve(f)
+    finally:
+        travel.log = old_log
+    check(code == travel.EXIT_NOT_READY and any("[PRESENTER_CLAIM]" in str(x) for x in seen), f"travel approve blocked by claim: {code}")
+    # 5. a render error with the presenter -> one more build without it (C-0025-5)
+    real_scene = travel._render_scene
+
+    def failing(*a, **k):
+        if k.get("face") or k.get("goc") or (len(a) > 14 and (a[14] or (len(a) > 15 and a[15]))):
+            raise RuntimeError("FFmpeg failed with exit code 1")
+        return real_scene(*a, **k)
+    travel._render_scene = failing
+    try:
+        sc = json.loads((f / "script.json").read_text(encoding="utf-8"))
+        travel.render(sc, [], SNAP, f)
+    finally:
+        travel._render_scene = real_scene
+    check(not any(k in sc for k in ("presenter_pieces", "presenter_layout", "presenter_claims")) and (f / "video.mp4").is_file(),
+          "travel: presenter build error -> video without the presenter")
+    # 6. a crop outside the picture -> skipped, video builds
+    bad = json.loads((CONTENT / "co-gai-du-lich.json").read_text())
+    bad["id"] = "anh-nho-tr"
+    (PD / "anh-nho-tr").mkdir(exist_ok=True)
+    Image.new("RGB", (64, 64), RED).save(PD / "anh-nho-tr" / "tiny.png")
+    bad["images"][0]["file"] = "tiny.png"
+    bad["images"][0]["sha256"] = P.sha256_file(PD / "anh-nho-tr" / "tiny.png")
+    (CONTENT / "anh-nho-tr.json").write_text(json.dumps(bad), encoding="utf-8")
+    f2, s2 = travel_folder("tr_tiny", dict(ON, id="anh-nho-tr"))
+    run_travel(travel, f2, s2)
+    check((f2 / "video.mp4").is_file() and "presenter_layout" not in s2, "travel: crop outside the picture -> no presenter, video built")
+    # 7. old CLI of presenter_lipsync.py refuses travel (its scene lengths would not match the render)
+    r = subprocess.run([sys.executable, str(ROOT / "presenter_lipsync.py"), str(f), "--estimate"], capture_output=True, text=True)
+    check(r.returncode == 4, f"presenter_lipsync.py CLI on travel -> 4, got {r.returncode}")
+
+
+def exercise_lipsync_checks():
+    EX = {"id": "chu-khi-cong", "image": 0, "layout": "xen_ke", "position": "auto", "on": True}
+    shutil.rmtree(P.cache_dir(), ignore_errors=True)
+    f, script = exercise_folder("ex_lip", EX)
+    script["segments"][1]["line"] = "Mình đã tập bài này mỗi ngày."
+    for seg in script["segments"]:
+        seg["audio_line"] = seg["line"]
+    (f / "script.json").write_text(json.dumps(script), encoding="utf-8")
+    info = exercise.presenter_scenes(f)
+    check(info["fps"] == 24 and info["kind"] == "exercise" and info["gender"] == "male", f"exercise presenter_scenes {info['fps']} {info['gender']}")
+    before = {x.name: x.read_bytes() for x in f.iterdir() if x.is_file()}
+    code, res, _ = lipsync_cmd(f, True)
+    check(code == 0 and res and res["status"] == "estimate" and res["need"] == 1 and [p["scene"] for p in res["pieces"]] == [0],
+          f"exercise --estimate: hook only {code} {res}")
+    check(before == {x.name: x.read_bytes() for x in f.iterdir() if x.is_file()}, "exercise --estimate wrote a file")
+    code, res, out = lipsync_cmd(f, False)
+    check(code == 0 and res and res["status"] == "ok" and res["rebuilt"] is True and "[LIPSYNC_REBUILT]" in out, f"exercise run + rebuild {code} {res}")
+    sc = json.loads((f / "script.json").read_text(encoding="utf-8"))
+    check(sc.get("presenter_layout") == "xen_ke" and is_red(frame(f / "video.mp4", 1.0).getpixel((540, 1000))),
+          "exercise: rebuilt with the hook face (keys from presenter_scenes match the render)")
+    check(sc["presenter_claims"] and sc["presenter_claims"][0]["scene"] == 1, f"exercise presenter_claims {sc.get('presenter_claims')}")
+    # C-0025-1: finish() will not approve nor mark the curriculum while a claim stands, even with --skip-approval
+    marked = []
+    real_mark, real_ro = exercise.mark_done, demo.approval_step
+    exercise.mark_done = lambda *a, **k: marked.append(a)
+    try:
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            r = exercise.finish(f, sc, True)
+    finally:
+        exercise.mark_done = real_mark
+    check(r["status"] == "rejected" and not marked and not (f / "post.txt").exists(), f"exercise claim blocks approval: {r}")
+    # presenter build error -> one more build without it
+    real_render = exercise._render
+
+    def failing(script, out_dir, use_presenter=True):
+        out = real_render(script, out_dir, use_presenter)
+        if use_presenter:
+            raise RuntimeError("FFmpeg failed with exit code 1")
+        return out
+    exercise._render = failing
+    try:
+        sc = json.loads((f / "script.json").read_text(encoding="utf-8"))
+        with contextlib.redirect_stdout(io.StringIO()):
+            exercise.render(sc, f)
+    finally:
+        exercise._render = real_render
+    check(not any(k in sc for k in ("presenter_pieces", "presenter_layout", "presenter_claims")), "exercise: build error -> no presenter keys")
+    check(not is_red(frame(f / "video.mp4", 1.0).getpixel((540, 1000))), "exercise: video rebuilt without the face")
+
+
 try:
     make_presenters()
     travel_checks()
     exercise_checks()
+    travel_lipsync_checks()
+    exercise_lipsync_checks()
 finally:
     shutil.rmtree(T, ignore_errors=True)
 print("ALL OK" if not FAILS else f"{len(FAILS)} FAILED")

@@ -14,8 +14,10 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "backend"))
 T = Path(tempfile.mkdtemp(prefix="presenter_studio_")).resolve()
 SECRET = "SECRET-HEDRA-KEY-123"
+ARGS = T / "fake_args.log"
+ARGS.write_text("")
 os.environ.update(VIDEO_ROOT=str(T / "vr"), STORAGE_PATH=str(T / "storage"), PRESENTER_DIR=str(T / "nd"),
-                  PRESENTER_CONTENT_DIR=str(T / "content"), PRESENTER_LIPSYNC="none", HEDRA_API_KEY=SECRET,
+                  PRESENTER_CONTENT_DIR=str(T / "content"), PRESENTER_LIPSYNC="none", HEDRA_API_KEY=SECRET, FAKE_ARGS=str(ARGS),
                   SCRIPT_REVIEW_AGENT="", GEMINI_API_KEY="", GROQ_API_KEY="", DRIVE_FOLDER_ID="", SPREADSHEET_ID="")
 
 from fastapi import FastAPI  # noqa: E402
@@ -28,6 +30,8 @@ FAKE.write_text('''
 import json, os, sys, time
 a = sys.argv[1:]
 mode = os.environ.get("FAKE_MODE", "ok")
+if os.environ.get("FAKE_ARGS"):
+    open(os.environ["FAKE_ARGS"], "a").write(json.dumps(a) + "\\n")
 if "--estimate" in a:
     print("HEDRA SECRET ON STDERR", os.environ.get("HEDRA_API_KEY"), file=sys.stderr)   # Studio drops estimate stderr
     if mode == "slow":
@@ -39,13 +43,20 @@ if "--estimate" in a:
     if mode == "budget":
         print(json.dumps({"status": "budget", "estimate_usd": 3.5, "remaining_usd": 1.25, "need": 3})); sys.exit(0)
     print("some log line")
-    print(json.dumps({"status": "estimate", "estimate_usd": 0.5, "remaining_usd": 8.2, "need": 2, "resume": 0, "seconds": 7.5}))
+    if mode == "needs_render":
+        print(json.dumps({"status": "needs_render"})); sys.exit(0)
+    print(json.dumps({"status": "estimate", "estimate_usd": 0.5, "remaining_usd": 8.2, "need": 2, "resume": 0, "seconds": 7.5,
+                      "record": {"keys": ["k1", "k2"], "usd": 0.5, "at": "2026-01-01T00:00:00Z"}}))
 elif "--presenter-lipsync" in a:
     if mode == "e13":
         sys.exit(13)
     for k in (1, 2, 3):
         print(f"[LIPSYNC_PROGRESS] {k}/3", flush=True)
-        time.sleep(0.5)
+        time.sleep(1.0)
+    if mode in ("e14", "e15"):
+        sys.exit(int(mode[1:]))
+    if mode != "norebuild":
+        print("[LIPSYNC_REBUILT] video.mp4 da dung lai")
 elif "--approve" in a:
     print("approved")
 ''', encoding="utf-8")
@@ -161,10 +172,23 @@ r = c.put("/api/studio/videos/20260101_000003_p", json=body, headers=H)
 check("topic video + character not for topic -> 400", r.status_code == 400, r.text)
 old = mk("20260101_000004_old")
 check("old folder without presenter fields: detail has presenter.on False", c.get("/api/studio/videos/20260101_000004_old").json()["presenter"]["on"] is False)
+# travel: script.json keeps the voice NAME; the gender comes from the folder's profile snapshot (reviewer 5)
+trv = mk("20260101_000006_tv", "travel", voice="en-US-GuyNeural", presenter={**body["presenter"]})
+(trv / "topic.json").write_text(json.dumps({"price": 0, "kind": "travel", "profile_snapshot": {"audience": {"voices": {"edge": {
+    "male": {"voice": "en-US-GuyNeural"}, "female": {"voice": "en-US-JennyNeural"}}}}}}), encoding="utf-8")
+dt = c.get("/api/studio/videos/20260101_000006_tv").json()["presenter"]
+check("travel male voice + male presenter: no mismatch, voice known", dt["voice_mismatch"] is False and dt["voice_unknown"] is False, str(dt))
+s = script_of(trv); s["voice"] = "en-US-JennyNeural"; (trv / "script.json").write_text(json.dumps(s), encoding="utf-8")
+dt = c.get("/api/studio/videos/20260101_000006_tv").json()["presenter"]
+check("travel female voice + male presenter -> voice_mismatch", dt["voice_mismatch"] is True, str(dt))
+s["voice"] = "xx-XX-Other"; (trv / "script.json").write_text(json.dumps(s), encoding="utf-8")
+dt = c.get("/api/studio/videos/20260101_000006_tv").json()["presenter"]
+check("travel unknown voice -> voice_unknown, no corner-circle label / button", dt["voice_unknown"] is True and dt["fallback_goc"] is False and dt["missing"] == 0, str(dt))
 mis = mk("20260101_000005_f", voice_persona="nu_nam", presenter={**body["presenter"]})
 check("female voice + male presenter -> voice_mismatch", c.get("/api/studio/videos/20260101_000005_f").json()["presenter"]["voice_mismatch"] is True)
 
 # ---- estimate
+v7 = mk("20260101_000040_o", presenter={"id": "p-test", "image": 0, "layout": "xen_ke", "position": "auto", "on": True})
 v2 = mk("20260101_000010_e", presenter={**body["presenter"]})
 URL2 = "/api/studio/videos/20260101_000010_e"
 r = c.post(URL2 + "/presenter/estimate", headers=H)
@@ -174,13 +198,21 @@ check("lipsync_available true with hedra + key", c.get("/api/studio/presenters")
 r = c.post(URL2 + "/presenter/estimate", headers=H)
 j = r.json()
 check("estimate ok", r.status_code == 200 and j["state"] == "ready" and j["usd"] == 0.5 and j["remaining_usd"] == 8.2 and j["need"] == 2, r.text)
-check("estimate saved in script.json with fingerprint", script_of(v2)["presenter_estimate"]["usd"] == 0.5 and script_of(v2)["presenter_estimate"]["fingerprint"])
+check("estimate saved in script.json as the record {keys} of demo.py", script_of(v2)["presenter_estimate"]["usd"] == 0.5 and script_of(v2)["presenter_estimate"]["keys"] == ["k1", "k2"])
 check("estimate did not take the job slot", c.get("/api/studio/job").json().get("state") in ("idle", "done", "error"))
+s = script_of(v2)
+s["presenter_pieces"] = [{"scene": 0, "mode": "full", "seconds": 3.0, "key": "k1"}, {"scene": 1, "mode": "split", "seconds": 1.5, "key": "k2"}]
+(v2 / "script.json").write_text(json.dumps(s), encoding="utf-8")
 est = c.get(URL2).json()["presenter"]["estimate"]
-check("detail shows the fresh estimate", est and est["usd"] == 0.5 and est["remaining_usd"] == 8.2, str(est))
-s = script_of(v2); s["segments"][0]["audio_line"] = "Cau khac"; (v2 / "script.json").write_text(json.dumps(s), encoding="utf-8")
-check("a changed line makes the stored estimate stale", c.get(URL2).json()["presenter"]["estimate"] is None)
-s["segments"][0]["audio_line"] = "Xin chao"; (v2 / "script.json").write_text(json.dumps(s), encoding="utf-8")
+check("detail shows the fresh estimate (missing keys = the record's keys)", est and est["usd"] == 0.5 and est["remaining_usd"] == 8.2, str(est))
+s["presenter_pieces"][1]["key"] = "k9"   # the audio of that piece changed: other key, the old price no longer applies
+(v2 / "script.json").write_text(json.dumps(s), encoding="utf-8")
+check("a different missing key set makes the stored estimate stale", c.get(URL2).json()["presenter"]["estimate"] is None)
+s["presenter_pieces"][1]["key"] = "k2"; (v2 / "script.json").write_text(json.dumps(s), encoding="utf-8")
+os.environ["FAKE_MODE"] = "needs_render"
+r = c.post(URL2 + "/presenter/estimate", headers=H)
+check("estimate answers needs_render (Gemini audio not clean) -> 409 'Dựng lại video trước'", r.status_code == 409 and "Dựng lại video" in r.json()["detail"], r.text)
+os.environ["FAKE_MODE"] = "ok"
 os.environ["FAKE_MODE"] = "budget"
 j = c.post(URL2 + "/presenter/estimate", headers=H).json()
 check("budget state with Vietnamese message", j["state"] == "budget" and "ngân sách" in j["message"] and "1.25" in j["message"], str(j))
@@ -212,21 +244,38 @@ check("estimate refused when no presenter is chosen", c.post("/api/studio/videos
 
 # ---- lipsync job
 check("lipsync without confirm -> 400", c.post(URL2 + "/presenter/lipsync", json={}, headers=H).status_code == 400)
-check("lipsync with no presenter -> 409", c.post("/api/studio/videos/20260101_000011_n/presenter/lipsync", json={"confirm": True}, headers=H).status_code == 409)
-r = c.post(URL2 + "/presenter/lipsync", json={"confirm": True}, headers=H)
+check("lipsync with confirm but no price seen -> 400 (confirm is tied to the shown amount)", c.post(URL2 + "/presenter/lipsync", json={"confirm": True}, headers=H).status_code == 400)
+check("lipsync with a negative price -> 422/400", c.post(URL2 + "/presenter/lipsync", json={"confirm": True, "usd": -1}, headers=H).status_code in (400, 422))
+check("lipsync with no presenter -> 409", c.post("/api/studio/videos/20260101_000011_n/presenter/lipsync", json={"confirm": True, "usd": 0.5}, headers=H).status_code == 409)
+r = c.post(URL2 + "/presenter/lipsync", json={"confirm": True, "usd": 0.5}, headers=H)
 check("lipsync starts a job", r.status_code == 200 and r.json()["action"] == "presenter_lipsync", r.text)
-check("second job at once -> 409", c.post(URL2 + "/presenter/lipsync", json={"confirm": True}, headers=H).status_code == 409)
+time.sleep(1.0)   # the fake child writes its argv when it starts
+args_seen = [json.loads(l) for l in ARGS.read_text().splitlines()]
+check("demo.py got --max-usd with the confirmed price before --presenter-lipsync",
+      any(a[:2] == ["--max-usd", "0.5000"] and a[2] == "--presenter-lipsync" for a in args_seen), str(args_seen))
+check("second job at once -> 409", c.post(URL2 + "/presenter/lipsync", json={"confirm": True, "usd": 0.5}, headers=H).status_code == 409)
 check("PUT during the job -> 409", c.put(URL2, json={"hook": "x"}, headers=H).status_code == 409)
 time.sleep(0.9)
 j = c.get("/api/studio/job").json()
 check("progress k/n shown while running", j["state"] == "running" and j["progress"] and j["progress"]["total"] == 3 and j["progress"]["done"] >= 1, str(j))
 os.environ["FAKE_MODE"] = "ok"
 r = c.post(URL2 + "/presenter/estimate", headers=H)
-check("estimate allowed while a job runs (own slot)", r.status_code == 200, r.text)
+check("estimate of the SAME folder refused while its job runs (nobody else writes audio/script.json)", r.status_code == 409, r.text)
+r = c.post("/api/studio/videos/20260101_000040_o/presenter/estimate", headers=H)
+check("estimate of ANOTHER folder allowed while a job runs (own slot)", r.status_code == 200, r.text)
 j = wait_job()
-check("job done, progress 3/3", j["state"] == "done" and j["progress"] == {"done": 3, "total": 3}, str(j))
+check("job done, progress 3/3, rebuilt (video.mp4 is the new one)", j["state"] == "done" and j["progress"] == {"done": 3, "total": 3} and j["rebuilt"] is True, str(j))
+os.environ["FAKE_MODE"] = "norebuild"
+c.post(URL2 + "/presenter/lipsync", json={"confirm": True, "usd": 0.5}, headers=H)
+j = wait_job()
+check("done without [LIPSYNC_REBUILT] -> rebuilt False (Studio must not say 'xong')", j["state"] == "done" and j["rebuilt"] is False, str(j))
+for mode, kind in (("e14", "lipsync_rebuild"), ("e15", "price_changed")):
+    os.environ["FAKE_MODE"] = mode
+    c.post(URL2 + "/presenter/lipsync", json={"confirm": True, "usd": 0.5}, headers=H)
+    j = wait_job()
+    check(f"exit {mode[1:]} -> error_kind {kind}", j["state"] == "error" and j["error_kind"] == kind, str(j))
 os.environ["FAKE_MODE"] = "e13"
-c.post(URL2 + "/presenter/lipsync", json={"confirm": True}, headers=H)
+c.post(URL2 + "/presenter/lipsync", json={"confirm": True, "usd": 0.5}, headers=H)
 j = wait_job()
 check("exit 13 -> error_kind unvoiced", j["state"] == "error" and j["error_kind"] == "unvoiced", str(j))
 os.environ["FAKE_MODE"] = "ok"

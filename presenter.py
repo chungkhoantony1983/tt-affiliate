@@ -193,7 +193,8 @@ def list_presenters(applies_to: str = "", env=None) -> list:
 
 
 def image_path(pres: dict, index: int, env=None) -> tuple:
-    """(Path, '') of the original image, or (None, reason). Reasons: image_missing, image_hash, bad_image.
+    """(Path, '') of the original image, or (None, reason). Reasons: image_missing, image_hash, bad_image, bad_image_box
+    (crop / portrait / mouth outside the picture).
     The file must sit directly in PRESENTER_DIR/<id>/ (symlinks leaving it are refused)."""
     imgs = pres["images"]
     if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(imgs):
@@ -209,6 +210,14 @@ def image_path(pres: dict, index: int, env=None) -> tuple:
             return None, "image_hash"
     except OSError:
         return None, "image_missing"
+    try:   # boxes must lie inside the real picture (the JSON check has no width / height), C-0025-5
+        from PIL import Image
+        with Image.open(path) as im:
+            w, h = im.size
+    except Exception:
+        return None, "bad_image"
+    if not all(_box_ok(imgs[index].get(k), w, h) for k in ("crop", "portrait", "mouth")):
+        return None, "bad_image_box"
     return path, ""
 
 
@@ -791,6 +800,32 @@ def scan_claims(segments: list) -> list:
                         seen.add((m, sent))
                         found.append({"scene": i, "sid": seg.get("sid"), "match": m, "sentence": sent.strip()[:160]})
     return found
+
+
+def report_claims(segments: list, out=print) -> list:
+    """scan_claims + one '[PRESENTER_CLAIM] scene=N "match": sentence' log line each (shared by the 3 renderers)."""
+    claims = scan_claims(segments)
+    for c in claims:
+        out(f"[PRESENTER_CLAIM] scene={c['scene'] + 1} \"{c['match']}\": {c['sentence']}")
+    return claims
+
+
+def has_presenter(script: dict) -> bool:
+    """True when the LAST render put the presenter in video.mp4 (xen_ke or goc): the one key all renderers write."""
+    return (isinstance(script.get("presenter"), dict) and bool(script["presenter"].get("on"))
+            and script.get("presenter_layout") in ("xen_ke", "goc"))
+
+
+def post_line(script: dict) -> str:
+    """DR-0025 Q-16: the post.txt checklist line (with the character's name) when has_presenter(script), else ''."""
+    if not has_presenter(script):
+        return ""
+    try:
+        pres, _ = load_presenter(script["presenter"].get("id"))
+        name = (pres or {}).get("name") or script["presenter"].get("id")
+    except Exception:
+        name = script["presenter"].get("id")
+    return f"[ ] Video có người dẫn do AI tạo ({name}): BẮT BUỘC bật nhãn 'Nội dung do AI tạo' (Cài đặt khác)\n"
 
 
 # ------------------------------------------------------------------ helpers for the lip-sync run

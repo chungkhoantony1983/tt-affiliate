@@ -48,6 +48,9 @@ import presenter as P
 MAX_CLIP_BYTES = 80 * 1024 * 1024      # like travel.MAX_MEDIA_BYTES
 MAX_JSON_BYTES = 2 * 1024 * 1024
 STALE_S = 48 * 3600                    # Hedra deletes results after ~48 h (third-party source)
+SUBMIT_WAIT_S = 600                    # a "submitting" record (POST sent, answer unknown) blocks a re-send this long
+HARD_MAX_S = 900                       # whole lip-sync run, counted from process start; Studio kills at 1200 s
+PRICE_SLACK = 0.20                     # price shown to the operator may grow this much before they must confirm again
 HTTP_TIMEOUT_S = 60
 DEFAULT_BASE_URL = "https://api.hedra.com/v3"
 # TODO(Dev-0): input field names of the chosen model (GET /v3/models/{model}/openapi.json). Placeholders:
@@ -105,7 +108,7 @@ class Config:
         self.model, self.res = P.model_and_res(e)
         self.budget = num("PRESENTER_BUDGET_USD", 10)
         self.max_s = num("PRESENTER_LIPSYNC_MAX_S", 12)
-        self.timeout_s = num("PRESENTER_LIPSYNC_TIMEOUT_S", 600)
+        self.timeout_s = max(1.0, min(num("PRESENTER_LIPSYNC_TIMEOUT_S", 600), HARD_MAX_S))   # counted from start
         self.poll_s = num("PRESENTER_LIPSYNC_POLL_S", 5)
         self.base_url = (e.get("HEDRA_BASE_URL") or DEFAULT_BASE_URL).strip()
         self.auth_scheme = (e.get("HEDRA_AUTH_SCHEME") or "key").strip().lower()
@@ -229,7 +232,7 @@ def ledger_remaining(data: dict, cap: float, ts: float) -> float:
     for j in (data.get(month_of(ts)) or {}).get("jobs", []):
         if j.get("status") == "done":
             used += float(j.get("cost") or 0)
-        elif j.get("status") in ("pending", "lost"):
+        elif j.get("status") in ("pending", "lost", "submitting"):
             used += float(j.get("estimate") or 0)
     return round(cap - used, 6)
 
@@ -239,6 +242,49 @@ def ledger_add(data: dict, folder: str, key: str, job_id, estimate: float, ts: f
            "cost": 0.0, "status": status}
     _jobs(data, month_of(ts)).append(job)
     return job
+
+
+def ledger_reserve(data: dict, folder: str, key: str, estimate: float, ts: float, cap: float):
+    """Check the budget AND write a 'submitting' record in the same locked update, before POST /models (so a
+    cut-off between the POST and the answer still leaves a trace that costs the estimate). rid, or None = over cap."""
+    if ledger_remaining(data, cap, ts) + 1e-9 < estimate:
+        return None
+    job = ledger_add(data, folder, key, None, estimate, ts, "submitting")
+    job["rid"] = uuid.uuid4().hex
+    return job["rid"]
+
+
+def ledger_submitted(data: dict, rid: str, job_id: str) -> bool:
+    for blk in data.values():
+        for j in blk.get("jobs", []):
+            if j.get("rid") == rid and j.get("status") == "submitting":
+                j["job_id"], j["status"] = job_id, "pending"
+                return True
+    return False
+
+
+def ledger_release(data: dict, rid: str) -> bool:
+    """The POST was refused (HTTP error answer): nothing was accepted, nothing is counted any more."""
+    for blk in data.values():
+        for j in blk.get("jobs", []):
+            if j.get("rid") == rid and j.get("status") == "submitting":
+                j["status"] = "failed"
+                return True
+    return False
+
+
+def ledger_find_submitting(data: dict, key: str, ts: float, mark_lost: bool = True):
+    """A 'submitting' record (< SUBMIT_WAIT_S old) of this cache key: the job may exist at Hedra, do not send it again.
+    Older ones become 'lost' (still counted in the budget, never resent: nobody knows their job id)."""
+    found = None
+    for blk in data.values():
+        for j in blk.get("jobs", []):
+            if j.get("key") == key and j.get("status") == "submitting":
+                if ts - _parse_iso(j.get("at")) < SUBMIT_WAIT_S:
+                    found = found or j
+                elif mark_lost:
+                    j["status"] = "lost"
+    return found
 
 
 def ledger_mark(data: dict, job_id: str, status: str, cost=None) -> bool:
@@ -625,15 +671,20 @@ def _result(status, **kw) -> dict:
 
 
 def run(folder, plan, cfg: Config | None = None, provider: Provider | None = None, estimate_only: bool = False,
-        clock=None, out=print, ledger: Ledger | None = None) -> dict:
+        clock=None, out=print, ledger: Ledger | None = None, started: float | None = None,
+        max_usd: float | None = None) -> dict:
     """The only paid path. `plan` = presenter.build_plan(...) for this folder (after clean_gemini_audio and the
     exit-13 check). Order: skip cached pieces -> resume pending jobs by job_id -> estimate the rest -> budget check
     (0 jobs when over) -> upload + submit EVERY job (ledger 'pending' right after each POST /models) -> one shared
     poll loop (PRESENTER_LIPSYNC_TIMEOUT_S counts only the waiting) -> download -> _tmp_ -> probe -> replace ->
     ledger 'done'. On timeout the unfinished jobs stay 'pending' for the next press. Never raises (C-0025-5)
-    except Killed (test hook)."""
+    except Killed (test hook).
+    started = clock.monotonic() when the PROCESS began (default: now): the whole run, submitting included, ends by
+    started + cfg.timeout_s (<= 900 s). max_usd = the price the operator confirmed: a dearer estimate (> +20 %)
+    sends no job ('price_changed') so they confirm again."""
     cfg = cfg or config()
     clock = clock or RealClock()
+    started = clock.monotonic() if started is None else started
     folder = Path(folder)
     msgs: list = []
     sec = cfg.secrets()
@@ -661,7 +712,8 @@ def run(folder, plan, cfg: Config | None = None, provider: Provider | None = Non
         now = clock.time()
         snap = ledger.snapshot()
         resume = {p["key"]: ledger_find_pending(snap, p["key"], now, mark_lost=False) for p in todo}
-        new = [p for p in todo if not resume[p["key"]]]
+        waiting = {p["key"] for p in todo if not resume[p["key"]] and ledger_find_submitting(snap, p["key"], now, False)}
+        new = [p for p in todo if not resume[p["key"]] and p["key"] not in waiting]
         provider = provider or make_provider(cfg, clock)
         try:
             est = provider.estimate_usd([p["seconds"] for p in new]) if new else 0.0
@@ -675,9 +727,18 @@ def run(folder, plan, cfg: Config | None = None, provider: Provider | None = Non
         if est > left + 1e-9:
             say("[LIPSYNC_FALLBACK] budget")
             return _result("budget", messages=msgs, **info)
+        if max_usd is not None and est > float(max_usd) * (1 + PRICE_SLACK) + 0.005:
+            say("[LIPSYNC_FALLBACK] price_changed")
+            return _result("price_changed", messages=msgs, **info)
         now = clock.time()
-        ledger.update(lambda d: [ledger_find_pending(d, p["key"], now) for p in todo])   # stale pending -> lost (D-26)
-        return _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est, info, say, out, msgs)
+
+        def expire(d):   # stale pending / submitting -> lost (D-26)
+            for p in todo:
+                ledger_find_pending(d, p["key"], now)
+                ledger_find_submitting(d, p["key"], now)
+        ledger.update(expire)
+        return _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est, info, say, out, msgs,
+                        started + cfg.timeout_s)
     except LedgerError:
         say("[LIPSYNC_FALLBACK] ledger")
         return _result("ledger", messages=msgs)
@@ -686,14 +747,30 @@ def run(folder, plan, cfg: Config | None = None, provider: Provider | None = Non
         return _result("off" if e.code == "config" else "partial", messages=msgs)
 
 
-def _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est, info, say, out, msgs) -> dict:
+def _clean_leftovers(folder: Path, env) -> None:
+    """Temp files a killed run left behind (the `finally` below never ran)."""
+    with contextlib.suppress(OSError):
+        (Path(folder) / "_presenter_portrait.png").unlink(missing_ok=True)
+        for f in Path(folder).glob("_lip_*.wav"):
+            f.unlink(missing_ok=True)
+        for f in P.cache_dir(env).glob("_tmp_*.mp4"):
+            if time.time() - f.stat().st_mtime > 3600:     # an hour: never a download another run is still making
+                f.unlink(missing_ok=True)
+
+
+def _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est, info, say, out, msgs,
+             hard) -> dict:
     env = cfg.env
     done, failed = [], []
     live: dict = {}                       # job_id -> piece (submitted now or resumed)
     temp_files: list = []
     per_job = (est / len(new)) if new else 0.0
     job_est: dict = {}
+    _clean_leftovers(folder, env)
     try:
+        for p in todo:
+            if not resume[p["key"]] and p not in new:
+                say(f"[LIPSYNC_FALLBACK] scene={p['scene'] + 1} submitting_wait")   # sent < 10 min ago, answer unknown
         for p in todo:                    # resumed jobs: download by job_id, never POST /models again (D-25)
             j = resume[p["key"]]
             if j:
@@ -705,6 +782,9 @@ def _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est,
         for p in new:
             if stopped:
                 break
+            if clock.monotonic() >= hard:                 # the whole run has a fixed end (Studio kills at 1200 s)
+                say("[LIPSYNC_FALLBACK] timeout")
+                break
             audio = folder / f"_lip_{p['scene']}.wav"
             temp_files.append(audio)
             try:
@@ -714,23 +794,34 @@ def _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est,
                     handles["image"] = provider.upload(portrait)
                 cut_audio(Path(p["audio"]), p["s0"], p["seconds"], audio)
                 a_handle = provider.upload(audio)
-                jid = provider.submit(handles["image"], a_handle, p["seconds"])
+                # budget check + 'submitting' record in ONE locked update, before the POST (two processes cannot
+                # both pass the cap; a cut-off during the POST leaves a trace that costs the estimate)
+                rid = ledger.update(lambda d: ledger_reserve(d, folder.name, p["key"], per_job, clock.time(), cfg.budget))
+                if rid is None:
+                    say("[LIPSYNC_FALLBACK] budget")
+                    stopped = True
+                    break
+                try:
+                    jid = provider.submit(handles["image"], a_handle, p["seconds"])
+                except LipsyncError as e:
+                    if e.code.startswith("http_") or e.code in ("config", "redirect"):   # refused: nothing was accepted
+                        ledger.update(lambda d, rid=rid: ledger_release(d, rid))
+                    raise                           # net / bad_response: stays 'submitting' (counted, not resent for 10 min)
             except LipsyncError as e:
                 say(f"[LIPSYNC_FALLBACK] scene={p['scene'] + 1} error ({e})")
                 if e.code == "http_402":
                     say("[LIPSYNC_FALLBACK] balance")
                     stopped = True
-                    ledger.update(lambda d, p=p: ledger_add(d, folder.name, p["key"], None, 0.0, clock.time(), "failed"))
                 failed.append(p["key"])
                 continue
             except (ValueError, OSError, subprocess.SubprocessError):
                 say(f"[LIPSYNC_FALLBACK] scene={p['scene'] + 1} prepare_failed")
                 failed.append(p["key"])
                 continue
-            ledger.update(lambda d, p=p, jid=jid: ledger_add(d, folder.name, p["key"], jid, per_job, clock.time()))
+            ledger.update(lambda d, rid=rid, jid=jid: ledger_submitted(d, rid, jid))
             live[jid] = p
         total = len(todo)
-        deadline = clock.monotonic() + cfg.timeout_s
+        deadline = hard
         errors: dict = {}
         while live:
             for jid in list(live):
@@ -744,6 +835,8 @@ def _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est,
                         del live[jid]
                         continue
                     if st != "done":
+                        continue
+                    if clock.monotonic() >= deadline:     # no time left to download: stays pending for the next press
                         continue
                     res = provider.result(jid)
                     tmp = P.cache_dir(env) / f"_tmp_{p['key']}.mp4"
@@ -786,7 +879,8 @@ def _execute(folder, plan, cfg, provider, ledger, clock, todo, resume, new, est,
                 say("[LIPSYNC_FALLBACK] timeout")
                 break
             clock.sleep(cfg.poll_s)
-        pending = [p["key"] for p in live.values()]
+        pending = [p["key"] for p in live.values()] + [p["key"] for p in todo
+                                                       if not resume[p["key"]] and p not in new]
         status = "ok" if len(done) == len(todo) else "partial"
         snap = ledger.snapshot()
         return _result(status, done=done, failed=failed, pending=pending, messages=msgs,
@@ -859,6 +953,10 @@ def main(argv=None) -> int:
         print(f"[LIPSYNC] scenes {stale} have edited lines not yet read aloud: rebuild the video first", file=sys.stderr)
         return 13
     kind = _folder_kind(folder, script)
+    if kind in ("travel", "exercise"):   # their scene lengths / text boxes come from travel.py / exercise.py
+        print("[LIPSYNC] travel / exercise folders: use  demo.py --presenter-lipsync DIR  (same scenes as the render)",
+              file=sys.stderr)
+        return 4
     scenes = [{"kind": s.get("kind"), "beat": s.get("beat"), "duration": float(s.get("duration") or 0) + 0.35,
                "audio": folder / f"audio_{i}.mp3", "speech_trim": s.get("speech_trim")} for i, s in enumerate(segs)]
     boxes = {}

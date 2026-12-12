@@ -95,7 +95,9 @@ make_presenters()
 SECS = [4.0, 3.5, 3.5, 3.5, 3.0, 3.5]
 
 # ---- 1. presenter off: the join command is the one of HEAD (D-11/12)
-src = subprocess.run(["git", "-C", str(ROOT), "show", "HEAD:video_motion.py"], capture_output=True, text=True)
+src = subprocess.run(["git", "-C", str(ROOT), "show", "origin/main:video_motion.py"], capture_output=True, text=True)
+if src.returncode != 0:   # no origin/main in this clone: the previous commit is the next best reference
+    src = subprocess.run(["git", "-C", str(ROOT), "show", "HEAD:video_motion.py"], capture_output=True, text=True)
 if src.returncode == 0:
     (T / "vm_head.py").write_text(src.stdout, encoding="utf-8")
     spec = importlib.util.spec_from_file_location("vm_head", T / "vm_head.py")
@@ -160,7 +162,11 @@ assert r.returncode == 0, r.stderr[-500:]
 out = json.loads(r.stdout.strip().splitlines()[-1])
 assert out["status"] == "ok" and len(out["done"]) == est["need"], out
 assert "[LIPSYNC_PROGRESS]" in r.stdout
-assert json.loads((d / "script.json").read_text()).get("needs_render") is True
+assert "[LIPSYNC_REBUILT]" in r.stdout and out.get("rebuilt") is True, r.stdout[-400:]   # Q-11: the job rebuilds video.mp4
+after = json.loads((d / "script.json").read_text())
+assert not after.get("needs_render") and (d / "video.mp4").is_file() and after.get("presenter_layout") == "xen_ke", after.keys()
+assert [p["mode"] for p in after["presenter_pieces"] if p["scene"] in (0, 1)] == ["full", "split"]
+assert after["presenter_claims"] and after["presenter_claims"][0]["scene"] == 4   # C-0025-1 refreshed by that rebuild
 r = cli("--presenter-lipsync", str(d))
 assert json.loads(r.stdout.strip().splitlines()[-1])["status"] == "nothing"
 print(f"3 estimate / run / cache OK ({est['need']} clips, ${est['estimate_usd']})")
@@ -214,4 +220,107 @@ script, product = json.loads((d3 / "script.json").read_text()), json.loads((d3 /
 demo.render_video(script, product, str(d3 / "video.mp4"))
 assert (d3 / "video.mp4").is_file() and "presenter_pieces" not in script
 print("6 broken presenter id OK")
+# ---- 7. --estimate writes nothing: no audio, no script.json; Gemini audio still to clean -> needs_render (reviewer 4, techlead 6)
+def snapshot(d):
+    return {f.name: f.read_bytes() for f in sorted(d.iterdir()) if f.is_file()}
+
+
+d4 = product_folder("est_ro", [3.1, 2.6, 2.6], ON)
+before = snapshot(d4)
+r = cli("--presenter-lipsync", str(d4), "--estimate")
+assert r.returncode == 0 and json.loads(r.stdout.strip().splitlines()[-1])["status"] == "estimate", (r.stdout, r.stderr[-300:])
+assert snapshot(d4) == before, "--estimate changed a file of the folder"
+d5 = product_folder("est_gem", [3.3, 2.7, 2.7], ON)
+s5 = json.loads((d5 / "script.json").read_text())
+s5["tts_provider"] = "gemini"
+(d5 / "script.json").write_text(json.dumps(s5), encoding="utf-8")
+before = snapshot(d5)
+r = cli("--presenter-lipsync", str(d5), "--estimate")
+res5 = json.loads(r.stdout.strip().splitlines()[-1])
+assert r.returncode == 0 and res5["status"] == "needs_render" and snapshot(d5) == before, (r.stdout, r.stderr[-300:])
+print("7 --estimate is read-only (+ needs_render for unclean Gemini audio) OK")
+
+# ---- 8. --max-usd: a price more than 20 % above the confirmed one sends no job (exit 15, no money); within 20 % runs
+d6 = product_folder("maxusd", [3.4, 2.8, 2.8], ON)
+est6 = json.loads(cli("--presenter-lipsync", str(d6), "--estimate").stdout.strip().splitlines()[-1])
+clips_before = len(list((PD / "_cache").glob("*.mp4")))
+spend_before = (PD / "_spend.json").read_bytes() if (PD / "_spend.json").exists() else b""
+r = cli("--presenter-lipsync", str(d6), "--max-usd", f"{est6['estimate_usd'] / 2:.4f}")
+out6 = json.loads(r.stdout.strip().splitlines()[-1])
+assert r.returncode == demo.EXIT_LIPSYNC_PRICE_CHANGED and out6["status"] == "price_changed" and not out6["done"], (r.returncode, out6)
+assert len(list((PD / "_cache").glob("*.mp4"))) == clips_before
+assert ((PD / "_spend.json").read_bytes() if (PD / "_spend.json").exists() else b"") == spend_before
+r = cli("--presenter-lipsync", str(d6), "--max-usd", f"{est6['estimate_usd'] / 1.1:.4f}")
+assert r.returncode == 0 and json.loads(r.stdout.strip().splitlines()[-1])["status"] == "ok", (r.returncode, r.stdout[-300:])
+print("8 --max-usd price_changed (exit 15) / within 20 % OK")
+
+# ---- 9. the rebuild fails after the clips are made: exit 14, needs_render stays, the clips are kept (Q-11)
+import contextlib  # noqa: E402
+import io  # noqa: E402
+d7 = product_folder("rebuild_fail", [3.6, 2.9, 2.9], ON)
+orig_render_only = demo.render_only
+
+
+def boom(*a, **k):
+    raise RuntimeError("ffmpeg exploded")
+
+
+demo.render_only = boom
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(io.StringIO()):
+    code = demo.presenter_lipsync_cmd(d7, False)
+demo.render_only = orig_render_only
+res7 = json.loads(buf.getvalue().strip().splitlines()[-1])
+assert code == demo.EXIT_LIPSYNC_RENDER_FAILED and res7["rebuilt"] is False and res7["done"], (code, res7)
+assert json.loads((d7 / "script.json").read_text()).get("needs_render") is True
+assert "[LIPSYNC_REBUILT]" not in buf.getvalue()
+r = cli("--presenter-lipsync", str(d7))   # Dựng lại: nothing is paid twice, the video is rebuilt
+assert r.returncode == 0 and "[LIPSYNC_REBUILT]" in r.stdout and not json.loads((d7 / "script.json").read_text()).get("needs_render")
+print("9 rebuild failure -> exit 14, retry rebuilds without paying again OK")
+
+# ---- 10. a crop outside the picture, or any error while building with the presenter, never stops the video (C-0025-5)
+bad = json.loads((CONTENT / "chang-trai-san-pham.json").read_text())
+bad["id"] = "anh-nho"
+bad["images"][0]["file"] = "tiny.png"
+(PD / "anh-nho").mkdir(exist_ok=True)
+Image.new("RGB", (64, 64), RED).save(PD / "anh-nho" / "tiny.png")
+bad["images"][0]["sha256"] = P.sha256_file(PD / "anh-nho" / "tiny.png")
+(CONTENT / "anh-nho.json").write_text(json.dumps(bad), encoding="utf-8")
+d8 = product_folder("tinyimg", [2.0, 2.0], dict(ON, id="anh-nho"))
+script, product = json.loads((d8 / "script.json").read_text()), json.loads((d8 / "product.json").read_text())
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    demo.render_video(script, product, str(d8 / "video.mp4"))
+assert "[PRESENTER_SKIPPED] bad_image_box" in buf.getvalue() and (d8 / "video.mp4").is_file() and "presenter_pieces" not in script, buf.getvalue()
+d9 = product_folder("valerr", [2.0, 2.0], ON)
+script, product = json.loads((d9 / "script.json").read_text()), json.loads((d9 / "product.json").read_text())
+orig_vm_render = demo.video_motion.render
+
+
+def raising(ffmpeg, scenes, out, **kw):
+    if kw.get("presenter") is not None and kw["presenter"].active:
+        raise ValueError("bad_image_box")
+    return orig_vm_render(ffmpeg, scenes, out, **kw)
+
+
+demo.video_motion.render = raising
+buf = io.StringIO()
+try:
+    with contextlib.redirect_stdout(buf):
+        demo.render_video(script, product, str(d9 / "video.mp4"))
+finally:
+    demo.video_motion.render = orig_vm_render
+assert "[PRESENTER_SKIPPED] render_failed" in buf.getvalue() and (d9 / "video.mp4").is_file(), buf.getvalue()
+assert "presenter_pieces" not in script and "presenter_layout" not in script
+print("10 crop outside the picture / ValueError while building -> video without the presenter OK")
+
+# ---- 11. one "has the presenter" key for post.txt and approve: presenter_layout (reviewer 7)
+script, product = json.loads((d / "script.json").read_text()), json.loads((d / "product.json").read_text())
+demo.render_video(script, product, str(d / "video.mp4"))
+assert script["presenter_layout"] == "xen_ke"
+s_off = dict(script, presenter={**ON, "on": False})
+demo.render_video(s_off, product, str(d / "video.mp4"))
+assert not any(k in s_off for k in ("presenter_pieces", "presenter_layout", "presenter_claims"))
+assert "Video có người dẫn" not in (demo.publish_to_tiktok(str(d / "video.mp4"), s_off, product) and (d / "post.txt").read_text(encoding="utf-8"))
+print("11 presenter_layout is the one key OK")
 print("ALL OK")

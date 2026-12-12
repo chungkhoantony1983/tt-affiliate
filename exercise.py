@@ -587,46 +587,11 @@ def _alpha_bands(img, gap: int = 24, pad: int = 6) -> list:
     return boxes
 
 
-def _presenter_setup(script: dict, out_dir: Path, bounds: list, durs: list, fps: float, overlays: dict) -> tuple:
-    """DR-0025: (plan, goc inputs). No `presenter` / on=false -> (None, {}) and nothing else runs, so the FFmpeg
-    command is exactly as before (D-11). Exercise videos only get the face on the hook (scene 0, no split: it
-    would cover the movement clip) or the corner still. Never raises for presenter problems (C-0025-5)."""
-    setting = script.get("presenter")
-    for key in ("presenter_pieces", "presenter_layout"):
-        script.pop(key, None)
-    if not isinstance(setting, dict) or not setting.get("on"):
-        return None, {}
-    import presenter
-
-    scenes, boxes = [], {}
-    for i, seg in enumerate(script["segments"]):
-        boxes[i] = _alpha_bands(overlays[i])
-        scenes.append({"kind": seg["kind"], "duration": durs[i], "s0": bounds[i][0],
-                       "audio": out_dir / Path(seg["audio_path"]).name})
-    plan = presenter.build_plan(out_dir, script, "exercise", scenes, boxes, presenter.voice_gender("exercise", script),
-                                fps)
-    for msg in plan.messages:
-        print(f"   {msg}")
-    if not plan.active:
-        return plan, {}
-    script["presenter_pieces"] = plan.to_json()
-    script["presenter_layout"] = plan.layout
-    goc = {}
-    if plan.layout == "goc":
-        size = int(plan.presenter.get("size", 300))
-        goc = {"still": presenter.goc_png(plan.presenter, plan.image_index, out_dir / "_pgoc.png", size),
-               "ring": presenter.goc_ring_png(size, out_dir / "_pgoc_ring.png", plan.presenter.get("shape", "circle")),
-               "size": size, "placements": plan.goc}
-    return plan, goc
-
-
-def render(script: dict, out_dir: Path) -> str:
+def _timing(script: dict, out_dir: Path) -> tuple:
+    """(fps, [(speech start, speech end)], [scene seconds]): the one place that decides how long a scene lasts
+    (render() and presenter_scenes() both use it, so the lip-sync clips are cut for the lengths the render uses)."""
     segs, clips = script["segments"], script["clips"]
     n = len(segs)
-    angles = script.get("scene_angle") or [None] * n
-    inputs, filters, temp = [], [], []
-    for p in out_dir.glob("_pp_*.mp4"):  # left over from a failed render; the clip may have changed
-        p.unlink()
     # Gemini clips are 24 fps: keep that rate instead of duplicating one frame a second for 25 fps
     clip_rates = {round(_clip_fps(out_dir / c["file"])) for c in clips}
     fps = clip_rates.pop() if len(clip_rates) == 1 else demo.FPS
@@ -641,12 +606,109 @@ def render(script: dict, out_dir: Path) -> str:
         if seg["kind"] == "ex_step":
             dur = max(dur, STEP_MIN_SECONDS)  # audio is padded with silence to scene_dur below
         durs.append(dur)
+    return fps, bounds, durs
+
+
+def _overlays(script: dict, out_dir: Path) -> dict:
+    """The text layers of every scene, drawn once (only when a presenter needs their boxes)."""
+    segs, clips = script["segments"], script["clips"]
+    angles = script.get("scene_angle") or [None] * len(segs)
     overlays = {}
-    if script.get("presenter"):   # only when asked for: the text layers are drawn once here and saved below
-        for i in range(n):
-            angle = angles[i] if i < len(angles) else None
-            overlays[i] = _overlay(script, i, _angle_panel_box(out_dir / clips[angle["clip"]]["file"]) if angle else None)
-    pres_plan, pgoc = _presenter_setup(script, out_dir, bounds, durs, fps, overlays)
+    for i in range(len(segs)):
+        angle = angles[i] if i < len(angles) else None
+        overlays[i] = _overlay(script, i, _angle_panel_box(out_dir / clips[angle["clip"]]["file"]) if angle else None)
+    return overlays
+
+
+def _presenter_scene_data(script: dict, out_dir: Path, bounds: list, durs: list, overlays: dict) -> tuple:
+    scenes, boxes = [], {}
+    for i, seg in enumerate(script["segments"]):
+        boxes[i] = _alpha_bands(overlays[i])
+        scenes.append({"kind": seg["kind"], "duration": durs[i], "s0": bounds[i][0],
+                       "audio": out_dir / Path(seg["audio_path"]).name})
+    return scenes, boxes
+
+
+def presenter_scenes(d: Path) -> dict:
+    """DR-0025: what presenter.build_plan needs for a built exercise folder (demo.py --presenter-lipsync): the same
+    scenes, lengths, fps and text boxes render() uses. Only the hook (scene 0) ever gets a face clip."""
+    import presenter
+
+    script = json.loads((d / "script.json").read_text(encoding="utf-8"))
+    fps, bounds, durs = _timing(script, d)
+    overlays = _overlays(script, d)
+    scenes, boxes = _presenter_scene_data(script, d, bounds, durs, overlays)
+    return {"script": script, "kind": "exercise", "scenes": scenes, "boxes": boxes,
+            "gender": presenter.voice_gender("exercise", script), "fps": fps}
+
+
+def _presenter_drop(script: dict) -> None:
+    for key in ("presenter_pieces", "presenter_layout", "presenter_claims"):
+        script.pop(key, None)
+
+
+def _presenter_setup(script: dict, out_dir: Path, bounds: list, durs: list, fps: float, overlays: dict) -> tuple:
+    """DR-0025: (plan, goc inputs). No `presenter` / on=false -> (None, {}) and nothing else runs, so the FFmpeg
+    command is exactly as before (D-11). Exercise videos only get the face on the hook (scene 0, no split: it
+    would cover the movement clip) or the corner still. Presenter problems come back as plan.messages; the caller
+    also catches anything unexpected (C-0025-5)."""
+    setting = script.get("presenter")
+    _presenter_drop(script)
+    if not isinstance(setting, dict) or not setting.get("on"):
+        return None, {}
+    import presenter
+
+    scenes, boxes = _presenter_scene_data(script, out_dir, bounds, durs, overlays)
+    plan = presenter.build_plan(out_dir, script, "exercise", scenes, boxes, presenter.voice_gender("exercise", script),
+                                fps)
+    for msg in plan.messages:
+        print(f"   {msg}")
+    if not plan.active:
+        return plan, {}
+    script["presenter_pieces"] = plan.to_json()
+    script["presenter_layout"] = plan.layout
+    script["presenter_claims"] = presenter.report_claims(script["segments"])   # Q-17 / C-0025-1
+    goc = {}
+    if plan.layout == "goc":
+        size = int(plan.presenter.get("size", 300))
+        goc = {"still": presenter.goc_png(plan.presenter, plan.image_index, out_dir / "_pgoc.png", size),
+               "ring": presenter.goc_ring_png(size, out_dir / "_pgoc_ring.png", plan.presenter.get("shape", "circle")),
+               "size": size, "placements": plan.goc}
+    return plan, goc
+
+
+def render(script: dict, out_dir: Path) -> str:
+    """Render video.mp4. A presenter that breaks the build never stops the video: one more try without it (C-0025-5)."""
+    try:
+        return _render(script, out_dir)
+    except Exception:
+        if not script.get("presenter_layout"):   # set only after the presenter was planned: this failure is its fault
+            raise
+        print("[PRESENTER_SKIPPED] render_failed: building the video without the presenter")
+        return _render(script, out_dir, use_presenter=False)
+
+
+def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
+    segs, clips = script["segments"], script["clips"]
+    n = len(segs)
+    angles = script.get("scene_angle") or [None] * n
+    inputs, filters, temp = [], [], []
+    for p in out_dir.glob("_pp_*.mp4"):  # left over from a failed render; the clip may have changed
+        p.unlink()
+    fps, bounds, durs = _timing(script, out_dir)
+    presenter_on = isinstance(script.get("presenter"), dict) and bool(script["presenter"].get("on")) and use_presenter
+    overlays = {}
+    pres_plan, pgoc = None, {}
+    if presenter_on:   # only when asked for: the text layers are drawn once here and saved below
+        try:
+            overlays = _overlays(script, out_dir)
+            pres_plan, pgoc = _presenter_setup(script, out_dir, bounds, durs, fps, overlays)
+        except Exception as e:
+            print(f"   [PRESENTER_SKIPPED] error ({type(e).__name__})")
+            _presenter_drop(script)
+            overlays, pres_plan, pgoc = {}, None, {}
+    else:
+        _presenter_drop(script)
     k = 0  # next ffmpeg input index
     for i, seg in enumerate(segs):
         s0, s1 = bounds[i]
@@ -759,19 +821,9 @@ def render(script: dict, out_dir: Path) -> str:
 # Flow
 # ---------------------------------------------------------------------------
 
-def _presenter_post_line(script: dict) -> str:
-    """DR-0025 Q-16: checklist line when the last render put the AI presenter in video.mp4 (xen_ke or goc), else ''."""
-    if not (isinstance(script.get("presenter"), dict) and script["presenter"].get("on")
-            and script.get("presenter_layout") in ("xen_ke", "goc")):
-        return ""
-    try:
-        import presenter
-
-        pres, _ = presenter.load_presenter(script["presenter"].get("id"))
-        name = (pres or {}).get("name") or script["presenter"].get("id")
-    except Exception:
-        name = script["presenter"].get("id")
-    return f"[ ] Video có người dẫn do AI tạo ({name}): BẮT BUỘC bật nhãn 'Nội dung do AI tạo' (Cài đặt khác)\n"
+def _post_line(script: dict) -> str:
+    import presenter
+    return presenter.post_line(script)
 
 
 def write_post_kit(out_dir: Path, script: dict) -> None:
@@ -785,7 +837,7 @@ def write_post_kit(out_dir: Path, script: dict) -> None:
         "[ ] TikTok → + → Tải lên → chọn video, dán caption\n"
         "[ ] KHÔNG gắn sản phẩm (video bài tập, không phải video bán hàng)\n"
         "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc và hình do AI tạo)\n"
-        f"{_presenter_post_line(script)}"
+        f"{_post_line(script)}"
         "[ ] Đăng\n\n"
         "=== CLIP MINH HOẠ (Pixabay không bắt buộc ghi nguồn) ===\n"
         f"{credits}\n",
@@ -802,6 +854,11 @@ def finish(out_dir: Path, script: dict, skip_approval: bool) -> dict:
     if script["item"] == "summary" and total > SUMMARY_MAX_SECONDS:
         print(f"⚠️  Summary is {total:.0f}s, over the {SUMMARY_MAX_SECONDS}s limit — shorten the cues")
     (out_dir / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
+    import presenter
+    if presenter.has_presenter(script) and script.get("presenter_claims"):   # C-0025-1: even with --skip-approval
+        print("❌ Video có người dẫn mà lời kể trải nghiệm cá nhân (xem [PRESENTER_CLAIM] ở trên): sửa lời rồi dựng lại; "
+              "chưa duyệt, giáo trình chưa đánh dấu xong")
+        return {"status": "rejected", "dir": str(out_dir)}
     if not skip_approval and not demo.approval_step(script, video_path):
         print("❌ Rejected — files kept. Re-render without new voice calls: "
               f"python demo.py --exercise-rerender {out_dir}")
@@ -905,3 +962,13 @@ def rerender(out_dir: Path, skip_approval: bool) -> dict:
                 attach_angles(script, series, move, out_dir)
             print(f"🎞️  Clips: {[c['source'] for c in script['clips']]}")
     return finish(out_dir, script, skip_approval)
+
+
+def render_existing(out_dir: Path) -> str:
+    """Rebuild video.mp4 from the files in the folder (new lip-sync clips): no clip lookup, no approval, no
+    curriculum mark, no Drive. Used by demo.py --presenter-lipsync."""
+    script = json.loads((out_dir / "script.json").read_text(encoding="utf-8"))
+    video_path = render(script, out_dir)
+    script.pop("needs_render", None)
+    (out_dir / "script.json").write_text(json.dumps(script, ensure_ascii=False, indent=2), encoding="utf-8")
+    return video_path

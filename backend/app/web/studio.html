@@ -2710,9 +2710,10 @@ function presenterCardInner(v) {
     <label class="f" for="pres-layout">Kiểu</label>
     <select id="pres-layout" ${dis}>${Object.entries(PRES_LAYOUTS).map(([k, t]) => `<option value="${k}" ${set.layout === k ? "selected" : ""}>${t}</option>`).join("")}</select>`;
   if (!cur.images.some((i) => i.ok)) html += '<div class="banner bad">Máy chưa có ảnh của nhân vật này (hoặc ảnh đã bị đổi). Người dẫn sẽ không hiện trong video.</div>';
+  if (p.voice_unknown && !p.voice_mismatch) html += '<div class="banner warn">Chưa xác định được giọng đọc của video này là nam hay nữ, nên người dẫn có thể không hiện trong video.</div>';
   if (p.voice_mismatch) html += `<div class="banner warn">Giọng đọc của video là giọng ${cur.gender === "female" ? "nam" : "nữ"}, còn nhân vật này là ${cur.gender === "female" ? "nữ" : "nam"}, nên người dẫn sẽ không hiện. Chọn nhân vật khác. Máy không tự đổi giọng của video.</div>`;
   if ((p.claims || []).length) html += `<div class="banner bad">Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua, chưa duyệt được. Sửa các câu này rồi bấm Dựng lại video:<ul>${p.claims.map((c) => `<li>Cảnh ${c.scene}: ${esc(c.sentence)}</li>`).join("")}</ul></div>`;
-  if (set.layout === "xen_ke" && !p.voice_mismatch) {
+  if (set.layout === "xen_ke" && !p.voice_mismatch && !p.voice_unknown) {
     if (!list.lipsync_available) html += '<div class="banner info">Chưa dùng được người dẫn nói, video dùng ô góc.</div>';
     else {
       const e = p.estimate;
@@ -2774,7 +2775,7 @@ async function createPresenterLipsync() {
     yes: "Tạo", no: "Huỷ" });
   if (!ok) { fillPresenter(); return; }
   try {
-    await api(`/videos/${f}/presenter/lipsync`, { method: "POST", json: { confirm: true } });
+    await api(`/videos/${f}/presenter/lipsync`, { method: "POST", json: { confirm: true, usd: est.usd } });
     watchJob();
   } catch (e) { showBanner("bad", e.message); fillPresenter(); }
 }
@@ -2782,10 +2783,16 @@ async function createPresenterLipsync() {
 async function presenterJobFinished(job, log) {
   if (job.state === "done") {
     const notes = (job.notices || []).filter((l) => l.includes("[LIPSYNC_FALLBACK]"));
+    // "Đã tạo xong" only when demo.py really rebuilt video.mp4 (job.rebuilt): else the old video is still on screen
     banner = notes.length
-      ? { kind: "warn", html: "Đã chạy xong nhưng chưa đủ người dẫn nói: video vẫn dùng ô góc hoặc ảnh minh hoạ ở những đoạn thiếu. Đoạn đã tạo được vẫn giữ lại, bấm Tạo lần nữa sẽ không tính tiền lại các đoạn đó." + log }
-      : { kind: "ok", html: "Đã tạo xong người dẫn nói. Xem lại video." };
-    say("Đã tạo xong người dẫn nói");
+      ? { kind: "warn", html: (job.rebuilt ? "Đã dựng lại video nhưng chưa đủ người dẫn nói: " : "Chưa tạo được người dẫn nói: ") + "video vẫn dùng ô góc hoặc ảnh minh hoạ ở những đoạn thiếu. Đoạn đã tạo được vẫn giữ lại, bấm Tạo lần nữa sẽ không tính tiền lại các đoạn đó." + log }
+      : job.rebuilt ? { kind: "ok", html: "Đã tạo xong người dẫn nói và dựng lại video. Xem lại video." }
+      : { kind: "warn", html: "Không có đoạn nào cần tạo thêm, video giữ nguyên." };
+    say(job.rebuilt ? "Đã tạo xong người dẫn nói" : "Không có gì cần tạo thêm");
+  } else if (job.error_kind === "lipsync_rebuild") {
+    banner = { kind: "bad", html: "Đã tạo người dẫn nói (đã tính tiền) nhưng chưa dựng lại được video. Bấm Dựng lại video, sẽ không tính tiền lại." + log };
+  } else if (job.error_kind === "price_changed") {
+    banner = { kind: "warn", html: "Giá đã đổi so với số bạn đã xác nhận nên máy chưa tạo gì, chưa tốn tiền. Bấm Tạo người dẫn nói lại để xem giá mới." + log };
   } else if (job.error_kind === "unvoiced") {
     banner = { kind: "bad", html: "Có câu vừa sửa chưa đọc lại. Bấm Dựng lại video trước, rồi tạo người dẫn nói. Chưa tốn tiền." + log };
   } else if (job.error_kind === "layout_not_ready") {
