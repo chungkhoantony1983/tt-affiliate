@@ -268,9 +268,15 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 
 ### M2m — Studio tra lại video đã duyệt sau khi Drive xoá bản trên máy (DR-0026, issue [#103](https://github.com/chungkhoantony1983/tt-affiliate/issues/103), 2026-12-12)
 
-- [ ] DR-0026 chờ duyệt. Gốc: `demo.move_to_drive` / `travel._move_to_drive` upload Drive xong thì `rmtree` thư mục; Studio `_folders()` chỉ liệt kê thư mục còn `video.mp4` → video đã duyệt biến mất khỏi tab "Đã duyệt"
-- [ ] Hướng chốt: trước khi xoá, ghi hồ sơ chữ vào `VIDEO_ROOT/_approved/<tên>/` (`script.json`, `post.txt`, `product.json`/`topic.json`/`facts.json`/`credits.txt` + `approved.json` có link Drive, giờ duyệt); ghi lỗi thì không xoá (C-0026-1). Studio hiện nhãn "Đã lưu trên Drive", chỉ xem. 0 lượt Gemini/Groq, $0; `app.html`/`api/creator.py` không đổi
-- [ ] Để sau: khôi phục hồ sơ cho video đã xoá trước đây từ Drive (Q-2 của DR-0026); nút xoá hồ sơ (Q-1). `approved.json` dùng được làm dấu "Drive OK" khi sửa [#59](https://github.com/chungkhoantony1983/tt-affiliate/issues/59)
+- [x] DR-0026 đã duyệt và làm xong trên nhánh `feat/issue-103-approved-archive` (chờ merge). Gốc: `demo.move_to_drive` / `travel._move_to_drive` upload Drive xong thì `rmtree` thư mục; Studio chỉ liệt kê thư mục còn trên máy → video đã duyệt biến mất khỏi tab "Đã duyệt"
+- [x] Trước khi xoá, máy ghi hồ sơ chữ vào `VIDEO_ROOT/_approved/<tên>/` (`script.json`, `post.txt`, `product.json`/`topic.json`/`facts.json`/`credits.txt` + `approved.json` có link Drive, giờ duyệt); ghi lỗi → `[ARCHIVE_FAILED]`, không xoá (C-0026-1). Studio: nhãn "Đã lưu trên Drive" trong tab "Đã duyệt", chỉ xem, nút "Mở video trên Drive" + "Chép chữ đăng kèm". 0 lượt Gemini/Groq, $0; `app.html`/`api/creator.py` không đổi. Tester D-1..D-12, E-1..E-4 PASS (DR-0026 § 13)
+- [ ] **[Bạn]** Khởi động lại Studio cổng 8000 sau khi merge; duyệt 1 video với Drive thật, kiểm hồ sơ ở `~/Documents/tiktok_video/_approved` và link mở đúng thư mục
+- [ ] Nợ: khôi phục hồ sơ cho video đã duyệt trước ngày triển khai từ Drive (Drive còn `script.json`, `post.txt`, `product.json`; cần token Drive, $0; Q-2). Nút xoá hồ sơ (Q-1), ảnh nhỏ cho hồ sơ (Q-3): chưa làm
+- [ ] Nợ: sửa [#59](https://github.com/chungkhoantony1983/tt-affiliate/issues/59) có thể dùng `_approved/<tên>/approved.json` làm dấu "Drive OK" (file chỉ có khi upload thành công)
+- [ ] Nợ: sau `[ARCHIVE_FAILED]` thư mục còn trên máy nhưng video đã lên Drive; bấm Duyệt lại ở luồng sản phẩm tải Drive lần nữa (`demo` không `replace_existing`) → có thể tạo thư mục Drive trùng (liên quan [#16](https://github.com/chungkhoantony1983/tt-affiliate/issues/16))
+- [ ] Nợ: link Drive ở banner job (`studio.html` ~dòng 2517, `job.drive_link`) chưa kiểm tiền tố `https://drive.google.com/` như trang hồ sơ. Rủi ro thấp (nguồn là log của `demo.py`)
+- [ ] Nợ (chore riêng, không nằm trong PR #103): miễn nhóm luật PDF SL-028/029/034/051 của `validate_rules.py` cho `backend/app/web/*.html` (Studio là trang web, không xuất PDF). Hiện mọi Edit trên `studio.html` bị hook chặn. Phải sửa ở SSoT nguồn của `/sync` vì `agent/scripts/sync.sh` ghi đè `hooks/`
+- [ ] Giao diện hoãn (MKTG): tooltip phân biệt "Đã duyệt" / "Đã lưu trên Drive"; thumbnail riêng cho thẻ hồ sơ; câu báo trong tab trống rằng video duyệt trước ngày triển khai chỉ tìm được trên Drive
 
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4

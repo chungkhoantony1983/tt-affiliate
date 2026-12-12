@@ -2,14 +2,14 @@
 
 | Mục | Nội dung |
 |-----|----------|
-| Trạng thái | 📋 Đề xuất |
+| Trạng thái | ✅ Đã duyệt, đã triển khai (nhánh `feat/issue-103-approved-archive`, chờ merge) |
 | Ngày | 2026-12-12 |
 | Đề xuất | BA |
-| Duyệt | (chờ người dùng) |
+| Duyệt | Người dùng, 2026-12-12 |
 | Issue | [#103](https://github.com/chungkhoantony1983/tt-affiliate/issues/103) · liên quan #59, #16, #55 |
 | Cấp | M (DR ngắn) |
 
-Số DR giữ theo skill `dr-draft` ngày 2026-12-12: đã fetch, số lớn nhất trên mọi ref/worktree là DR-0025 (đã lên `main`).
+Số DR giữ theo skill `dr-draft` ngày 2026-12-12: đã fetch, số lớn nhất trên mọi ref/worktree là DR-0025 (đã lên `main`). Quét lại trước khi merge (2026-12-12, đã fetch): DR-0026 chỉ có ở nhánh này, không trùng; DR-0027 đã lên `main`, DR-0028 ở worktree `issue-136`.
 
 ---
 
@@ -152,11 +152,11 @@ Việc 2–3 và 4–5 có thể làm song song (không sửa chung file), miễ
 
 | Tài liệu | Sửa gì | Xong |
 |----------|--------|------|
-| `docs/specs/architecture/capabilities/video-render.md` § Studio | Hồ sơ đã duyệt, nhãn `archived`, API chi tiết | ☐ |
-| `docs/specs/architecture/capabilities/travel-content.md` | Duyệt du lịch ghi hồ sơ trước khi xoá | ☐ |
-| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Bước Duyệt (dòng ~284): máy giữ hồ sơ; tab Đã duyệt → "Đã lưu trên Drive" → Mở trên Drive / Chép chữ đăng kèm; `[ARCHIVE_FAILED]` làm gì; xoá tay `_approved/` | ☐ |
-| `.claude/CLAUDE.md` | Luồng `move_to_drive`, mục Studio, Lưu ý về `app.html` | ☐ |
-| `TODO.md` | Mục backlog #103 (làm ngay), Kết quả sau khi xong, ghi chú cho #59 | ☐ (mục backlog đã thêm) |
+| `docs/specs/architecture/capabilities/video-render.md` § Studio | Hồ sơ đã duyệt, nhãn `archived`, API chi tiết | ☑ |
+| `docs/specs/architecture/capabilities/travel-content.md` | Duyệt du lịch ghi hồ sơ trước khi xoá | ☑ |
+| `docs/operations/huong-dan-van-hanh-hang-ngay.md` | Bước Duyệt (dòng ~284): máy giữ hồ sơ; tab Đã duyệt → "Đã lưu trên Drive" → Mở trên Drive / Chép chữ đăng kèm; `[ARCHIVE_FAILED]` làm gì; xoá tay `_approved/` | ☑ |
+| `.claude/CLAUDE.md` | Luồng `move_to_drive`, mục Studio, Lưu ý về `app.html` | ☑ |
+| `TODO.md` | Mục backlog #103 (làm ngay), Kết quả sau khi xong, ghi chú cho #59 | ☑ |
 | `.env.example` | Không đổi (không có biến mới) | — |
 
 ## 9. File thay đổi
@@ -226,13 +226,97 @@ Tự kiểm tối thiểu cho hàm trong `video_paths.py` (danh sách trắng, g
 
 | Mã | Câu hỏi | Đề xuất của BA | Trả lời |
 |----|---------|----------------|---------|
-| Q-1 | Có cần nút "Xoá khỏi danh sách" cho hồ sơ đã lưu Drive không? | Chưa cần; xoá tay thư mục trong `_approved/` khi muốn | |
-| Q-2 | Có cần khôi phục hồ sơ cho các video đã duyệt trước đây (lấy từ Drive) không? | Để sau, làm thành issue riêng nếu bạn hay cần tra video cũ | |
-| Q-3 | Hồ sơ có cần một ảnh nhỏ (khung hình đầu) để dễ nhận ra video không? Tốn thêm đĩa, $0 | Chưa, dùng tiêu đề + ô tìm trước | |
+| Q-1 | Có cần nút "Xoá khỏi danh sách" cho hồ sơ đã lưu Drive không? | Chưa cần; xoá tay thư mục trong `_approved/` khi muốn | Chưa làm (giữ đề xuất BA) |
+| Q-2 | Có cần khôi phục hồ sơ cho các video đã duyệt trước đây (lấy từ Drive) không? | Để sau, làm thành issue riêng nếu bạn hay cần tra video cũ | Chưa làm, ghi nợ `TODO.md` M2m |
+| Q-3 | Hồ sơ có cần một ảnh nhỏ (khung hình đầu) để dễ nhận ra video không? Tốn thêm đĩa, $0 | Chưa, dùng tiêu đề + ô tìm trước | Chưa làm (thẻ hồ sơ dùng biểu tượng, không ảnh) |
 
 ## 13. Kết quả
 
-(Điền sau khi Dev, Reviewer, Tech Lead, Tester, MKTG xong.)
+### 13.1 Việc đã làm (nhánh `feat/issue-103-approved-archive`)
+
+| # | Việc | Trạng thái |
+|---|------|------------|
+| 2 | `video_paths.py`: `APPROVED_DIR = "_approved"`, `ARCHIVE_FILES` (danh sách trắng 6 file), `archive_approved()` (ghi `.tmp_<tên>` → `os.replace`, lỗi thì dọn tmp, trả `False`), `archived_dirs()`, `find_archived()` + tự kiểm assert (`.venv/bin/python video_paths.py`) | Xong |
+| 3 | `demo.move_to_drive` và `travel._move_to_drive` gọi `archive_approved` sau upload OK; ghi lỗi → `[ARCHIVE_FAILED]`, giữ thư mục. `exercise.py` đi qua `demo.move_to_drive` nên cũng được phủ | Xong |
+| 4 | `api/studio.py`: `GET /videos` thêm mục `archived`, `GET /videos/{f}` trả chi tiết hồ sơ; thư mục thật có hồ sơ cùng tên thì thêm `drive_link` | Xong |
+| 5 | `studio.html`: nhãn "Đã lưu trên Drive", tab "Đã duyệt", trang chi tiết chỉ xem | Xong |
+| 6–9 | Reviewer, Tester, MKTG (chế độ 2) | Xong, xem dưới. Tech Lead: không chạy riêng; Reviewer đã soát thứ tự ghi/xoá, traversal, link Drive |
+
+Việc miễn hook SL-028/029/034/051 cho `backend/app/web/*.html` **không** nằm trong PR này (commit `7a0009d` đã gỡ khỏi nhánh). Cần issue + PR `chore/` riêng, sửa ở SSoT nguồn của `/sync` vì `agent/scripts/sync.sh` ghi đè `hooks/` (ghi ở `TODO.md` M2m).
+
+### 13.2 Reviewer (không có mức Chặn)
+
+| # | Mức | Góp ý | Xử lý |
+|---|-----|-------|-------|
+| 1 | Nên sửa | Miễn SL-028 cho `studio.html` trong `validate_rules.py` không đạt mục đích (SL-029 vẫn chặn), hook chạy từ repo gốc, `/sync` ghi đè, ngoài § 9 | Đã gỡ khỏi PR (`7a0009d`); việc riêng `chore/` |
+| 2 | Gợi ý | `[ARCHIVE_FAILED]` chỉ nằm trong log | Đã sửa (`8e1821c`): `GET /job` gom dòng `[ARCHIVE_FAILED] ` vào `notices`, banner hiện |
+| 3 | Gợi ý | `video_detail` quét thư mục nhiều lần | Đã sửa: gọi `_folders()` / `_failed_folders()` một lần |
+| 4 | Gợi ý | Thư mục thật "Tạo lỗi" (rmtree dở) che hồ sơ cùng tên | Đã sửa: hồ sơ thắng thư mục `create_failed` cùng tên, cả danh sách lẫn chi tiết |
+| 5 | Gợi ý | DR còn "Đề xuất" | Đã sửa (mục này) |
+| — | Ngoài phạm vi | Link Drive ở banner job (`studio.html` dòng ~2517, `job.drive_link`) không kiểm tiền tố `https://drive.google.com/` | Chưa sửa, ghi nợ `TODO.md` |
+
+### 13.3 Tester (nguyên văn `test103.md`)
+
+| ID | Kết quả | Bằng chứng |
+|----|---------|------------|
+| D-1 | PASS | demo.approve thật: _approved/<tên> có đúng approved.json, post.txt, product.json, script.json (thư mục gốc có audio_0.mp3, canh_1.png, video.mp4, _bo_x không bị chép); thư mục gốc đã xoá; sha256 script/product khớp bản gốc |
+| D-2 | PASS | {"drive_link":"https://drive.google.com/drive/folders/FAKE1","approved_at":"2026-12-12T17:41:23","kind":"product"} khớp regex |
+| D-3 | PASS (gate giả) | travel.approve đầy đủ -> write_post_kit -> _move_to_drive: rc=0, hồ sơ có approved.json, credits.txt, facts.json, post.txt, script.json, topic.json (clip_*, img_*, video không chép); kind=travel; thư mục gốc xoá. Các cổng missing_scenes/uses_subjects/unconfirmed_scenes/pending_claims/check_script/stale_facts bị giả (không có thư mục travel thật để dựng fixture hợp lệ); đường Drive/archive/xoá là code thật |
+| D-4 | PASS | demo: {'status':'drive_failed'}, không có _approved/<tên>, thư mục còn. Travel: rc=7 (EXIT_DRIVE_FAILED), thư mục còn, không hồ sơ |
+| D-5 | PASS | _approved là file: demo.approve in [ARCHIVE_FAILED], thư mục còn; travel (archive giả trả False): rc=0, thư mục còn; copy2 lỗi giữa chừng: trả False, không còn .tmp_* |
+| D-6 | PASS | keep-local (demo và travel keep_local): thư mục còn + hồ sơ có; Studio chỉ 1 mục (thư mục thật, label approved); chi tiết drive_link=https://drive.google.com/k |
+| D-7 | PASS | không DRIVE_FOLDER_ID: thư mục còn, không có _approved/<tên> |
+| D-8 | PASS | duyệt lại cùng tên: approved_at 17:41:23 -> 17:41:24, không lỗi, không .tmp_* |
+| D-9 | PASS | GET /videos có label archived, has_video false; GET chi tiết có title, post_text, drive_link, approved_at, lines (cả qua uvicorn thật) |
+| D-10 | PASS | PUT, render, approve, capcut, DELETE, files/script.json, video với tên hồ sơ: 404 hết (có X-Studio:1); listdir hồ sơ không đổi. Thêm: approve hồ sơ qua uvicorn 404, thiếu header 403 |
+| D-11 | PASS | evil symlink -> 404; ..%2F_trash -> 404; drive_link "javascript:alert(1)": detail drive_link=null, DOM (Playwright) không có nút Mở trên Drive, chỉ có link sản phẩm |
+| D-12 | PASS | 5 thư mục (approved, create_failed, layout, needs_images, view_only): GET /videos + từng chi tiết của main (git archive) == nhánh (bỏ drive_link) |
+| E-1 | PASS | POST /approve qua uvicorn + Drive giả: mục chuyển sang tab "Đã duyệt" (đếm 1), nhãn "Đã lưu trên Drive"; thư mục gốc xoá |
+| E-2 | PASS (Playwright headless) | không <video>; có ngày duyệt 12/12/2026, ô chữ đăng kèm readonly, "Chép chữ đăng kèm" chép "Cap Ca phe Test #x #y" (đúng), href Mở trên Drive = https://drive.google.com/drive/folders/E2EFAKE, lời từng cảnh, thanh nút #bar ẩn, không input sửa, không nút Xoá. Không lỗi console. Ảnh: e2_archived.png |
+| E-3 | PASS | tìm "ca phe" ra mục hồ sơ; "zzzz" -> "Không có video nào khớp." |
+| E-4 | PASS | /api/creator/videos của nhánh == main trên cùng dữ liệu có _approved (7 video); không tên hồ sơ nào lọt vào; api/creator.py không nằm trong diff |
+| Hồi quy nhãn | PASS | view_only, create_failed, approved, layout, needs_images giống main (D-12) |
+| Selfcheck | PASS | video_paths.py OK; selfcheck_layout ALL OK; selfcheck_motion ALL OK; script_review.py --selftest OK; thêm selfcheck_delete ALL OK, selfcheck_studio_job OK |
+
+Tester ghi thêm (nguyên văn ý):
+
+- Lỗi nhẹ: `script.json` trong hồ sơ có `caption` không phải chuỗi → `_title()` ném `AttributeError` → `GET /videos` trả 500. **Đã sửa** ở `8e1821c` (`str(...)` cho `caption`, `name`, `hashtags`).
+- Sau `[ARCHIVE_FAILED]` thư mục còn, video đã lên Drive, lệnh trả thành công (travel còn đánh Sheet `done`); duyệt lại sẽ tải Drive lần nữa (demo không `replace_existing`, có thể trùng thư mục Drive). Theo DR; ghi nợ `TODO.md`.
+- Người dùng tự kiểm: bố cục thật trên trình duyệt; duyệt 1 video với Drive thật; 1 video du lịch thật đi hết cổng duyệt; khởi động lại Studio (uvicorn cũ trên :8000 không có nhãn mới).
+
+Vòng test lại sau `8e1821c` (`test103b.md`, Tester, Playwright 390 px và 1280 px, VIDEO_ROOT tạm, không Gemini/Groq/Drive/Sheet thật): tất cả PASS.
+
+| Ca | Kết quả | Bằng chứng ngắn |
+|---|---|---|
+| Thẻ archived có dòng phụ "Video ở Drive, máy chỉ giữ chữ đăng kèm" | PASS | Cả 3 thẻ, không vỡ hay tràn |
+| Chi tiết có link Drive | PASS | "Duyệt ngày …", câu giải thích mới, nút "Mở video trên Drive" |
+| Chi tiết thiếu link | PASS | "Chưa có liên kết Drive, hãy tìm theo tên thư mục: …"; đúng cả khi `drive_link` là null hoặc `javascript:` |
+| Ô tìm khớp ở tab khác | PASS | "Có 1 video khớp ở tab Đã duyệt"; không khớp ở đâu thì chỉ "Không có video nào khớp." |
+| XSS (caption `<b>`, lời `<i>`, tên `<b>`) | PASS | Hiện nguyên chữ, không dialog, không lỗi trang |
+| Bố cục | PASS (máy) | Không cuộn ngang, chữ xuống dòng gọn |
+| `caption`/`hashtags`/`segments`/`name` sai kiểu | PASS | List và detail đều 200 |
+| `create_failed` trùng tên hồ sơ | PASS | 1 mục, nhãn `archived` |
+| `/job` notices có `[ARCHIVE_FAILED]` | PASS | Cả exit 0 và exit 7; log sạch thì notices rỗng (log dựng giả, chưa chạy job approve thật) |
+| Hồi quy selfcheck | PASS | `video_paths.py`, layout, motion, studio_job, delete |
+
+Chưa kiểm: banner Studio hiển thị `[ARCHIVE_FAILED]` ra sao (mới kiểm API trả đúng `notices`); nhãn view_only/create_failed/approved dựa vào D-12 vòng trước và selfcheck.
+
+### 13.4 MKTG (chế độ 2, đọc diff, chưa xem giao diện thật). Không có mức Chặn
+
+| # | Góp ý | Xử lý |
+|---|-------|-------|
+| 1 | Ô tìm chỉ lọc trong tab đang mở | Đã sửa: không khớp ở tab này thì báo "Có N video khớp ở tab <tên>" (hoặc "tab khác") |
+| 2 | Thẻ hồ sơ thiếu dòng phụ; thumbnail | Dòng phụ "Video ở Drive, máy chỉ giữ chữ đăng kèm": đã sửa. Thumbnail riêng (biểu tượng Drive): **hoãn** |
+| 3 | Câu giải thích thiếu lý do + việc tiếp theo | Đã sửa: "Sau khi duyệt, video được đưa lên Drive và xoá khỏi máy cho nhẹ. Muốn đăng lên TikTok: tải video từ Drive về, rồi dán chữ đăng kèm bên dưới." |
+| 4 | Không có link Drive thì không báo gì; nhãn nút | Đã sửa: "Chưa có liên kết Drive, hãy tìm theo tên thư mục: <tên>"; nút đổi thành **Mở video trên Drive** (tiền tố link lọc ở backend) |
+| 5 | Ngày duyệt chôn trong câu | Đã sửa: dòng riêng "Duyệt ngày …" |
+| 6 | Tooltip phân biệt "Đã duyệt" / "Đã lưu trên Drive" | **Hoãn** |
+| 7 | Câu "Muốn làm lại video này…" | Không làm |
+| 8 | Tab trống: báo video duyệt trước ngày triển khai không có hồ sơ | **Hoãn** trên giao diện; đã ghi vào hướng dẫn vận hành (Bước 5) |
+
+### 13.5 Câu hỏi mở
+
+Q-1, Q-2, Q-3: chưa làm (xem § 12). Q-2 ghi nợ ở `TODO.md` M2m.
 
 ## 14. Liên quan
 
