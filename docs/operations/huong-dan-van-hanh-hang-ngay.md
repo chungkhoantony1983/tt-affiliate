@@ -177,7 +177,7 @@ Khi đang soạn bố cục, các nút **Dựng lại video**, **Duyệt & lưu*
 - Video du lịch tạo trên Studio cũng có dải này ở trang video. Máy không soát lại nguồn: nhãn **Cần xem lời** của phần soát nguồn vẫn là riêng.
 - Không thấy dải nào: tính năng đang tắt. Muốn bật, nhờ người cài máy đặt `SCRIPT_REVIEW_AGENT=on` trong `.env` rồi tắt và mở lại Studio.
 
-**Bản nháp tạo nhầm**: Studio chưa có nút xoá. Bản nháp cứ để trong danh sách, không ảnh hưởng video khác. Nếu tạo từ dòng Sheet, ghi `skip` vào ô `status` của dòng đó.
+**Bản nháp tạo nhầm**: mở bản nháp → bấm **Xoá video** (cạnh tên video) → xác nhận. Máy chuyển thư mục vào `_trash`, lấy lại được (xem "Xoá video khỏi Studio" ở bước 5). Nếu tạo từ dòng Sheet, ghi thêm `skip` vào ô `status` của dòng đó để máy không làm lại.
 
 #### Cách 2: Chạy hàng loạt bằng lệnh Terminal (cách phụ)
 
@@ -350,7 +350,7 @@ Chuỗi mới phải soạn đủ cả ba phần trong giáo trình và được
 
 Máy dừng trước khi đọc giọng nếu chưa có clip, nên không tốn lượt Gemini.
 
-**3. Duyệt:** như bước 5 của video sản phẩm. Gõ `y` thì máy đánh dấu video đó đã làm và tải lên Drive vào `video_output/Bài tập - Bát Đoạn Cẩm/`. Gõ `n` thì sửa xong chạy lại không tốn lượt đọc giọng:
+**3. Duyệt:** hiện tại video bài tập **vẫn duyệt trên Terminal**: máy mở video và hỏi `y/n` ngay trong cửa sổ đang chạy lệnh (sắp chuyển lên Studio, việc #119). Gõ `y` thì máy đánh dấu video đó đã làm và tải lên Drive vào `video_output/Bài tập - Bát Đoạn Cẩm/`. Gõ `n` thì sửa xong chạy lại không tốn lượt đọc giọng:
 ```bash
 .venv/bin/python demo.py --exercise-rerender storage/videos/<thư mục vừa tạo>
 ```
@@ -377,7 +377,9 @@ Mỗi video trả lời **một câu hỏi thật của du khách** về Việt 
 
 ### Tạo video
 
-Chạy lệnh trong cửa sổ Terminal thứ hai (mục 4, bước 3), vẫn đang ở thư mục dự án. Mỗi lần chạy ra **một video**:
+**Cách 1 (trên Studio, không gõ lệnh):** **+ Tạo video mới** → ô **Du lịch Việt Nam** → chọn câu hỏi trong danh sách (các dòng tab Travel còn trống ô `status`) → bấm **Tạo video du lịch**. Máy làm luôn tới khi video vào mục **Chờ duyệt** (vài phút), không có bước soạn bố cục.
+
+**Cách 2 (lệnh):** chạy lệnh trong cửa sổ Terminal thứ hai (mục 4, bước 3), vẫn đang ở thư mục dự án. Mỗi lần chạy ra **một video**:
 ```bash
 .venv/bin/python demo.py --travel --sheet
 ```
@@ -424,6 +426,16 @@ Với visa, hộ chiếu, giấy tờ… máy không được dùng ảnh AI và
 4. **Đọc đối chiếu lời với câu trích** (mục trên).
 5. Làm checklist "Trước khi bấm Duyệt", rồi **Duyệt & lưu**, đăng như hướng dẫn cuối mục này.
 6. Máy báo lỗi giọng đọc (edge-tts chập chờn, `NoAudioReceived` hoặc hết giờ chờ): chờ vài phút rồi chạy lại lệnh, không tốn tiền.
+
+### Cho máy tự làm mỗi sáng (không bắt buộc)
+
+Máy tự làm **1 video du lịch lúc 07:00** mỗi ngày, tới **Chờ duyệt** rồi dừng. Máy **không** tự duyệt, không tải Drive, không gửi TikTok.
+
+- Bật (làm một lần, nhờ người phụ trách kỹ thuật nếu ngại gõ lệnh): `.venv/bin/python scripts/travel_daily.py --install`. Tắt: thay `--install` bằng `--uninstall`. Xem trước hôm nay máy sẽ làm câu nào mà chưa làm thật: `--dry-run`.
+- Máy lấy câu hỏi đầu tiên còn trống `status` trong tab Travel, như khi chạy tay.
+- Đang có từ **2 video du lịch Chờ duyệt** trở lên thì hôm đó máy không làm thêm, chỉ hiện thông báo góc màn hình. Duyệt bớt thì hôm sau máy làm tiếp.
+- Tab **Lich dang** (cùng file Google Sheet): dòng có ngày đăng là hôm nay thì máy hiện thông báo "Hôm nay đăng: <giờ> <câu hỏi>". Làm xong video cho một câu có trong tab này, máy ghi tên thư mục vào cột `video_folder` và đổi `status` thành `made`.
+- Lúc 07:00 máy đang ngủ thì làm khi máy thức dậy. Nhật ký ở `storage/studio-logs/travel-daily-*.log`.
 
 ### Lịch tuần đầu
 
@@ -582,7 +594,26 @@ Dùng khi muốn làm một video lẻ (ví dụ "Bát Đoạn Cẩm cho dân v�
 
 Khác video sản phẩm: không có cảnh "bấm giỏ hàng", không có giá, `post.txt` không có bước gắn sản phẩm, không xuất CapCut. Khi đăng **không** gắn sản phẩm. Vẫn bật nhãn **"Nội dung do AI tạo"**.
 
-Ô **Du lịch Việt Nam** trên Studio đang mờ ("Sắp có trên Studio"). Video du lịch vẫn làm theo mục 4c.
+Video du lịch tạo được trên Studio bằng ô **Du lịch Việt Nam** (xem mục 4c, "Tạo video").
+
+---
+
+## 4e. Video thơ Đường – Tống (không bán hàng)
+
+Video giải nghĩa một bài thơ: bàn tay viết chữ và vẽ trên nền giấy, giọng nam miền Bắc (edge-tts, miễn phí, không tốn lượt Gemini). Danh sách bài thơ do người phụ trách kỹ thuật soạn sẵn trong `content/poetry/poems.json`, máy không tự viết nội dung.
+
+Chạy trong cửa sổ Terminal thứ hai, ở thư mục dự án:
+```bash
+.venv/bin/python poetry.py --list                    # xem các bài và bài nào đã có video
+.venv/bin/python poetry.py --next                    # làm bài đầu tiên chưa có video
+.venv/bin/python poetry.py --poem <mã bài>           # làm một bài cụ thể (mã lấy từ --list)
+.venv/bin/python poetry.py --poem <mã bài> --force   # làm lại bài đã có video
+.venv/bin/python poetry.py --drive                   # tải mọi video thơ lên Google Drive (thư mục sport/)
+```
+
+- Video nằm ở `~/Documents/tiktok_video/sport/<ngày giờ>_tho-<mã bài>/` (có `video.mp4`, `post.txt`). Trên Studio, video thơ mang nhãn **Chỉ xem**: xem và xoá được, không có nút Duyệt, nên tự xem kỹ trước khi đăng.
+- `--drive` không xoá bản trên máy; video đã có trên Drive thì bỏ qua.
+- Đăng như video bài tập: **không** gắn sản phẩm, bật nhãn **"Nội dung do AI tạo"**, caption lấy trong `post.txt`.
 
 ---
 
