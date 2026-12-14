@@ -289,6 +289,14 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] Việc sau: Studio cho video bài tập (hiện "Chỉ xem", P4 chỉ bật được bằng cách sửa tay `script.json → presenter`); nối `PRESENTER_AUTO` / `presenter.default_setting` khi tạo video mới (cần người dùng đồng ý); cắt đầu chương theo ranh giới cụm từ; trường `eyes` trong JSON
 - [ ] Nợ kỹ thuật (Tech Lead): `_alpha_bands` chép ở `travel.py` + `exercise.py` → chuyển vào `presenter.py`; `PRESENTER_DIR/_cache` chưa có chính sách dọn (clip cũ theo khoá audio cũ); `split_filter` chưa `trim` nhánh phụ (+164 MB RAM, +11 % thời gian, chưa cần nếu máy ≥ 8 GB); Studio coi `PRESENTER_LIPSYNC=fake` là dùng được (không đặt `fake` trên máy nhà)
 
+### M2o — Studio tạo video du lịch bằng câu hỏi mới (DR-0028, issue [#136](https://github.com/chungkhoantony1983/tt-affiliate/issues/136), 2026-12-12)
+
+- [x] Ô "Du lịch Việt Nam" có chế độ "Nhập câu hỏi mới" (không cần Sheet) bên cạnh "Chọn từ tab Travel"; Studio kiểm link nguồn trước khi chạy, ghi CSV một dòng rồi chạy `demo.py --travel --csv`, chạy thẳng tới Chờ duyệt. `travel.py`/`demo.py` không đổi. $0, 0 lượt Gemini; 1–4 lượt Groq/video như `--travel --sheet`
+- [ ] **[Bạn]** Khởi động lại Studio cổng 8000 sau khi merge; tạo 1 video với câu "Do Canadians need a visa for Vietnam?" + link `https://travel.gc.ca/destinations/vietnam` (E-1 của DR-0028, tốn Groq free)
+- [ ] Nợ (R-2, Q-2): `scripts/travel_daily.py` chỉ đếm video chờ duyệt theo tab Travel, không thấy video tạo bằng câu hỏi mới. Mở issue nếu dùng cả lịch 07:00 lẫn form thường xuyên
+- [ ] Nợ (R-4): `travel_daily.py` chạy ngoài khoá job Studio, có thể dựng song song với job Studio (có từ #63)
+- [ ] Sau: soạn bố cục cho video du lịch (thêm/xoá/đổi chỗ cảnh), gộp với DR-0017 GĐ 3
+
 ### M3 — Đăng & học từ dữ liệu
 - [ ] Đăng tay 10 video đầu, gắn sản phẩm, ghi kết quả vào §4
 - [ ] Sau 2 tuần: rút ra ngách / kiểu hook / thời lượng thắng → cập nhật tiêu chí chấm điểm ở M1

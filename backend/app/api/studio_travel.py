@@ -15,9 +15,13 @@ Folder data format assumed:
                            fact_ids: [...], media: <index into media[]>, shares: <owner scene index>}],
                media: [{provider, id, page, author, license}]}
 """
+import csv
 import hashlib
 import json
+import os
 import re
+import tempfile
+import time
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -536,3 +540,149 @@ def apply_travel_edit(script: dict, topic: dict, edits: Optional[list]) -> bool:
                 seg.pop("claim_check", None)
                 needs_render = True
     return needs_render
+
+
+# ---------------- "new question" form (DR-0028): check, then hand demo.py a one-row CSV ----------------
+CODE = re.compile(r"^[a-z0-9-]{1,16}$")   # travel.CODE_RE
+HOOK_STYLES = ("", "question", "answer_first")   # C-0023-3
+CSV_KEEP_DAYS = 7
+
+
+def _profiles() -> Path:
+    return Path(os.environ.get("TRAVEL_PROFILE_DIR") or REPO_ROOT / "content" / "travel")
+
+
+def _codes(kind: str) -> list:
+    return sorted(p.stem for p in (_profiles() / kind).glob("*.json") if CODE.match(p.stem))
+
+
+def _sources(destination: str) -> list:
+    """[{domain, auto_fetch}] of one destination profile, in file order (travel.match_source takes the first)."""
+    data = _read_json(_profiles() / "destinations" / f"{destination}.json")
+    out = []
+    for src in (data.get("sources") if isinstance(data, dict) else None) or []:
+        if isinstance(src, dict) and isinstance(src.get("domain"), str):
+            out.append({"domain": src["domain"].lower(), "auto_fetch": src.get("auto_fetch") is not False})
+    return out
+
+
+def _pillars() -> dict:
+    data = _read_json(_profiles() / "pillars.json")
+    pillars = data.get("pillars") if isinstance(data, dict) else None
+    return {k: v for k, v in pillars.items() if isinstance(v, dict)} if isinstance(pillars, dict) else {}
+
+
+def _name(data: dict) -> str:
+    name = data.get("name")
+    return _s(name.get("vi")) if isinstance(name, dict) else ""
+
+
+def travel_options() -> dict:
+    """Choices of the form, read from content/travel/. A broken file is left out and named in warnings."""
+    warnings = []
+
+    def load(path: Path) -> dict:
+        data = _read_json(path)
+        if not isinstance(data, dict) or not data:
+            warnings.append(f"File {path.name} bị hỏng hoặc thiếu nên mục này không hiện.")
+            return {}
+        return data
+
+    def codes(kind: str) -> list:
+        return [c for c in _codes(kind) if load(_profiles() / kind / f"{c}.json")]
+
+    destinations = [{"code": c, "name": _name(_read_json(_profiles() / "destinations" / f"{c}.json")) or c}
+                    for c in codes("destinations")]
+    load(_profiles() / "pillars.json")
+    defaults = load(_profiles() / "defaults.json")
+    return {
+        "destinations": destinations,
+        "audiences": [{"code": c} for c in codes("audiences")],
+        "pillars": [{"code": k, "name": _name(v) or k, "examples": _s(v.get("examples"))} for k, v in _pillars().items()],
+        "series": [{"code": c} for c in codes("series")],
+        "defaults": {"destination": os.environ.get("TRAVEL_DESTINATION") or defaults.get("destination", ""),
+                     "audience": os.environ.get("TRAVEL_AUDIENCE") or defaults.get("audience", "")},
+        "sources": {d["code"]: _sources(d["code"]) for d in destinations},
+        "warnings": warnings,
+    }
+
+
+def check_create_input(fields: dict) -> dict:
+    """Form fields → one CSV row, or HTTP 400. No network, no Groq (C-0028-2); travel.py checks again."""
+    def bad(msg: str):
+        raise HTTPException(status_code=400, detail=msg)
+
+    v = {k: str(x or "").replace("\r\n", "\n").replace("\r", "\n").strip() for k, x in fields.items()}
+    question = v.get("question", "")
+    if not 10 <= len(question) <= 200 or len(question.splitlines()) != 1:
+        bad("Câu hỏi cần dài 10 đến 200 ký tự, viết trên một dòng.")
+    opts = travel_options()
+    for key, label in (("destination", "Điểm đến"), ("audience", "Người xem")):
+        v[key] = v.get(key) or opts["defaults"][key]
+        if v[key] not in [x["code"] for x in opts[key + "s"]]:
+            bad(f"{label} không hợp lệ.")
+    if v.get("pillar", "") not in _pillars():
+        bad("Hãy chọn một nhóm chủ đề.")
+    if v.get("series") and v["series"] not in [x["code"] for x in opts["series"]]:
+        bad("Loạt video không hợp lệ.")
+    if v.get("hook_style", "") not in HOOK_STYLES:
+        bad("Cách mở đầu không hợp lệ.")
+    if len(v.get("notes", "")) > 1000:
+        bad("Ghi chú cho AI dài quá 1000 ký tự.")
+
+    sources = opts["sources"][v["destination"]]
+    domains = [s["domain"] for s in sources]
+    place = next(x["name"] for x in opts["destinations"] if x["code"] == v["destination"])
+
+    def source_of(url: str) -> dict:
+        if not _host_ok(url, domains):
+            bad(f"Link {url[:200]} không nằm trong danh sách nguồn tin cậy cho {place}. "
+                "Hãy dùng trang chính thức (ví dụ trang của cơ quan nhà nước).")
+        host = urlsplit(url).hostname.lower()
+        return next(s for s in sources if host == s["domain"] or host.endswith("." + s["domain"]))
+
+    urls = [u.strip() for u in v.get("source_urls", "").split("\n") if u.strip()]
+    if len(urls) > 5 or any(len(u) > 500 for u in urls):
+        bad("Tối đa 5 link nguồn, mỗi link tối đa 500 ký tự.")
+    for url in urls:
+        src = source_of(url)
+        if not src["auto_fetch"]:
+            bad(f"Trang {src['domain']} chặn máy tải tự động. Mở trang bằng trình duyệt, chép câu cần dùng vào ô "
+                "Thông tin tự chép theo mẫu: câu tóm tắt | câu chép nguyên văn | link.")
+    v["source_urls"] = "\n".join(urls)
+
+    manual = v.get("facts_manual", "")
+    if len(manual) > 2000:
+        bad("Thông tin tự chép dài quá 2000 ký tự.")
+    facts = 0
+    for n, line in enumerate(manual.splitlines(), 1):
+        if not line.strip():
+            continue
+        parts = [p.strip() for p in line.split("|")]
+        if len(parts) < 3 or not parts[0] or len(parts[1]) < 10:
+            bad(f"Thông tin tự chép, dòng {n} chưa đúng mẫu: câu tóm tắt | câu chép nguyên văn "
+                "(ít nhất 10 ký tự) | link.")
+        source_of(parts[2])
+        facts += 1
+    if not urls and not facts:
+        bad("Cần ít nhất một link nguồn chính thức hoặc một dòng thông tin tự chép. Máy không tự tìm nguồn.")
+    return v
+
+
+def write_create_csv(folder: Path, row: dict) -> Path:
+    """A new file for every click (C-0028-3): a later request cannot change the input of a running job."""
+    from product_sources import TRAVEL_SHEET_COLUMNS   # root module; studio.py puts the root on sys.path
+
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("travel-input-*.csv"):
+        try:
+            if time.time() - old.stat().st_mtime > CSV_KEEP_DAYS * 86400:
+                old.unlink()
+        except OSError:
+            pass   # another request removed it first
+    fd, path = tempfile.mkstemp(prefix=f"travel-input-{datetime.now():%Y%m%d_%H%M%S}-", suffix=".csv", dir=folder)
+    with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
+        out = csv.DictWriter(f, TRAVEL_SHEET_COLUMNS)
+        out.writeheader()
+        out.writerow({k: row.get(k, "") for k in TRAVEL_SHEET_COLUMNS})   # no "status" field: stays empty
+    return Path(path)
