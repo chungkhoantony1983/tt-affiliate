@@ -263,6 +263,8 @@ Làm xong video, máy **không hỏi gì trên Terminal** nữa mà dừng lại
 
 > **Nhờ AI marketing xem trước (không bắt buộc, miễn phí):** trong Claude Code, gõ `/video-review`. AI xem từng video đang chờ duyệt rồi ghi nhận xét vào file `marketing-review.md` trong thư mục video: câu mở đầu có giữ chân người xem không, có câu nào nói quá hay không có nguồn không, chữ có bị nút TikTok che không, caption và hashtag ổn chưa. AI chỉ đề xuất. Muốn áp dụng, bạn trả lời đề xuất nào cần sửa, AI sẽ sửa và dựng lại video, nhưng **không tự duyệt**. AI không nghe được giọng đọc, nên bạn vẫn phải tự nghe.
 
+> **Video có người dẫn AI** (mục 4f): phải tick **Đã bật nhãn Nội dung do AI tạo khi đăng** ở thanh Duyệt thì mới Duyệt được.
+
 1. Chọn video có nhãn **Chờ duyệt đăng** ở danh sách bên trái. Video sai ý (sai cảnh, thiếu ý, thừa cảnh) thì bấm **Sửa bố cục** (xem Bước 3b) thay vì làm lại từ đầu.
 2. Xem hết video, nghe kỹ giọng đọc. Kiểm tra:
    - Lời nói đúng sự thật, không hứa quá mức, không bịa thông số.
@@ -626,6 +628,90 @@ Chạy trong cửa sổ Terminal thứ hai, ở thư mục dự án:
 - Video nằm ở `~/Documents/tiktok_video/sport/<ngày giờ>_tho-<mã bài>/` (có `video.mp4`, `post.txt`). Trên Studio, video thơ mang nhãn **Chỉ xem**: xem và xoá được, không có nút Duyệt, nên tự xem kỹ trước khi đăng.
 - `--drive` không xoá bản trên máy; video đã có trên Drive thì bỏ qua.
 - Đăng như video bài tập: **không** gắn sản phẩm, bật nhãn **"Nội dung do AI tạo"**, caption lấy trong `post.txt`.
+
+---
+
+## 4f. Người dẫn AI trong video (không bắt buộc)
+
+Người dẫn là một nhân vật do AI tạo, hiện trong video sản phẩm, chủ đề hoặc du lịch. Có hai kiểu:
+
+| Kiểu trên Studio | Trông thế nào | Tốn tiền? |
+|---|---|---|
+| **Ô góc (ảnh tĩnh, miễn phí)** | Ảnh tròn nhỏ của nhân vật ở góc màn hình | Không |
+| **Xen kẽ (người dẫn nói)** | Người dẫn mấp máy môi theo lời đọc, toàn màn hình ở đầu video và vài đoạn đầu chương, chia đôi màn hình ở cảnh 2 | Có, trả cho Hedra (dịch vụ làm môi khớp tiếng), chỉ khi bạn bấm nút và xác nhận |
+
+Hiện tại **chưa nạp tiền Hedra** nên kiểu Xen kẽ chưa tạo được người dẫn nói, video tự dùng ô góc. Dùng ô góc thì không tốn gì.
+
+### Chuẩn bị (làm một lần)
+
+1. Chép ảnh nhân vật vào thư mục `~/Documents/tiktok_video/_nguoi_dan/<mã nhân vật>/`, **giữ nguyên tên file**, không sửa ảnh:
+
+| Mã nhân vật | Dùng cho | Ảnh |
+|---|---|---|
+| `chang-trai-san-pham` | Video sản phẩm giọng nam | `IMG_6594.png`, `IMG_6600.png`, `IMG_6606.png` |
+| `co-trung-nien` | Video bài tập, mẹo, kiến thức (giọng nữ) | `IMG_6593.png`, `IMG_6602.png`, `IMG_6607.png` |
+| `co-gai-du-lich` | Video du lịch giọng nữ | `IMG_6595.png`, `IMG_6605.png` |
+| `chu-khi-cong` | Video bài tập hằng ngày (chưa bật được trên Studio) | `IMG_6604.png`, `IMG_6608.png` |
+
+2. Mở một video trên Studio, xem khung **Người dẫn AI**: chọn nhân vật thì phải thấy ảnh nhỏ. Thấy *"Máy chưa có ảnh của nhân vật này (hoặc ảnh đã bị đổi)"* thì ảnh chép sai chỗ, sai tên, hoặc đã bị sửa.
+
+Muốn thêm nhân vật mới: nhờ người phụ trách kỹ thuật dùng lệnh `/nguoi-dan them`.
+
+### Bật người dẫn cho một video
+
+1. Studio → mở video → khung **Người dẫn AI**.
+2. **Nhân vật**: chọn trong danh sách (chỉ hiện nhân vật hợp loại video). Chọn **Không dùng người dẫn** để tắt.
+3. Bấm một ảnh nhỏ để chọn ảnh, rồi chọn **Kiểu**: **Ô góc (ảnh tĩnh, miễn phí)** hoặc **Xen kẽ (người dẫn nói)**.
+4. Bấm **Dựng lại video**. Bước này không tốn tiền.
+
+Thông báo có thể gặp:
+
+| Thông báo | Nghĩa và cách làm |
+|---|---|
+| *Giọng đọc của video là giọng nam, còn nhân vật này là nữ…* (hoặc ngược lại) | Người dẫn sẽ không hiện. Chọn nhân vật khác hoặc tắt. Máy không tự đổi giọng. Video du lịch mặc định giọng nam nên cô gái du lịch thường không hiện |
+| *Chưa xác định được giọng đọc của video này là nam hay nữ…* | Người dẫn có thể không hiện. Chọn Ô góc rồi Dựng lại để xem thử |
+| *Chưa dùng được người dẫn nói, video dùng ô góc.* | Máy chưa cài Hedra (bình thường lúc này). Video dùng ô góc, miễn phí |
+| *Đang dùng ô góc vì chưa tạo người dẫn nói.* (cạnh nút Duyệt) | Bạn chọn Xen kẽ nhưng chưa tạo người dẫn nói. Duyệt được, video có ô góc |
+| *Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua…* (kèm số cảnh và câu) | Người dẫn AI không được nói "mình đã dùng", "mình hay bị", "mình khuyên bạn mua", "I visited"… Sửa các câu được nêu, bấm **Lưu**, **Dựng lại video**. Chưa sửa thì không Duyệt được |
+
+### Duyệt video có người dẫn
+
+Ở thanh Duyệt có ô **Đã bật nhãn Nội dung do AI tạo khi đăng**. Phải tick ô này thì nút Duyệt mới bấm được. Khi đăng trên điện thoại, **bắt buộc** bật nhãn **"Nội dung do AI tạo"** (trong Cài đặt khác). `post.txt` cũng có dòng nhắc này.
+
+### Tạo người dẫn nói (tốn tiền, chỉ khi đã nạp ví Hedra)
+
+Chỉ dùng được sau khi người phụ trách kỹ thuật đã cài Hedra (xem mục dưới). Mỗi video khoảng $0,50 (giá theo trang bên thứ ba, chưa kiểm), trần mặc định $10 mỗi tháng.
+
+1. Chọn nhân vật, kiểu **Xen kẽ (người dẫn nói)**, bấm **Dựng lại video** trước.
+2. Bấm **Tạo người dẫn nói (≈ $x)**. Máy ước lại giá rồi hiện hộp *"Sẽ trừ khoảng $x từ ví Hedra, còn $y trong tháng. Không hoàn tiền nếu lỗi giữa chừng. Có thể đợi tới 15 phút…"*.
+3. Bấm **Tạo** nếu đồng ý (**Huỷ** thì không tốn gì). Trên đầu trang hiện *"Đang tạo người dẫn nói… Đã xong k/n đoạn"*. Xong thì máy tự dựng lại video và báo *"Đã tạo xong người dẫn nói và dựng lại video"*.
+4. Xem lại video, rồi Duyệt như bình thường.
+
+| Thông báo | Cách làm |
+|---|---|
+| *Có câu vừa sửa chưa đọc lại. Bấm Dựng lại video trước…* | Bấm **Dựng lại video**, rồi bấm Tạo người dẫn nói lại. Chưa tốn tiền |
+| *Giá đã đổi so với số bạn đã xác nhận…* | Chưa tốn tiền. Bấm Tạo người dẫn nói lại để xem giá mới |
+| *Đã tạo người dẫn nói (đã tính tiền) nhưng chưa dựng lại được video…* | Bấm **Dựng lại video**. Không bị tính tiền lại |
+| *Chưa tạo xong người dẫn nói. Đoạn đã tạo được vẫn giữ lại…* hoặc quá giờ | Bấm Tạo lần nữa: các đoạn đã trả tiền không bị tính lại |
+| *Tháng này không đủ ngân sách để tạo thêm (cần ≈ $x, còn $y).* | Chưa tốn tiền, video vẫn dùng ô góc. Muốn tăng trần thì hỏi người phụ trách kỹ thuật |
+| *Không còn đoạn nào cần tạo thêm…* | Video đã đủ người dẫn nói, không cần làm gì |
+
+Sửa chữ trên video rồi dựng lại không tốn tiền. Sửa **lời đọc** của cảnh có người dẫn thì đoạn đó phải tạo lại (nút hiện số $ chỉ cho đoạn đó).
+
+### Video bài tập
+
+Video bài tập vẫn là **Chỉ xem** trên Studio, chưa có khung Người dẫn AI. Muốn có người dẫn cho bài tập thì nhờ người phụ trách kỹ thuật.
+
+### Dành cho người phụ trách kỹ thuật: cài Hedra trên máy nhà (khi người dùng đồng ý chi tiền)
+
+Máy cloud không gọi được Hedra; làm trên máy nhà.
+
+1. Người dùng nạp ví Hedra, đọc điều khoản dùng thương mại (DR-0025 § 12 Q-10), chốt trần tháng (Q-4).
+2. Trong `.env`: `PRESENTER_LIPSYNC=hedra`, `HEDRA_API_KEY=<khoá>`, `PRESENTER_BUDGET_USD=<trần>`. Không đặt `PRESENTER_LIPSYNC=fake` trên máy thật (đó là chế độ test, ra clip màu).
+3. **Dev-0** (≤ 1 giờ, ≤ $1): kiểm header (`HEDRA_AUTH_SCHEME`), model có khung dọc 9:16 (`PRESENTER_LIPSYNC_MODEL`), tên trường input (`HEDRA_INPUT_JSON`), giá mỗi giây (`HEDRA_PRICE_PER_S_USD`), số giây tối thiểu mỗi job (`HEDRA_MIN_BILLED_S`), thời gian chờ, job lỗi có bị trừ tiền không. Các biến này đang để mặc định chờ kiểm trong `.env.example`. Ghi số đo vào DR-0025 § 13.
+4. Xem giá một video ($0, không tải gì lên): `.venv/bin/python demo.py --presenter-lipsync <thư mục video> --estimate`.
+5. **E-7**: tạo người dẫn nói cho 1 video sản phẩm giọng nam (nhân vật `chang-trai-san-pham`) bằng nút trên Studio hoặc `.venv/bin/python demo.py --presenter-lipsync <thư mục video>`. Kiểm: môi khớp tiếng từ giây đầu, mặt rõ, chữ không che miệng, số $ trong `~/Documents/tiktok_video/_nguoi_dan/_spend.json` gần số ước. Lệch khung mặt thì sửa `crop`/`portrait`/`mouth` trong `content/presenters/<mã>.json` (skill `/nguoi-dan`).
+6. Khởi động lại Studio sau khi sửa `.env`.
 
 ---
 

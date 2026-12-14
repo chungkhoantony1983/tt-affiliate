@@ -1,6 +1,6 @@
 # Capability: presenter-overlay (người dẫn AI: xen kẽ có mấp máy môi, ô góc làm đường lùi)
 
-> **Trạng thái**: 📋 thiết kế theo DR-0025 (chờ duyệt, chưa có code). Sửa 2026-12-09: người dùng chọn `xen_ke` + lip-sync ngay; cập nhật theo góp ý Tech Lead + MKTG (DR § 13.1).
+> **Trạng thái**: ✅ code xong theo DR-0025 (2026-12-12, nhánh `claude/project-thread-p44lr7`). Chưa chạy Hedra thật: Dev-0 và E-7 chờ máy nhà (người dùng chưa chi tiền Hedra). Kết quả, lệch so với DR: DR-0025 § 13.
 > Quyết định và lý do: `docs/decision-records/DR-0025-nguoi-dan-o-goc-video.md`.
 >
 > **Vì sao là spec riêng**: người dẫn cắm vào **ba** bộ dựng (`video_motion.py` cho sản phẩm/chủ đề, `travel.py`,
@@ -48,23 +48,28 @@ Mặt to không bao giờ là ảnh tĩnh (C-0025-6).
 
 | Biến | Mặc định | Ý nghĩa |
 |------|----------|---------|
-| `PRESENTER_LIPSYNC` | `none` | `none` / `hedra` |
+| `PRESENTER_DIR` | trống = `VIDEO_ROOT/_nguoi_dan` | Ảnh nhân vật, `_cache/`, `_spend.json` |
+| `PRESENTER_AUTO` | `0` | Có trong `.env.example`, **chưa nối** vào tạo video mới |
+| `PRESENTER_LIPSYNC` | `none` | `none` / `hedra` / `fake` (provider giả trong tiến trình, chỉ để test; Studio coi là dùng được) |
 | `HEDRA_API_KEY` | — | Chỉ trong `.env`, không bao giờ in ra log (C-0025-9) |
-| `PRESENTER_LIPSYNC_MODEL` | chưa chốt (Dev-0) | Model id Hedra, không viết cứng |
+| `PRESENTER_LIPSYNC_MODEL` | trống = `character-3` (tạm, Dev-0) | Model id Hedra |
 | `PRESENTER_LIPSYNC_RES` | `720p` | 540p rẻ hơn nhưng mặt toàn màn hình mờ |
 | `PRESENTER_BUDGET_USD` | `10` (tạm, chờ người dùng xác nhận) | Trần chi mỗi tháng |
 | `PRESENTER_LIPSYNC_MAX_S` | `12` | Trần giây lip-sync mỗi video |
-| `PRESENTER_LIPSYNC_TIMEOUT_S` | `600` | Cho cả lệnh; nhỏ hơn timeout job Studio 1200 s |
+| `PRESENTER_LIPSYNC_TIMEOUT_S` | `600` | Cho cả lần tạo (gửi + chờ + tải), tính từ lúc lệnh bắt đầu, kẹp ≤ 900 s để còn chỗ dựng lại trong 1200 s của job Studio |
+| `HEDRA_BASE_URL`, `HEDRA_AUTH_SCHEME` (`key` \| `bearer` \| `x-api-key`), `HEDRA_INPUT_JSON`, `HEDRA_ESTIMATE_MODE` (`local` \| `api`), `HEDRA_PRICE_PER_S_USD`, `HEDRA_MIN_BILLED_S` | theo tài liệu Hedra v3 / bảng giá bên thứ ba | **Mặc định chờ Dev-0**, để comment trong `.env.example`. `local` = giá/giây × số giây, không gọi mạng |
 
-- **Chỉ tốn tiền ở một lệnh**: `demo.py --presenter-lipsync <thư mục>` (Studio: "Tạo người dẫn nói (≈ $x)" → ước lại giá → hộp xác nhận "Sẽ trừ ≈ $x, còn $y trong tháng, không hoàn tiền nếu lỗi giữa chừng, có thể đợi tới 10 phút" → tiến độ k/n). Dựng, duyệt, Sheet, launchd không bao giờ gọi Hedra (C-0025-7).
-- **Ước giá** `--estimate` ($0): không tải ảnh/audio lên (`/estimate` nếu Dev-0 thấy nhận chỉ thời lượng + độ phân giải, không thì giá mỗi giây từ `GET /v3/models/{model}` × số giây). Studio chạy như `--review`: tiến trình riêng, timeout 30 s, kết quả lưu `script.json → presenter_estimate` theo bộ khoá đoạn.
-- **Các bước**: `stage` → exit 9 → `clean_gemini_audio` → còn `line != audio_line` → **exit 13** (bấm Dựng lại video trước) → lập kế hoạch đoạn, tính khoá → bỏ đoạn có cache → đoạn có `pending` < 48 giờ: tải theo `job_id`, không tạo job mới → ước giá phần còn lại; giá + `pending` > ngân sách còn lại → 0 job, `[LIPSYNC_FALLBACK] budget` → `POST /v3/files` (ảnh `portrait` đã cắt, đoạn audio: sản phẩm/chủ đề `[0, L]`, travel/bài tập `[s0, s0+L]` theo `exercise._speech_bounds`) → `POST /v3/models/{model}` cho **mọi** đoạn, ghi sổ `pending` ngay sau mỗi lần → poll chung 5–10 s (`PRESENTER_LIPSYNC_TIMEOUT_S` chỉ tính phần chờ) → tải `outputs[].url` → `_cache/_tmp_<key>.mp4` → probe số khung → `os.replace` → sổ `done` → dựng. Hết giờ: clip xong vào cache, job còn lại giữ `pending`.
+- **Chỉ tốn tiền ở một lệnh**: `demo.py --presenter-lipsync <thư mục> [--max-usd X]` (Studio: "Tạo người dẫn nói (≈ $x)" → ước lại giá → hộp xác nhận "Sẽ trừ khoảng $x từ ví Hedra, còn $y trong tháng. Không hoàn tiền nếu lỗi giữa chừng. Có thể đợi tới 15 phút…" → `POST /videos/{f}/presenter/lipsync {confirm: true, usd}` → tiến độ "Đã xong k/n đoạn"). Giá lúc chạy > `usd` đã xác nhận quá 20 % → 0 job, exit 15. Dựng, duyệt, Sheet, launchd không bao giờ gọi Hedra (C-0025-7).
+- **Mã thoát** `--presenter-lipsync`: 0 = có kết quả (xem `status` trong dòng JSON cuối: `off`, `nothing`, `budget`, `ok`, `partial`, `needs_render`…); 4 = thư mục không phải sản phẩm/chủ đề/du lịch/bài tập; 9 = đang soạn bố cục; **13** = còn câu sửa chưa đọc lại; **14** = clip đã tạo (đã trả tiền) nhưng dựng lại lỗi, `needs_render` giữ, bấm Dựng lại không trả lại; **15** = giá đổi. Có clip mới → tự dựng lại (sản phẩm/chủ đề `render_only`, du lịch `travel.render_only`, bài tập `exercise.render_existing`), log `[LIPSYNC_REBUILT]`.
+- **Ước giá** `--estimate` ($0, **chỉ đọc**: không làm sạch audio, không ghi `script.json`; stdout đúng 1 dòng JSON): không tải ảnh/audio lên; mặc định `HEDRA_ESTIMATE_MODE=local`. Audio Gemini chưa làm sạch → `status: needs_render` (Studio 409 "Dựng lại video trước"). Studio (`POST /videos/{f}/presenter/estimate`): tiến trình riêng, khoá riêng, timeout 30 s, 409 khi đang có job cùng thư mục; lưu `script.json → presenter_estimate {keys, usd, remaining_usd, need, at}`, coi là cũ khi bộ khoá đổi.
+- **Các bước**: `stage` → exit 9 → `clean_gemini_audio` → còn `line != audio_line` → **exit 13** (bấm Dựng lại video trước) → lập kế hoạch đoạn, tính khoá → bỏ đoạn có cache → đoạn có `pending` < 48 giờ: tải theo `job_id`, không tạo job mới → ước giá phần còn lại; giá + `pending` > ngân sách còn lại → 0 job, `[LIPSYNC_FALLBACK] budget` → `POST /v3/files` (ảnh `portrait` đã cắt, đoạn audio: sản phẩm/chủ đề `[0, L]`, travel/bài tập `[s0, s0+L]` theo `exercise._speech_bounds`) → trong một `flock`: kiểm trần + ghi bản ghi `submitting` → `POST /v3/models/{model}` cho **mọi** đoạn, đổi sổ thành `pending` (lỗi HTTP → bỏ bản ghi; lỗi mạng → giữ `submitting`, 10 phút không gửi lại khoá đó, sau đó `lost`) → poll chung 5–10 s trong hạn chung → tải `outputs[].url` → `_cache/_tmp_<key>.mp4` → probe số khung → `os.replace` → sổ `done` → dựng. Hết giờ: clip xong vào cache, job còn lại giữ `pending`.
 - **Khoá cache**: `sha256(sha256 ảnh gốc + portrait + sha256 byte audio_N.mp3 + s0, L (ms) + model + res)`.
-- **Sổ chi** `PRESENTER_DIR/_spend.json` (một máy một sổ): `{"YYYY-MM": {"spent_usd", "jobs": [{at, folder, key, job_id, estimate, cost, status: pending|done|failed|lost}]}}`, đọc–kiểm–ghi trong `fcntl.flock`, ghi `_tmp_` + `os.replace`. Ngân sách còn lại = trần − `cost` (`done`) − `estimate` (`pending`, `lost`). `pending` quá 48 giờ → `lost` (Hedra xoá kết quả sau ~48 giờ, nguồn bên thứ ba) (C-0025-10).
+- **Sổ chi** `PRESENTER_DIR/_spend.json` (một máy một sổ): `{"YYYY-MM": {"spent_usd", "jobs": [{at, folder, key, job_id, estimate, cost, status: submitting|pending|done|failed|lost}]}}`, đọc–kiểm–ghi trong `fcntl.flock`, ghi `_tmp_` + `os.replace`. Ngân sách còn lại = trần − `cost` (`done`) − `estimate` (`pending`, `lost`). `pending` quá 48 giờ → `lost` (Hedra xoá kết quả sau ~48 giờ, nguồn bên thứ ba) (C-0025-10).
 - **HTTP**: lời gọi có khoá không theo redirect (như `travel._NoRedirect`); tải kết quả bằng client không header, có giới hạn byte; lỗi chỉ in mã HTTP + host, không in `str(exception)` chứa URL (C-0025-9).
 - Clip phát tốc độ 1,0, đổi sang fps bộ dựng (25; bài tập theo fps clip động tác, 24 với clip Gemini), `eof_action=pass`, bỏ tiếng của clip; tiếng video vẫn là `audio_N.mp3`.
 - Lỗi, `402`, quá giờ → đoạn đó không có clip, video vẫn dựng (C-0025-5).
-- Header auth (`Key` hay `Bearer`), khung dọc 9:16, giá tối thiểu mỗi job, thời gian chờ, miệng đã nói ở giây 0: kiểm ở Dev-0 (DR-0025 § 5).
+- Header auth (`Key` hay `Bearer`), khung dọc 9:16, tên trường input/phản hồi, giá tối thiểu mỗi job, job FAILED có bị trừ tiền không, thời gian chờ, miệng đã nói ở giây 0: kiểm ở Dev-0 (DR-0025 § 5), **chưa chạy** (2026-12-12).
+- File tạm `_presenter_portrait.png`, `_lip_*.wav` (thư mục video), `_cache/_tmp_*.mp4` quá 1 giờ được dọn ở đầu mỗi lần chạy.
 
 ## Nhân vật (`content/presenters/<id>.json`)
 
@@ -89,14 +94,16 @@ Mặt to không bao giờ là ảnh tĩnh (C-0025-6).
 ```
 
 - Không có trường này hoặc `on: false` = lệnh FFmpeg giống hệt trước DR.
-- Video mới: chỉ điền khi `PRESENTER_AUTO=1` và có đúng một nhân vật hợp `applies_to` + giới tính giọng.
+- Video mới: thiết kế là chỉ điền khi `PRESENTER_AUTO=1` và có đúng một nhân vật hợp; **chưa nối** (`presenter.default_setting` chưa được gọi), nên hiện chỉ bật bằng Studio.
+- Studio có ô "Người dẫn AI" cho sản phẩm, chủ đề, du lịch. Bài tập vẫn "Chỉ xem": muốn có người dẫn phải sửa tay `script.json → presenter` rồi chạy `demo.py --presenter-lipsync` (việc sau: mở bài tập trên Studio).
+- Khoá máy ghi khi dựng: `presenter_pieces` (kế hoạch, có cả khi lùi về `goc`), `presenter_layout` (`xen_ke` \| `goc` của lần dựng cuối, dùng cho dòng nhãn AI), `presenter_claims`. Tắt người dẫn → xoá cả ba.
 - Đổi trên Studio (`PUT /api/studio/videos/{folder}` trường `presenter`) rồi "Dựng lại video" (`--render-only`, 0 TTS, 0 lượt Hedra).
 
 ## Luật chung
 
-1. **Giọng**: sản phẩm/chủ đề/bài tập so `voice_persona` (`nu_nam` = nữ, `nam_bac` = nam); du lịch so `script.json → voice` với `audiences/<mã>.json → voices.edge.<gender>.voice`. Lệch → `[PRESENTER_SKIPPED] voice_mismatch`. Máy không tự đổi giọng; du lịch có P1 thì Studio có thể đưa nút "Đổi sang giọng nữ (miễn phí)" (edge, chờ DR-0025 § 12 Q-5).
+1. **Giọng**: sản phẩm/chủ đề/bài tập so `voice_persona` (`nu_nam` = nữ, `nam_bac` = nam); du lịch so `script.json → voice` với `audiences/<mã>.json → voices.edge.<gender>.voice`. Lệch → `[PRESENTER_SKIPPED] voice_mismatch`. Không xác định được giới tính → `[PRESENTER_SKIPPED] voice_unknown`. Máy không tự đổi giọng; nút "Đổi sang giọng nữ (miễn phí)" **không làm** (DR-0025 § 12 Q-5 chưa trả lời).
 2. **`goc`**: ô nằm trong vùng an toàn DR-0003 (`y` 240–1570, `x` 60–1020, `x ≤ 890` khi `y ≥ 1000`) và không giao khung chữ nào; không ô nào hợp → `[PRESENTER_HIDDEN] scene=N`.
-3. **Lỗi**: thiếu ảnh, lệch hash, JSON hỏng, `id` lạ → không người dẫn, `[PRESENTER_SKIPPED] <lý do>`, dựng vẫn thành công.
+3. **Lỗi**: thiếu ảnh, lệch hash, JSON hỏng, `id` lạ, `crop`/`portrait`/`mouth` vượt cỡ ảnh thật (`bad_image_box`) → không người dẫn, `[PRESENTER_SKIPPED] <lý do>`, dựng vẫn thành công. FFmpeg lỗi khi dựng có người dẫn → `[PRESENTER_SKIPPED] render_failed`, dựng lại không người dẫn (cả 3 bộ dựng).
 4. **Lời**: có người dẫn mà câu ngôi thứ nhất số ít nói trải nghiệm, cảm nhận hoặc khuyên mua ("mình đã dùng", "mình hay bị", "mình từng", "mình rất thích", "mình khuyên bạn mua", "I love", "I recommend", "I visited"…; danh sách `CLAIM_PATTERNS` + ngoại lệ như "cơ thể mình" trong `presenter.py`) → `[PRESENTER_CLAIM]`, Duyệt 409 / `--approve` exit 4 tới khi sửa lời.
 5. **Nhãn AI**: `post.txt` có dòng "Video có người dẫn do AI tạo … BẮT BUỘC bật nhãn 'Nội dung do AI tạo'"; Studio chỉ cho Duyệt khi đã tick "Đã bật nhãn Nội dung do AI tạo khi đăng" (`ai_label_ack`, thiếu → 409; C-0025-11).
 6. **Không có người dẫn**: video thơ, CapCut, `app.html`; cảnh `story` không có mặt to.
@@ -117,4 +124,5 @@ Một cách cho cả 3 bộ dựng: clip mặt chồng lên **nền cảnh** v�
 
 - `scripts/selfcheck_presenter.py` (ảnh giả, provider giả): kế hoạch đoạn 4 loại, trần rải đều, ô miệng, vị trí `goc`, lỗi ảnh/hash/JSON, ngân sách tính cả `pending`, chạy lại sau khi bị ngắt không tạo job mới, cache cụt, redirect, `CLAIM_PATTERNS`, không lộ khoá.
 - Khung hình: `scripts/review_frames.py <thư mục>`; dựng trên bản sao bằng skill `sandbox-render`.
+- `scripts/selfcheck_presenter_render.py` (sản phẩm/chủ đề: lệnh nối = `main` khi tắt, exit 9/13/14/15, estimate chỉ đọc, khung hình), `scripts/selfcheck_presenter_travel_ex.py` (du lịch + bài tập: lệnh FFmpeg và sha256 `video.mp4` = `origin/main` khi tắt, lip-sync khớp khoá bộ dựng, claims), `scripts/selfcheck_studio_presenter.py` (API Studio, TestClient).
 - Thêm nhân vật, bật cho một video: skill `/nguoi-dan` (`agent/commands/nguoi-dan.md`).

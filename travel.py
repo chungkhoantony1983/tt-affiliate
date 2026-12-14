@@ -2341,18 +2341,50 @@ def source_names(script: dict, facts: list) -> list:
     return list(dict.fromkeys(by_id[i]["source_name"] for i in ids if i in by_id))
 
 
-def _base_overlay(seg: dict, script: dict, facts: list, snap: dict, media: dict):
-    """Full-frame RGBA: darkening at the top and bottom, big text, outro block, photo credit."""
+def _alpha_bands(img, gap: int = 24, pad: int = 6) -> list:
+    """Boxes (x0, y0, x1, y1) of the text blocks on a transparent layer: rows with ink, split where a gap of
+    >= `gap` empty rows separates them (DR-0025 Q-6: text boxes for the presenter's mouth check)."""
+    a = img.getchannel("A")
+    w, h = a.size
+    bands, start, last = [], None, None
+    for y in range(h):
+        if a.crop((0, y, w, y + 1)).getbbox():
+            if start is None:
+                start = y
+            elif y - last > gap:
+                bands.append((start, last))
+                start = y
+            last = y
+    if start is not None:
+        bands.append((start, last))
+    boxes = []
+    for y0, y1 in bands:
+        bb = a.crop((0, y0, w, y1 + 1)).getbbox()
+        boxes.append((max(bb[0] - pad, 0), max(y0 - pad, 0), min(bb[2] + pad, w), min(y1 + 1 + pad, h)))
+    return boxes
+
+
+def _base_overlay(seg: dict, script: dict, facts: list, snap: dict, media: dict, dark: bool = True,
+                  parts: bool = False):
+    """Full-frame RGBA: darkening at the top and bottom, big text, outro block, photo credit.
+    dark=False leaves out the two dark bands (used while the presenter's face is on screen, DR-0025 D-33).
+    parts=True -> (image with bands, text boxes, image without bands); text boxes come from the band-free layer
+    because the bands span the whole frame width and would hide the mouth everywhere."""
     from PIL import Image, ImageDraw
 
+    if parts:
+        full = _base_overlay(seg, script, facts, snap, media)
+        bare = _base_overlay(seg, script, facts, snap, media, dark=False)
+        return full, _alpha_bands(bare), bare
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     if media and media["provider"] == "card" and seg["kind"] not in END_KINDS:   # already text: no second headline
         return img
-    for y in range(0, 640):
-        d.line([(0, y), (W, y)], fill=(0, 0, 0, int(165 * (1 - y / 640))))
-    for y in range(1200, H):
-        d.line([(0, y), (W, y)], fill=(0, 0, 0, int(185 * min((y - 1200) / 260, 1))))
+    if dark:
+        for y in range(0, 640):
+            d.line([(0, y), (W, y)], fill=(0, 0, 0, int(165 * (1 - y / 640))))
+        for y in range(1200, H):
+            d.line([(0, y), (W, y)], fill=(0, 0, 0, int(185 * min((y - 1200) / 260, 1))))
     labels = snap["audience"]["labels"]
     if seg["text"]:
         demo._text_block(d, seg["text"], 230, demo._font(BIG_SIZE), max_w=W - 140, stroke=6, gap=18)
@@ -2406,9 +2438,12 @@ _STILL_MOVES = [("min(1+0.0006*on,1.12)", "(ih-ih/zoom)/2"), ("max(1.14-0.0006*o
 _VIDEO_ZOOMS = [1.0, 1.12, 1.22]
 
 
-def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, draw, dest, temp, use: int = 0) -> tuple:
+def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, draw, dest, temp, use: int = 0,
+                  face: dict = None, goc: dict = None) -> tuple:
     """One scene -> silent mp4 of exactly `dur` seconds: media covering the frame (scaled to 1080 first),
-    dark gradients, big text, subtitle pieces switched on and off by time. Returns (note, subtitle pieces)."""
+    dark gradients, big text, subtitle pieces switched on and off by time. Returns (note, subtitle pieces).
+    face / goc (DR-0025): the presenter's lip-sync clip under every text layer for its first seconds
+    ({"piece", "plan", "bare"}), or the corner still ({"still", "ring", "placement", "size", "shape"}); None = as before."""
     from PIL import Image, ImageDraw
 
     # subtitles_vi=false only keeps them off the video: the operator still reads them on Studio (DR-0015 § 4.9)
@@ -2451,8 +2486,23 @@ def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, d
     _base_overlay(seg, script, facts, snap, m).save(base_png)
     temp.append(base_png)
     inputs += ["-i", str(base_png)]   # single frame, overlay repeats it (no queue of RGBA frames)
-    filters.append(f"[c][{k}:v]overlay=0:0:format=auto[o0]")
-    k += 1
+    if face:
+        # face clip right after [c], under the dark bands and every text; no dark bands while the face shows
+        import presenter
+
+        piece, secs = face["piece"], face["piece"]["seconds"]
+        bare_png = out_dir / f"_scene_{i}_bare.png"
+        face["bare"].save(bare_png)
+        temp.append(bare_png)
+        inputs += ["-i", str(bare_png), "-i", str(piece["clip"])]
+        filters += presenter.piece_filter(piece, face["plan"], f"{k + 2}:v", "c", "cf", FPS, f"p{i}")
+        filters.append(f"[cf][{k}:v]overlay=0:0:enable='gte(t,{secs:.3f})':format=auto[od]")
+        filters.append(f"[od][{k + 1}:v]overlay=0:0:enable='lt(t,{secs:.3f})':format=auto[o0]")
+        k += 3
+        note += f" + presenter {piece['mode']} {secs:g}s"
+    else:
+        filters.append(f"[c][{k}:v]overlay=0:0:format=auto[o0]")
+        k += 1
     cur = "o0"
     chunks = subtitle_chunks(seg, langs, fonts, draw, STORY_SUB_WORDS if script.get("format") == "story" else 0)
     total_w = sum(c["weight"] for c in chunks)
@@ -2469,6 +2519,16 @@ def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, d
         filters.append(f"[{cur}][{k}:v]overlay=0:{SUB_Y}:enable='between(t,{t0:.3f},{t1:.3f})':format=auto[{nxt}]")
         cur = nxt
         k += 1
+    if goc:
+        import presenter
+
+        inputs += ["-loop", "1", "-framerate", str(FPS), "-i", str(goc["still"]),
+                   "-loop", "1", "-framerate", str(FPS), "-i", str(goc["ring"])]
+        filters += presenter.goc_filter(cur, f"{k}:v", "pgo", [goc["placement"]], {i: (0.0, dur)}, goc["size"],
+                                        f"{k + 1}:v", [(0.0, speech)])
+        cur = "pgo"
+        k += 2
+        note += " + presenter corner"
     filters.append(f"[{cur}]format=yuv420p,fps={FPS}[v]")
     # Few threads on purpose: x264 on a many-core machine keeps one 1080x1920 frame per thread in flight (~1 GB)
     _ffmpeg([demo._ffmpeg_bin(), "-y", "-v", "error", "-filter_threads", "2", "-filter_complex_threads", "2",
@@ -2477,6 +2537,84 @@ def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, d
              "-crf", "21",
              "-pix_fmt", "yuv420p", str(dest)])
     return note, len(chunks)
+
+
+def _scene_timing(segs: list, out_dir: Path) -> tuple:
+    """([(speech start, speech end)], [scene seconds]) of every scene: the one place that decides how long a
+    scene lasts (used by render() and by presenter_scenes(), so both see the same lengths)."""
+    n = len(segs)
+    bounds, durs = [], []
+    for i, seg in enumerate(segs):
+        audio = out_dir / f"audio_{i}.mp3"
+        if not audio.is_file():
+            raise ValueError(f"Thiếu {audio.name}: dựng lại để đọc câu này")
+        s0, s1 = _speech_bounds(audio, seg["duration"])
+        bounds.append((s0, s1))
+        durs.append(round((s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0), 3))
+    return bounds, durs
+
+
+def _presenter_scene_data(script: dict, facts: list, snap: dict, out_dir: Path, bounds: list, durs: list) -> tuple:
+    """(scenes for presenter.build_plan, text boxes per scene, text layers without dark bands, voice gender)."""
+    import presenter
+
+    segs, media = script["segments"], script["media"]
+    edge = {g: v.get("voice") for g, v in ((snap["audience"].get("voices") or {}).get("edge") or {}).items()
+            if isinstance(v, dict)}
+    scenes, boxes, bare = [], {}, {}
+    for i, seg in enumerate(segs):
+        m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
+        _, tb, nodark = _base_overlay(seg, script, facts, snap, m, parts=True)
+        boxes[i], bare[i] = tb, nodark
+        scenes.append({"kind": seg["kind"], "beat": seg.get("beat"), "duration": durs[i], "s0": bounds[i][0],
+                       "audio": out_dir / f"audio_{i}.mp3",
+                       "card": bool(m and m["provider"] == "card" and seg["kind"] not in END_KINDS)})
+    return scenes, boxes, bare, presenter.voice_gender("travel", script, edge)
+
+
+def presenter_scenes(d: Path) -> dict:
+    """DR-0025: what presenter.build_plan needs for a built travel folder (demo.py --presenter-lipsync): the same
+    scenes, lengths and text boxes render() uses, so the lip-sync clips it pays for are the ones the render finds
+    in the cache. Raises ValueError (Vietnamese) when the folder is too old or has no audio."""
+    topic, script, facts = _load_dir(d)
+    bounds, durs = _scene_timing(script["segments"], d)
+    scenes, boxes, _bare, gender = _presenter_scene_data(script, facts, topic["profile_snapshot"], d, bounds, durs)
+    return {"script": script, "kind": "travel", "scenes": scenes, "boxes": boxes, "gender": gender, "fps": FPS}
+
+
+def _presenter_drop(script: dict) -> None:
+    for key in ("presenter_pieces", "presenter_layout", "presenter_claims"):
+        script.pop(key, None)
+
+
+def _presenter_setup(script: dict, facts: list, snap: dict, out_dir: Path, bounds: list, durs: list) -> tuple:
+    """DR-0025: (plan, bare overlays, goc inputs) for this render. Presenter off (no `presenter` or on=false)
+    -> (None, {}, {}) and nothing else is computed, so the FFmpeg commands stay exactly as before (D-11).
+    Presenter problems come back as plan.messages / no plan; the caller also catches anything unexpected (C-0025-5)."""
+    setting = script.get("presenter")
+    _presenter_drop(script)
+    if not isinstance(setting, dict) or not setting.get("on"):
+        return None, {}, {}
+    import presenter
+
+    scenes, boxes, bare, gender = _presenter_scene_data(script, facts, snap, out_dir, bounds, durs)
+    plan = presenter.build_plan(out_dir, script, "travel", scenes, boxes, gender, FPS)
+    for msg in plan.messages:
+        log(f"   {msg}")
+    if not plan.active:
+        return plan, {}, {}
+    script["presenter_pieces"] = plan.to_json()
+    script["presenter_layout"] = plan.layout
+    script["presenter_claims"] = presenter.report_claims(script["segments"], log)   # Q-17 / C-0025-1
+    inputs = {}
+    if plan.layout == "goc":
+        size = int(plan.presenter.get("size", 300))
+        shape = plan.presenter.get("shape", "circle")
+        still = presenter.goc_png(plan.presenter, plan.image_index, out_dir / "_pgoc.png", size)
+        ring = presenter.goc_ring_png(size, out_dir / "_pgoc_ring.png", shape)
+        inputs = {"still": still, "ring": ring, "size": size,
+                  "by_scene": {p["scene"]: p for p in plan.goc if p["position"]}}
+    return plan, bare, inputs
 
 
 def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
@@ -2539,22 +2677,45 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
     plan, temp, scene_files = [], [], []
     log(f"🎬 Rendering travel video ({n} scenes, {len(media)} media), one scene at a time...")
     try:
+        bounds, durs = _scene_timing(segs, out_dir)
         for i, seg in enumerate(segs):
-            audio = out_dir / f"audio_{i}.mp3"
-            if not audio.is_file():
-                raise ValueError(f"Thiếu {audio.name}: dựng lại để đọc câu này")
-            s0, s1 = _speech_bounds(audio, seg["duration"])
-            dur = (s1 - s0) + demo.GAP + (demo.END_HOLD if i == n - 1 else 0)
-            seg["scene_dur"], seg["speech_trim"] = round(dur, 3), [round(s0, 3), round(s1, 3)]
-            plan.append((s0, s1))
-            m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
-            scene_mp4 = out_dir / f"_scene_{i}.mp4"
-            temp.append(scene_mp4)
-            use = sum(1 for s in segs[:i] if m and s.get("media") == seg.get("media"))
-            note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw, scene_mp4,
-                                         temp, use)
-            scene_files.append(scene_mp4)
-            log(f"   Scene {i + 1} [{seg['kind']}]: {dur:.1f}s  {note}  ({pieces} subtitle piece(s))")
+            seg["scene_dur"], seg["speech_trim"] = durs[i], [round(bounds[i][0], 3), round(bounds[i][1], 3)]
+            plan.append(bounds[i])
+        try:
+            pres_plan, bare, pgoc = _presenter_setup(script, facts, snap, out_dir, plan, [s["scene_dur"] for s in segs])
+        except Exception as e:   # a broken presenter setup must not stop the video (C-0025-5)
+            log(f"   [PRESENTER_SKIPPED] error ({type(e).__name__})")
+            _presenter_drop(script)
+            pres_plan, bare, pgoc = None, {}, {}
+        temp += [out_dir / "_pgoc.png", out_dir / "_pgoc_ring.png"] if pgoc else []
+
+        def build_scenes(pres_plan, bare, pgoc):
+            for i, seg in enumerate(segs):
+                s0, s1 = plan[i]
+                dur = seg["scene_dur"]
+                m = None if seg.get("media_flag") == "missing" else media[seg["media"]]
+                scene_mp4 = out_dir / f"_scene_{i}.mp4"
+                temp.append(scene_mp4)
+                use = sum(1 for s in segs[:i] if m and s.get("media") == seg.get("media"))
+                piece = pres_plan.piece_for(i) if pres_plan and pres_plan.layout == "xen_ke" else None
+                face = {"piece": piece, "plan": pres_plan, "bare": bare[i]} if piece else None
+                place = pgoc.get("by_scene", {}).get(i)
+                goc = {"still": pgoc["still"], "ring": pgoc["ring"], "size": pgoc["size"], "placement": place,
+                       "shape": pres_plan.presenter.get("shape", "circle")} if place else None
+                note, pieces = _render_scene(i, seg, m, script, facts, snap, out_dir, dur, s1 - s0, fonts, draw,
+                                             scene_mp4, temp, use, face, goc)
+                scene_files.append(scene_mp4)
+                log(f"   Scene {i + 1} [{seg['kind']}]: {dur:.1f}s  {note}  ({pieces} subtitle piece(s))")
+
+        try:
+            build_scenes(pres_plan, bare, pgoc)
+        except Exception:
+            if pres_plan is None or not pres_plan.active:
+                raise
+            log("   [PRESENTER_SKIPPED] render_failed: building the video without the presenter")   # C-0025-5
+            _presenter_drop(script)
+            scene_files.clear()
+            build_scenes(None, {}, {})
         # Join: video copied scene after scene (hard cuts, nothing buffered); audio joined in one filter so it has no gaps
         listing = out_dir / "_scenes.txt"
         listing.write_text("".join(f"file '{p.name}'\n" for p in scene_files), encoding="utf-8")
@@ -2640,6 +2801,8 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
     own_scenes = [str(n) for n, s in enumerate(script["segments"], 1)
                   if isinstance(s.get("media"), int) and media[s["media"]]["provider"] == "own"]
     own_line = ("\n=== GHI CÔNG ẢNH (dán vào cuối lời giới thiệu (caption) khi đăng) ===\nSome photos taken by the creator.\n" if own_scenes else "")
+    import presenter
+    presenter_line = presenter.post_line(script)
     ai_label = (f"[ ] Giọng đọc máy và ảnh AI ở cảnh {', '.join(ai_scenes)}: BẮT BUỘC bật nhãn 'Nội dung do AI tạo' "
                 f"(Cài đặt khác)\n" if ai_scenes
                 else "[ ] Cài đặt khác → BẬT nhãn 'Nội dung do AI tạo' (giọng đọc máy)\n")
@@ -2657,6 +2820,7 @@ def write_post_kit(out_dir: Path, script: dict, facts: list, snap: dict) -> Path
         "[ ] Dán caption ở trên\n"
         "[ ] KHÔNG gắn sản phẩm / giỏ hàng (video này không bán hàng)\n"
         + ai_label
+        + presenter_line
         + ("[ ] Dán credits ở trên vào bình luận ghim (có ảnh CC BY / BY-SA)\n" if cc else "")
         + "[ ] Đăng → ghi lại số liệu 48 giờ sau vào TODO.md\n"
         + f"\nKiểu mở đầu (hook_style): {script.get('hook_style') or 'question'}. Ghi vào TODO.md § 4 khi đăng.\n",
@@ -2792,6 +2956,10 @@ def approve(d: Path, keep_local: bool = False) -> int:
     snap = topic["profile_snapshot"]
     if script.get("needs_render") or not (d / "video.mp4").is_file():
         log("❌ The video is older than the latest edits — render it again before approving")
+        return EXIT_NOT_READY
+    import presenter
+    if presenter.has_presenter(script) and presenter.report_claims(script["segments"], log):   # C-0025-1 / Q-17
+        log("❌ Video có người dẫn mà lời kể trải nghiệm cá nhân (xem [PRESENTER_CLAIM] ở trên): sửa lời rồi dựng lại")
         return EXIT_NOT_READY
     missing = missing_scenes(script)
     if missing or (d / "prompts.txt").is_file():

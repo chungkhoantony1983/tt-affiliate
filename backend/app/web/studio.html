@@ -222,6 +222,12 @@ textarea { resize: vertical; min-height: 64px; }
 input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
   outline: 2px solid var(--focus); outline-offset: 2px; }
 .hint { font-size: var(--fs-note); color: var(--muted); margin-top: var(--sp-1); line-height: 1.45; }
+.pres-thumbs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.pres-thumb { border: 2px solid var(--line); border-radius: 50%; padding: 0; width: 64px; height: 64px; overflow: hidden; background: var(--soft); cursor: pointer; }
+.pres-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pres-thumb[aria-pressed="true"] { border-color: var(--accent, #2563eb); }
+.pres-thumb:disabled { opacity: .5; cursor: default; }
+label.ack { display: flex; gap: 8px; align-items: center; flex-basis: 100%; font-weight: 600; }
 .price-preview { font-size: var(--fs-small); margin-top: 6px; padding: 8px 12px; border-radius: var(--r-sm); background: var(--soft); }
 .price-preview.bad-text { background: var(--bad-bg); color: var(--bad); font-weight: 600; }
 
@@ -1270,6 +1276,8 @@ function leaveOk() {
     yes: "Bỏ thay đổi", no: "Ở lại" });
 }
 
+let presList = {};   // DR-0025: GET /presenters?kind=..., one answer per video kind
+let aiAck = false;   // C-0025-11: the tick next to "Duyệt & lưu"; never remembered between videos
 async function openVideo(folder, keepBanner = false) {
   if ((mode === "detail" && current && current.folder !== folder || mode === "create") && !(await leaveOk())) return;
   try {
@@ -1277,6 +1285,7 @@ async function openVideo(folder, keepBanner = false) {
   } catch (err) { showBanner("bad", err.message); return; }
   mode = "detail";
   dirty = false;
+  aiAck = false;
   newFolders.delete(folder);
   if (!keepBanner) banner = null;
   if (current.stage) layoutFromDetail(current); else L = null;   // the layout copy follows what the server has
@@ -2074,6 +2083,7 @@ function render() {
       <input type="text" id="price" inputmode="numeric" value="${esc(initialPriceStr)}">
       <div id="price-preview">${pricePreviewMarkup(initialPriceStr, { allowEmpty: false, oldPrice: v.price })}</div>`}
     </div>
+    ${v.presenter && v.presenter.supported ? `<div class="card" id="presenter-card">${presenterCardInner(v)}</div>` : ""}
     <div class="card">
       <h3>Từng cảnh</h3>
       <p class="sub">Lời đọc là câu giọng nói sẽ đọc. Câu nào sửa thì chỉ câu đó được đọc lại.</p>
@@ -2086,6 +2096,7 @@ function render() {
     </div>`}
   </div></div>`;
   bindCommon();
+  if (v.presenter && v.presenter.supported) loadPresenters(v);
   main.querySelectorAll("input, textarea").forEach((el) => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
     dirty = true;
     if (el.id === "price" && $("#price-preview")) {
@@ -2292,6 +2303,7 @@ function updateBar() {
   if ($("#voicenote").innerHTML !== note) $("#voicenote").innerHTML = note;
 
   const busy = jobBusy();
+  const pr = v.presenter || {}, prOn = !!pr.on, prClaims = prOn && (pr.claims || []).length > 0;
   const priceInvalid = parsePriceRaw($("#price")?.value).invalid;
   const needsRender = v.needs_render || (dirty && formNeedsRender());
   let why;
@@ -2307,22 +2319,27 @@ function updateBar() {
   else if (v.legacy_pictures) why = "Video này tạo bằng bản cũ, hình chưa được kiểm. Tạo lại video từ Sheet.";
   else if (v.label === "needs_check") why = `Còn cảnh ${(v.unconfirmed || []).join(", ")} chưa xác nhận hình. Xem từng hình rồi bấm Dùng hình này hoặc Hình sai, đổi hình khác.`;
   else if (v.label === "needs_words") why = `Còn cảnh báo soát lời (${v.claim_flags.map((i) => i === "caption" ? "chữ đăng kèm" : "cảnh " + i).join(", ")}). Sửa lời hoặc bấm Đúng rồi, giữ nguyên.`;
+  else if (prClaims) why = `Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua (cảnh ${pr.claims.map((c) => c.scene).join(", ")}). Sửa lời các cảnh đó rồi bấm Dựng lại video.`;
+  else if (prOn && !aiAck) why = "Tick ô nhãn Nội dung do AI tạo (bên dưới) rồi mới duyệt được.";
   else why ="Xem hết video. Đạt thì bấm Duyệt & lưu.";
   const stale = v.kind === "travel" && (v.stale_ids || []).length > 0;
   if (stale && !busy && !dirty && !v.needs_render) why = "Cần làm mới nguồn trước khi duyệt (xem khung vàng ở đầu trang).";
-  const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && v.label !== "needs_words" && !v.legacy_pictures && !stale;
+  const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && v.label !== "needs_words" && !v.legacy_pictures && !stale && !prClaims && (!prOn || aiAck);
   const legacyHint = v.is_legacy_render && v.kind !== "travel"
     ? '<span class="why-sub">Video sẽ có kiểu mới (chuyển động, phụ đề), khác bản đang xem.</span>' : "";
   bar.hidden = false;
   const ownCredit = v.kind === "travel" && (v.segments || []).some((x) => x.upload_kind === "own")
     ? `<div class="banner warn" style="flex-basis:100%;width:100%">Video có ảnh bạn tự chụp. Khi đăng, nhớ dán dòng "Some photos taken by the creator." vào cuối caption.</div>` : "";
-  bar.innerHTML = `${ownCredit}<span class="why">${esc(why)}${legacyHint}</span>
+  const aiTick = prOn ? `<label class="ack"><input type="checkbox" id="ai-ack" ${aiAck ? "checked" : ""} ${v.label === "approved" ? "disabled" : ""}> Đã bật nhãn Nội dung do AI tạo khi đăng</label>` : "";
+  const gocNote = pr.fallback_goc ? `<div class="banner warn" style="flex-basis:100%;width:100%">Đang dùng ô góc vì chưa tạo người dẫn nói.</div>` : "";
+  bar.innerHTML = `${ownCredit}${gocNote}${aiTick}<span class="why">${esc(why)}${legacyHint}</span>
     <button class="btn" id="b-save" ${!dirty || busy || priceInvalid ? "disabled" : ""}>Lưu thay đổi</button>
     <button class="btn ${needsRender && !busy && !priceInvalid ? "primary" : ""}" id="b-render" ${busy || priceInvalid ? "disabled" : ""}>Dựng lại video</button>
     ${v.kind === "travel" ? "" : v.label === "approved" ? '<span class="hint">Video đã duyệt, không sửa bố cục được</span>'
       : `<button class="btn" id="b-layout" ${busy ? "disabled" : ""}>Sửa bố cục</button>`}
     ${v.kind === "product" ? `<button class="btn" id="b-capcut" ${busy || dirty || v.needs_render ? "disabled" : ""} title="${v.capcut ? "Đã xuất: " + esc(v.capcut.draft_name || "") : "Tạo dự án CapCut từ video này để chỉnh tiếp"}">${v.capcut ? "Xuất lại sang CapCut" : "Xuất sang CapCut"}</button>` : ""}
     <button class="btn ${canApprove ? "primary" : ""}" id="b-approve" ${canApprove ? "" : "disabled"}>${v.legacy_pictures && v.label !== "approved" ? "Chỉ xem lại" : stale ? "Cần làm mới nguồn trước" : "Duyệt &amp; lưu"}</button>`;
+  if ($("#ai-ack")) $("#ai-ack").onchange = (e) => { aiAck = e.target.checked; updateBar(); $("#ai-ack")?.focus(); };
   $("#b-save").onclick = () => save().then(() => { showBanner("ok", "Đã lưu."); render(); }).catch((e) => showBanner("bad", e.message));
   $("#b-render").onclick = () => startRender();
   $("#b-approve").onclick = () => askApprove();
@@ -2463,7 +2480,7 @@ async function askApprove() {
     extra, yes: "Duyệt & lưu" });
   if (!ok) return;
   try {
-    await api(`/videos/${encodeURIComponent(current.folder)}/approve`, { method: "POST" });
+    await api(`/videos/${encodeURIComponent(current.folder)}/approve`, { method: "POST", json: { ai_label_ack: aiAck } });
     watchJob();
   } catch (e) { showBanner("bad", e.message); }
 }
@@ -2489,9 +2506,10 @@ function watchJob() {
       else if (job.action === "create") what = "Đang viết kịch bản. Bạn có thể đóng trang này, video sẽ hiện trong danh sách khi xong.";
       else if (job.action === "rewrite") what = "Đang viết lại (thường vài giây).";
       else if (job.action === "continue") what = "Đang dựng video theo bố cục: đọc giọng rồi dựng hình.";
+      else if (job.action === "presenter_lipsync") what = "Đang tạo người dẫn nói, có thể đợi tới 15 phút (tạo clip rồi dựng lại video)." + (job.progress ? ` Đã xong ${job.progress.done}/${job.progress.total} đoạn.` : "");
       else what = "Đang dựng lại video, thường mất 1–2 phút.";
       const stop = job.action === "approve" ? "" : ' <button type="button" class="btn small" data-act="cancel-job">Dừng</button>';   // D-11: a Drive upload is never cut
-      banner = { kind: "job", html: `<span class="spinner"></span>${what} ${esc(stepText(job))}${stop}` };
+      banner = { kind: "job", html: `<span class="spinner"></span>${what} ${job.action === "presenter_lipsync" ? "" : esc(stepText(job))}${stop}` };
       paintBanner();
       return;
     }
@@ -2528,6 +2546,7 @@ async function jobFinished(job) {
     return;
   }
   if (job.action === "continue" || job.action === "rewrite") { await layoutJobFinished(job, log); return; }
+  if (job.action === "presenter_lipsync") { await presenterJobFinished(job, log); return; }
   if (job.state === "done" && job.action === "create" && !job.folder) {
     // demo.py exits 0 without a folder when the sheet row went to needs_sources (fact_check failed twice): never open another video
     const reasons = (job.notices || []).filter((l) => l.includes("[FACT_CHECK]")).map((l) => l.replace(/^.*?\[FACT_CHECK\]\s*/, ""));
@@ -2653,6 +2672,135 @@ async function jobFinished(job) {
       + " Thư mục video vẫn còn nguyên, có thể thử lại." + (scene.length ? `<pre>${esc(scene.join("\n"))}</pre>` : "") + log };
     if (videos.some((v) => v.folder === job.folder)) await openVideo(job.folder, true); else paintBanner();
   }
+}
+
+// ---------------- AI presenter (DR-0025) ----------------
+const usdText = (x) => (typeof x === "number" ? "$" + x.toFixed(2).replace(".", ",") : "?");
+const PRES_LAYOUTS = { xen_ke: "Xen kẽ (người dẫn nói)", goc: "Ô góc (ảnh tĩnh, miễn phí)" };
+
+async function loadPresenters(v) {
+  if (!presList[v.kind]) {
+    try { presList[v.kind] = await api("/presenters?kind=" + encodeURIComponent(v.kind)); }
+    catch { presList[v.kind] = { presenters: [], lipsync_available: false }; }
+  }
+  if (current && current.folder === v.folder) fillPresenter();
+}
+
+function fillPresenter() {
+  const el = $("#presenter-card");
+  if (el && current) { el.innerHTML = presenterCardInner(current); bindPresenter(); }
+}
+
+function presenterCardInner(v) {
+  const p = v.presenter, list = presList[v.kind];
+  const head = "<h3>Người dẫn AI</h3>";
+  if (!list) return head + '<p class="sub">Đang tải…</p>';
+  if (!list.presenters.length) return head + '<p class="sub">Chưa có nhân vật nào dùng cho loại video này.</p>';
+  const locked = jobBusy() || v.label === "approved";
+  const dis = locked ? "disabled" : "";
+  const cur = p.on ? list.presenters.find((c) => c.id === (p.setting || {}).id) : null;
+  const opts = ['<option value="">Không dùng người dẫn</option>']
+    .concat(list.presenters.map((c) => `<option value="${esc(c.id)}" ${cur && cur.id === c.id ? "selected" : ""}>${esc(c.name)}${c.gender === "female" ? " (nữ)" : " (nam)"}</option>`)).join("");
+  let html = `${head}<p class="sub">Người dẫn là nhân vật do AI tạo, chỉ dẫn chuyện, không nói như đã dùng sản phẩm. Đổi xong cần bấm <b>Dựng lại video</b>.</p>
+    <label class="f" for="pres-id">Nhân vật</label><select id="pres-id" ${dis}>${opts}</select>`;
+  if (!cur) return html;
+  const set = p.setting;
+  html += `<div class="pres-thumbs" role="group" aria-label="Ảnh nhân vật">${cur.images.filter((i) => i.ok).map((i) =>
+    `<button type="button" class="pres-thumb" data-pres-img="${i.index}" aria-pressed="${set.image === i.index}" aria-label="Ảnh ${i.index + 1}" ${dis}><img src="${esc(i.preview_url)}" alt=""></button>`).join("")}</div>
+    <label class="f" for="pres-layout">Kiểu</label>
+    <select id="pres-layout" ${dis}>${Object.entries(PRES_LAYOUTS).map(([k, t]) => `<option value="${k}" ${set.layout === k ? "selected" : ""}>${t}</option>`).join("")}</select>`;
+  if (!cur.images.some((i) => i.ok)) html += '<div class="banner bad">Máy chưa có ảnh của nhân vật này (hoặc ảnh đã bị đổi). Người dẫn sẽ không hiện trong video.</div>';
+  if (p.voice_unknown && !p.voice_mismatch) html += '<div class="banner warn">Chưa xác định được giọng đọc của video này là nam hay nữ, nên người dẫn có thể không hiện trong video.</div>';
+  if (p.voice_mismatch) html += `<div class="banner warn">Giọng đọc của video là giọng ${cur.gender === "female" ? "nam" : "nữ"}, còn nhân vật này là ${cur.gender === "female" ? "nữ" : "nam"}, nên người dẫn sẽ không hiện. Chọn nhân vật khác. Máy không tự đổi giọng của video.</div>`;
+  if ((p.claims || []).length) html += `<div class="banner bad">Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua, chưa duyệt được. Sửa các câu này rồi bấm Dựng lại video:<ul>${p.claims.map((c) => `<li>Cảnh ${c.scene}: ${esc(c.sentence)}</li>`).join("")}</ul></div>`;
+  if (set.layout === "xen_ke" && !p.voice_mismatch && !p.voice_unknown) {
+    if (!list.lipsync_available) html += '<div class="banner info">Chưa dùng được người dẫn nói, video dùng ô góc.</div>';
+    else {
+      const e = p.estimate;
+      const missing = p.fallback_goc ? "Đang dùng ô góc vì chưa tạo người dẫn nói." : p.missing ? `${p.missing} đoạn người dẫn chưa có.` : "";
+      html += `<p class="hint">${esc(missing)} ${e ? `Ước khoảng ${usdText(e.usd)}, còn ${usdText(e.remaining_usd)} trong tháng.` : ""}</p>
+        <button type="button" class="btn" id="b-pres-lipsync" ${dis || v.needs_render ? "disabled" : ""}>Tạo người dẫn nói${e && typeof e.usd === "number" ? ` (≈ ${usdText(e.usd)})` : ""}</button>
+        ${v.needs_render ? '<div class="hint">Bấm Dựng lại video trước, rồi mới tạo người dẫn nói được.</div>' : ""}`;
+    }
+  }
+  return html + '<div class="hint">Khi đăng, nhớ bật nhãn "Nội dung do AI tạo" trên TikTok.</div>';
+}
+
+function bindPresenter() {
+  const pick = () => {
+    const id = $("#pres-id").value;
+    if (!id) return setPresenter({ on: false });
+    const prev = current.presenter.setting || {};
+    const c = presList[current.kind].presenters.find((x) => x.id === id);
+    const image = prev.id === id ? prev.image : c.default_image;
+    setPresenter({ id, image, layout: ($("#pres-layout") || {}).value || prev.layout || "xen_ke", position: prev.position || "auto", on: true });
+  };
+  if ($("#pres-id")) $("#pres-id").onchange = pick;
+  if ($("#pres-layout")) $("#pres-layout").onchange = pick;
+  document.querySelectorAll("[data-pres-img]").forEach((b) => b.onclick = () => {
+    const prev = current.presenter.setting;
+    setPresenter({ ...prev, image: +b.dataset.presImg, on: true });
+  });
+  if ($("#b-pres-lipsync")) $("#b-pres-lipsync").onclick = () => createPresenterLipsync();
+}
+
+async function setPresenter(setting) {
+  if (!current || jobBusy()) return;
+  try {
+    await save();
+    current = await api("/videos/" + encodeURIComponent(current.folder), { method: "PUT", json: { presenter: setting } });
+    banner = { kind: "warn", html: "Đã đổi người dẫn. Bấm <b>Dựng lại video</b> để áp dụng." };
+    render();
+  } catch (e) { showBanner("bad", e.message); fillPresenter(); }
+}
+
+async function createPresenterLipsync() {
+  if (!current || jobBusy()) return;
+  const btn = $("#b-pres-lipsync"), f = encodeURIComponent(current.folder);
+  if (btn) { btn.disabled = true; btn.textContent = "Đang ước giá…"; }
+  let est;
+  try {
+    await save();
+    est = await api(`/videos/${f}/presenter/estimate`, { method: "POST" });
+  } catch (e) { showBanner("bad", e.message); fillPresenter(); return; }
+  if (est.state !== "ready" || typeof est.usd !== "number") {
+    showBanner(est.state === "nothing" ? "ok" : "warn", est.message || "Chưa ước được giá.");
+    try { current = await api("/videos/" + f); } catch {}
+    fillPresenter();
+    return;
+  }
+  const ok = await ask({
+    title: "Tạo người dẫn nói?",
+    text: `Sẽ trừ khoảng ${usdText(est.usd)} từ ví Hedra, còn ${usdText(est.remaining_usd)} trong tháng. Không hoàn tiền nếu lỗi giữa chừng. Có thể đợi tới 15 phút. Nếu quá giờ, tiền đã tính vẫn giữ clip: bấm Dựng lại, không bị trừ lần nữa.`,
+    yes: "Tạo", no: "Huỷ" });
+  if (!ok) { fillPresenter(); return; }
+  try {
+    await api(`/videos/${f}/presenter/lipsync`, { method: "POST", json: { confirm: true, usd: est.usd } });
+    watchJob();
+  } catch (e) { showBanner("bad", e.message); fillPresenter(); }
+}
+
+async function presenterJobFinished(job, log) {
+  if (job.state === "done") {
+    const notes = (job.notices || []).filter((l) => l.includes("[LIPSYNC_FALLBACK]"));
+    // "Đã tạo xong" only when demo.py really rebuilt video.mp4 (job.rebuilt): else the old video is still on screen
+    banner = notes.length
+      ? { kind: "warn", html: (job.rebuilt ? "Đã dựng lại video nhưng chưa đủ người dẫn nói: " : "Chưa tạo được người dẫn nói: ") + "video vẫn dùng ô góc hoặc ảnh minh hoạ ở những đoạn thiếu. Đoạn đã tạo được vẫn giữ lại, bấm Tạo lần nữa sẽ không tính tiền lại các đoạn đó." + log }
+      : job.rebuilt ? { kind: "ok", html: "Đã tạo xong người dẫn nói và dựng lại video. Xem lại video." }
+      : { kind: "warn", html: "Không có đoạn nào cần tạo thêm, video giữ nguyên." };
+    say(job.rebuilt ? "Đã tạo xong người dẫn nói" : "Không có gì cần tạo thêm");
+  } else if (job.error_kind === "lipsync_rebuild") {
+    banner = { kind: "bad", html: "Đã tạo người dẫn nói (đã tính tiền) nhưng chưa dựng lại được video. Bấm Dựng lại video, sẽ không tính tiền lại." + log };
+  } else if (job.error_kind === "price_changed") {
+    banner = { kind: "warn", html: "Giá đã đổi so với số bạn đã xác nhận nên máy chưa tạo gì, chưa tốn tiền. Bấm Tạo người dẫn nói lại để xem giá mới." + log };
+  } else if (job.error_kind === "unvoiced") {
+    banner = { kind: "bad", html: "Có câu vừa sửa chưa đọc lại. Bấm Dựng lại video trước, rồi tạo người dẫn nói. Chưa tốn tiền." + log };
+  } else if (job.error_kind === "layout_not_ready") {
+    banner = { kind: "bad", html: "Video đang soạn bố cục. Bấm Dựng video theo bố cục này trước." + log };
+  } else {
+    banner = { kind: "bad", html: timeoutPrefix(job) + "Chưa tạo xong người dẫn nói. Đoạn đã tạo được vẫn giữ lại, bấm Tạo lần nữa sẽ không tính tiền lại các đoạn đó." + log };
+  }
+  if (videos.some((v) => v.folder === job.folder)) await openVideo(job.folder, true); else paintBanner();
 }
 
 // ---------------- layout step (DR-0014): edit the scene list before any voice or render ----------------

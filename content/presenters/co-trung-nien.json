@@ -1,0 +1,86 @@
+{
+  "id": "co-trung-nien",
+  "name": "Người dẫn mẹo sống (nữ trung niên)",
+  "role": "Dẫn chuyện, không chứng thực sản phẩm",
+  "gender": "female",
+  "age_group": "middle",
+  "applies_to": [
+    "topic"
+  ],
+  "images": [
+    {
+      "file": "IMG_6593.png",
+      "sha256": "78e84bb6ee311a2f9f60be7ec4144b228ab0e988ad62d3ddc9d10b20316e2f61",
+      "crop": [
+        466,
+        589,
+        1314,
+        1437
+      ],
+      "portrait": [
+        368,
+        461,
+        1412,
+        2317
+      ],
+      "mouth": [
+        797,
+        1011,
+        984,
+        1100
+      ]
+    },
+    {
+      "file": "IMG_6602.png",
+      "sha256": "fe393940bd2da5e87f0bc389be8e3cf9dc9edf1810bb2f2a29f94a32ae068152",
+      "crop": [
+        501,
+        641,
+        1397,
+        1537
+      ],
+      "portrait": [
+        396,
+        432,
+        1503,
+        2400
+      ],
+      "mouth": [
+        860,
+        1092,
+        1039,
+        1176
+      ]
+    },
+    {
+      "file": "IMG_6607.png",
+      "sha256": "c08609059ff1eccb48c338686071a1227d2d035fbbdcf6c687802788aaaa61ee",
+      "crop": [
+        483,
+        515,
+        1379,
+        1411
+      ],
+      "portrait": [
+        378,
+        378,
+        1485,
+        2346
+      ],
+      "mouth": [
+        842,
+        960,
+        1021,
+        1056
+      ]
+    }
+  ],
+  "default_image": 0,
+  "shape": "circle",
+  "size": 300,
+  "positions": [
+    "top_right",
+    "mid_left",
+    "top_left"
+  ]
+}
