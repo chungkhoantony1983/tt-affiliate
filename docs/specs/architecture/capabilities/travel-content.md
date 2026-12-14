@@ -327,6 +327,15 @@ Hồ sơ mới: `vn.json → media_keywords.{local_subjects, region_words, count
 - Riêng du lịch: chấm tiếng Anh tự nhiên và phụ đề `line_vi` đúng nghĩa `line`; **không** chấm lại dữ kiện so với nguồn (đã có DR-0018, cờ "Cần xem lời" vẫn riêng). Ảnh: cảnh có `canh_`/`tu_chup_`/`_the_` hoặc `media` = `ok`, `outro`/`teaser` = `na`.
 - Chỉ gắn cờ, không ảnh hưởng cổng `visual_ok`, `claim_check` hay Duyệt. Không tạo ảnh AI (GĐ 2 bỏ).
 
+## Người dẫn AI (DR-0025)
+
+- Nhân vật P1 `co-gai-du-lich` (nữ). Chỉ hiện khi giọng video là nữ: `script.json → voice` so với `topic.json → profile_snapshot.audience.voices.edge`; giọng travel mặc định nam nên P1 bị `voice_mismatch` tới khi video đọc giọng nữ. Không biết giới tính → `voice_unknown`, Studio báo "Chưa xác định được giọng". Nút "Đổi sang giọng nữ (miễn phí)" **không làm** (Q-5 chưa trả lời).
+- Đoạn mặt: hook (cảnh 0, 3 s), chia đôi cảnh 1 (1,5 s), cảnh đầu beat `b`; không `teaser`/`outro`. Audio gửi lip-sync = `[s0, s0+L]` theo `speech_trim`.
+- `_base_overlay(..., parts=True)` trả thêm hộp chữ (tách theo dải alpha, không tính dải tối) và bản **không dải tối**; trong L giây đầu cảnh có mặt dùng bản không dải tối, sau đó bản thường. Phụ đề `SUB_Y` không tính vào hộp chữ. Nối vẫn `-c:v copy`.
+- `travel.presenter_scenes()` dùng chung `_scene_timing` / `_presenter_scene_data` với `render()`, nên `demo.py --presenter-lipsync` tính đúng khoá cache như bộ dựng.
+- Có người dẫn: `presenter_claims` (câu kiểu "I visited…") → `--approve` exit 4 / Studio 409; `post.txt` thêm dòng nhãn AI người dẫn. Lỗi người dẫn → dựng lại không người dẫn. Tắt người dẫn: lệnh FFmpeg và `video.mp4` giống `main` (selfcheck `scripts/selfcheck_presenter_travel_ex.py`).
+- Chi tiết: `presenter-overlay.md`.
+
 ## Tạo từ Studio (DR-0028, thay phần du lịch của DR-0014)
 
 Ô "Du lịch Việt Nam" có hai chế độ, cả hai **chạy thẳng** tới Chờ duyệt (không có bước soạn bố cục; mọi cổng `fact_check`, `facts_stale`, `visual_ok`, `claim_check` giữ nguyên, C-0028-1):

@@ -329,7 +329,7 @@ Dev làm 4 → 5 → 6 → 7 trong một nhánh (ít file, không cần chia nh�
 - **Reviewer**: không Chặn. Đã sửa: cờ "tạo từ form" đặt lại khi tạo video sản phẩm/chủ đề; ví dụ câu hỏi không còn tên nước (C-0002-5); self-check thêm D-5. Còn lại (chấp nhận): tải lại trang khi job form đang chạy thì lời `needs_sources` là bản nhắc Sheet.
 - **Tech Lead**: không Bug. URL, đường dẫn, ghi file, chèn CSV/argv, thứ tự khoá: đạt.
 - **Tester**: D-1…D-22 PASS (`selfcheck_studio_travel_create.py`; D-3 chạy thật `demo.py --travel --csv` với Groq/hình/giọng/dựng giả; D-17 `_start_review` giả; D-19 `TravelSheet` giả). `scripts/selfcheck_all.sh` PASS. D-21 diff rỗng.
-- **E2E**: thử giao diện trên bản sao (Playwright, không Groq): báo link chặn máy tải, giữ chữ khi job lỗi, không lỗi JS. E-1…E-7 với Groq thật và MKTG `/travel-review`: **chưa chạy**, chờ người dùng (TODO M2n).
+- **E2E**: thử giao diện trên bản sao (Playwright, không Groq): báo link chặn máy tải, giữ chữ khi job lỗi, không lỗi JS. E-1…E-7 với Groq thật và MKTG `/travel-review`: **chưa chạy**, chờ người dùng (TODO M2o).
 
 ---
 
