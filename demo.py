@@ -1102,6 +1102,35 @@ def _tts_too_long(text: str, seconds: float) -> bool:
 assert _tts_too_long("w " * 8, 10.13) and not _tts_too_long("w " * 5, 2.9)
 
 
+def _longest_pause(pcm: bytes) -> float:
+    """Longest quiet (< -45 dB, 20 ms windows) stretch strictly inside the speech, in seconds. Issue #54:
+    a line read twice leaves a 3.8-5.1 s gap between the readings, yet its total length still passes
+    _tts_too_long. Natural comma/full-stop pauses in Gemini clips are well under 1 s, so PAUSE_MAX_S
+    leaves a wide margin. Leading/trailing quiet is ignored."""
+    from array import array
+    import math
+
+    s = array("h", pcm)
+    win = GEMINI_TTS_RATE // 50
+    quiet = []
+    for k in range(len(s) // win):
+        c = s[k * win:(k + 1) * win]
+        rms = math.sqrt(sum(x * x for x in c) / len(c))
+        quiet.append(rms < 32768 * 10 ** (-45 / 20))
+    while quiet and quiet[0]:
+        quiet.pop(0)
+    while quiet and quiet[-1]:
+        quiet.pop()
+    best = run = 0
+    for q in quiet:
+        run = run + 1 if q else 0
+        best = max(best, run)
+    return best * 0.02
+
+
+PAUSE_MAX_S = 2.0
+
+
 def _spoken_words(text: str) -> int:
     t = _clean_tts_text(text)
     return len(t.split()) + sum(c.isdigit() for c in t)
@@ -1195,10 +1224,18 @@ def _gemini_tts(text: str, speaker: str, kind: str, output_path: str, persona: s
     for attempt in (1, 2):
         pcm = request()
         seconds = len(pcm) / 2 / GEMINI_TTS_RATE
-        if not _tts_too_long(spoken, seconds):
+        pause = _longest_pause(pcm)
+        long_clip = _tts_too_long(spoken, seconds)
+        if not long_clip and pause <= PAUSE_MAX_S:
             break
-        problem = f"clip is {seconds:.1f}s for {len(spoken.split())} words (director's notes read aloud?)"
+        if long_clip:
+            problem = f"clip is {seconds:.1f}s for {len(spoken.split())} words (director's notes read aloud?)"
+        else:
+            problem = f"{pause:.1f}s silence inside the clip (line read twice?)"
         if attempt == 2 or not quota_reserve(model, 1):
+            if not long_clip:   # pause-only signal is weaker: warn, keep the clip, never block creation
+                print(f"   ⚠️  {problem}; no re-read left → kept, please listen to this scene")
+                break
             raise GeminiTTSError(f"{problem}; clip rejected")
         print(f"   ⚠️  {problem} → reading it once more (1 extra request)")
         time.sleep(7)
@@ -1229,6 +1266,21 @@ def _clean_tts_text(text: str) -> str:
 # Self-check on measured clips: 15 words 9.02s and 8 words 10.13s among normal ~0.4 s/word clips are flagged
 _t = [{"line": "w " * n, "duration": d} for n, d in ((10, 4.0), (12, 5.0), (15, 9.02), (8, 10.13), (9, 3.6), (11, 4.5))]
 assert slow_lines(_t) == [2, 3] and slow_lines(_t, only={3}) == [3] and not slow_lines(_t[:2])
+
+
+def _selfcheck_pause():
+    import math
+    from array import array
+    tone = lambda sec: array("h", (int(8000 * math.sin(i / 5)) for i in range(int(GEMINI_TTS_RATE * sec))))
+    quiet = lambda sec: array("h", bytes(2 * int(GEMINI_TTS_RATE * sec)))
+    mk = lambda *parts: b"".join(p.tobytes() for p in parts)
+    # issue #54 sample: two readings 4.4 s apart (inside 3.8-5.1 s) in a 9 s clip of a 20-word line
+    assert not _tts_too_long("w " * 20, 9.0) and _longest_pause(mk(tone(2.3), quiet(4.4), tone(2.3))) > PAUSE_MAX_S
+    assert _longest_pause(mk(tone(2), quiet(0.8), tone(2))) <= PAUSE_MAX_S      # long natural pause
+    assert _longest_pause(mk(quiet(3), tone(2), quiet(3))) == 0                 # edge quiet is ignored
+
+
+_selfcheck_pause()
 
 
 async def _tts(text: str, speaker: str, output_path: str, persona: str = "nu_nam") -> None:

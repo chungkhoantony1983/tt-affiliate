@@ -230,7 +230,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - 🟡 GĐ 2 (DR-0020, nhánh `feat/issue-50-studio-clip`, 2026-12-01): đã code xong — nút **Tải clip** / **Đổi clip** / **Bỏ clip** theo cảnh (kiểm clip lúc tải + câu tóm tắt), ô **Ảnh/clip đã có chữ sẵn** (`image_has_text`), banner `clip_warning`, nhắc video cũ & badge nhãn AI, timeout job Studio 20 phút (kill cả nhóm tiến trình); reviewer không có mục Chặn, tester D-30..D-47 + E-3 PASS (2026-12-03). Còn: người vận hành tự xem giao diện (phát clip thật, badge AI) và dựng thử một clip thật rồi nghe/xem video; xong thì PR
 - ⬜ GĐ 3: áp cho video du lịch (dissolve DR-0015)
 - ⬜ **[Bạn]** nghe/xem chuyển động trên thêm vài video; thử 1 clip quay bằng điện thoại
-- ⬜ Lỗi #54: đọc lặp (nghe thấy ở giây 13 và 18 video xà bông v2), đi đường `/bug`
+- ✅ Lỗi #54: đọc lặp. `demo._longest_pause` gắn cờ khoảng lặng giữa lời > `PAUSE_MAX_S` (2,0 s) → đọc lại 1 lượt; hết lượt chỉ cảnh báo, giữ clip. 42 clip thật: lặng dài nhất 0,9 s, 0 báo nhầm. Chưa nghe lại clip mẫu (thư mục đã xoá); clip cũ không quét lại; Whisper trước khi Chờ duyệt (E5-1) chưa làm
 - Nợ kỹ thuật: cặp từ không ngắt phụ đề (`CAPTION_PAIRS`, `demo.py`) là danh sách cố định; RAM dựng video 12 cảnh bằng imageio-ffmpeg > 2 GB (bộ cũ cũng vậy); gộp `video_motion.py` với `clipkit.py`; CapCut chưa nhận clip `canh_N.mp4` và thời lượng cảnh lệch nhẹ so với `video.mp4`
 
 ### M2i — Video thơ Đường – Tống, không bán hàng (DR-0021, 2026-12-04)
