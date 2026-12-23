@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     LAZADA_APP_KEY: str = ""
     LAZADA_APP_SECRET: str = ""
 
+    # Studio on iPhone via `tailscale serve` (DR-0031). Empty STUDIO_REMOTE_HOST = off.
+    STUDIO_REMOTE_HOST: str = ""
+    STUDIO_REMOTE_USERS: str = ""   # comma separated Tailscale login emails
+    STUDIO_AWAKE_IDLE_MIN: int = 90  # 0 = never keep the Mac awake
+
     model_config = SettingsConfigDict(
         env_file=".env", 
         env_file_encoding="utf-8",

@@ -297,7 +297,17 @@ Dev-0 (2026-12-23, người điều phối đo trên Mac; Tailscale macOS app, m
 - Sau khi đo: `tailscale serve --https=443 off` → `No serve config`; server echo đã dừng.
 - **Kết luận Dev-0: đạt (C-0031-9).** Được code bước 1 trở đi.
 
-(Phần Dev, Reviewer, Tester, MKTG: điền sau.)
+**Dev (2026-12-23)**: xong bước 1 trở đi. Code: `HostGate` (ASGI ngoài cùng) + vòng giữ thức `caffeinate` trong `backend/app/creator_main.py`; `require_studio` nhận `STUDIO_REMOTE_HOST` (`backend/app/api/studio.py`); 3 biến trong `backend/app/core/config.py` + `.env.example`; 6 thẻ `<head>` và ẩn nút lipsync khi host không local (`studio.html`); mới `manifest.webmanifest`, `studio-icon-180.png`, `studio-icon-512.png`, `scripts/selfcheck_remote_host.py`. `app.html`, `api/creator.py` không đổi (D-13 rỗng); D-14 chỉ còn `backend/Dockerfile` có từ trước. Báo cáo gốc: `storage/dev-report-150.md`. Lệch DR đã ghi: đường dẫn (404) kiểm trước Origin/lipsync; `last_remote` ghi sau cổng danh tính; env đọc qua `settings` lúc bật; chưa chạy uvicorn thật qua `tailscale serve`.
+
+**Review diff (Tech Lead)**: không Chặn, đạt "An toàn nếu…". 2 Nên sửa + 2 gợi ý, Dev đã sửa ở vòng 1 và selfcheck có thêm ca: (1) Host local mà kèm header `Tailscale-User-Login`/`Tailscale-Funnel-Request` → 403; (2) vòng giữ thức dùng `bool(_read_lock())` (job.pid chết bị dọn); (3) `terminate()` rồi `wait(timeout=5)`; (4) `last_remote` chỉ ghi khi request qua hết các bước kiểm. Người điều phối đã đọc lại `creator_main.py` và chạy lại selfcheck: OK.
+
+**Reviewer**: không chạy riêng. Tech Lead soát cùng diff, bỏ để tiết kiệm hạn mức (quyết định của người điều phối).
+
+**Tester (nguyên văn `storage/test-150.md`)**: 0 FAIL. PASS: D-1, D-4..D-9, D-11..D-21, D-23/24, hồi quy biến trống, 8 selfcheck exit 0 (delete, studio_job, concepts, studio_clip, studio_travel_create, studio_presenter, studio_labels, remote_host). Ghi chú: D-14 chỉ `backend/Dockerfile:21` có từ trước; D-21 mới kiểm tới mức mã trả về; D-11 chưa đo lại kích thước PNG; Host lạ nay trả 403 thay vì 200 kể cả khi biến trống (đúng thiết kế). **Cần người kiểm**: D-22 (ẩn nút lipsync khi mở từ iPhone; mới đọc code `studio.html:3091`, chưa chạy trình duyệt) và E-1..E-11 trên iPhone thật (đặc biệt E-7 Thêm vào Màn hình chính + icon, E-10 ẩn nút, E-11 caffeinate sau 90 phút). Chưa chạy: D-24 `pmset -g assertions` ngoài lần thử của Tester.
+
+**MKTG**: không chạy (không đổi nội dung video).
+
+**Tài liệu SSoT (BA, 2026-12-23)**: đã cập nhật `docs/operations/huong-dan-van-hanh-hang-ngay.md` (mục 3b), `.claude/CLAUDE.md` (mục Studio), `docs/specs/architecture/capabilities/video-render.md` (§ Studio), `TODO.md` (M2q), `.env.example` (Dev đã làm). Quét số DR: DR-0031 là số lớn nhất, không trùng.
 
 ## Liên quan
 

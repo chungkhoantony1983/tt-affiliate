@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Studio duyệt video</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/studio-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f6f9">
 <style>
 :root {
   /* Palette */
@@ -3082,6 +3088,7 @@ function presenterCardInner(v) {
   if ((p.claims || []).length) html += `<div class="banner bad">Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua, chưa duyệt được. Sửa các câu này rồi bấm Dựng lại video:<ul>${p.claims.map((c) => `<li>Cảnh ${c.scene}: ${esc(c.sentence)}</li>`).join("")}</ul></div>`;
   if (set.layout === "xen_ke" && !p.voice_mismatch && !p.voice_unknown) {
     if (!list.lipsync_available) html += '<div class="banner info">Chưa dùng được người dẫn nói, video dùng ô góc.</div>';
+    else if (!["127.0.0.1", "localhost"].includes(location.hostname)) html += '<div class="banner info">Tạo người dẫn nói chỉ làm trên Mac.</div>';
     else {
       const e = p.estimate;
       const missing = p.fallback_goc ? "Đang dùng ô góc vì chưa tạo người dẫn nói." : p.missing ? `${p.missing} đoạn người dẫn chưa có.` : "";
