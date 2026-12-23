@@ -141,6 +141,13 @@ OPENAI_TTS_SPEED = 1.1
 
 > Áp dụng cho MVP `demo.py`. Quyết định và lý do: `docs/decision-records/DR-0001-video-review-studio.md` và `docs/decision-records/DR-0007-studio-tao-video-san-pham.md`.
 
+### Bố cục giao diện (DR-0030)
+
+- Màn rộng (≥ 1280 px): 3 cột danh sách · video (đứng yên khi cuộn) · chi tiết. 601–1279 px: 2 cột, video dính cao ≤ 45vh. ≤ 600 px: một cột, nút nổi "▶ Xem video", thanh dưới một hàng.
+- Chi tiết chia tab theo loại: sản phẩm (Cảnh, Chữ đăng kèm, Nguồn & hình, Người dẫn), chủ đề (Cảnh, Chữ đăng kèm, Người dẫn), đang soạn bố cục (Cảnh, Chữ chung & nhờ AI viết lại); bài tập/thơ/hồ sơ đã duyệt/Tạo lỗi: không tab. Tab nhớ trong `localStorage`; lỗi `localStorage` vẫn chạy.
+- Khung "Việc cần làm trước khi duyệt" liệt kê đúng các lý do làm nút Duyệt tắt (xác nhận hình, cờ soát lời, nguồn quá 30 ngày, `presenter_claims`, tick nhãn AI); gộp theo cảnh; bấm mục nhảy tới tab/khối. Điều kiện bật/tắt Duyệt không đổi so với trước DR.
+- Lọc danh sách theo loại (Tất cả · Sản phẩm · Chủ đề · Du lịch · Bài tập, thơ) dựa trên `kind` mà `GET /videos` trả thêm (chỉ đọc); lựa chọn nhớ trong `localStorage`.
+
 ### Luồng
 
 ```

@@ -289,6 +289,12 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] Việc sau: Studio cho video bài tập (hiện "Chỉ xem", P4 chỉ bật được bằng cách sửa tay `script.json → presenter`); nối `PRESENTER_AUTO` / `presenter.default_setting` khi tạo video mới (cần người dùng đồng ý); cắt đầu chương theo ranh giới cụm từ; trường `eyes` trong JSON
 - [ ] Nợ kỹ thuật (Tech Lead): `_alpha_bands` chép ở `travel.py` + `exercise.py` → chuyển vào `presenter.py`; `PRESENTER_DIR/_cache` chưa có chính sách dọn (clip cũ theo khoá audio cũ); `split_filter` chưa `trim` nhánh phụ (+164 MB RAM, +11 % thời gian, chưa cần nếu máy ≥ 8 GB); Studio coi `PRESENTER_LIPSYNC=fake` là dùng được (không đặt `fake` trên máy nhà)
 
+### M2p — Studio bố cục lại: tab + khung việc cần làm (DR-0030, issue [#148](https://github.com/chungkhoantony1983/tt-affiliate/issues/148), 2026-12-23)
+
+- ✅ Dev + reviewer + tester + marketing xong (xem DR-0030 § Kết quả). Merge #148 trước, rebase #150.
+- [ ] **[Bạn]** Kiểm trên iPhone thật (Safari): E-17 (ảnh HEIC từ Thư viện), D-29, D-30, nút nổi "▶ Xem video".
+- [ ] Việc sau: thanh dưới 390 px phải vuốt ngang mới thấy "Dựng lại video"; thanh dưới 1000 px cao 115 px. Issue liên quan: #151 (edge-tts giọng nam `NoAudioReceived`), #152 (`_read_json` trả không phải dict làm `GET /videos` 500).
+
 ### M2o — Studio tạo video du lịch bằng câu hỏi mới (DR-0028, issue [#136](https://github.com/chungkhoantony1983/tt-affiliate/issues/136), 2026-12-12)
 
 - [x] Ô "Du lịch Việt Nam" có chế độ "Nhập câu hỏi mới" (không cần Sheet) bên cạnh "Chọn từ tab Travel"; Studio kiểm link nguồn trước khi chạy, ghi CSV một dòng rồi chạy `demo.py --travel --csv`, chạy thẳng tới Chờ duyệt. `travel.py`/`demo.py` không đổi. $0, 0 lượt Gemini; 1–4 lượt Groq/video như `--travel --sheet`
