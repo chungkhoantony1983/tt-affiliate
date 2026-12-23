@@ -568,7 +568,8 @@ def _start_create_job(spec: Optional[dict], args: Optional[list] = None) -> dict
             args = ["--create-json", str(spec_path)]
         log_path = _logs_root() / "create.log"
         log = open(log_path, "w", encoding="utf-8")
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
+               "STUDIO_STAGING_DIR": str(_staging_root())}
         try:
             _proc = subprocess.Popen(
                 [sys.executable, str(DEMO), *args],
