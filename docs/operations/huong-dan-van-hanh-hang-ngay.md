@@ -309,6 +309,13 @@ Video bài tập (nhãn **Chỉ xem**) làm bằng công cụ khác: chỉ xem v
 
 **Xoá video khỏi Studio:** mở video → bấm **Xoá video** → xác nhận. Thư mục được chuyển vào `~/Documents/tiktok_video/_trash/` (hoặc `_trash` trong `VIDEO_ROOT`), không xoá hẳn. Muốn lấy lại: kéo thư mục đó về `product/`, `sport/` hoặc `travel/` (nếu có đuôi ngày giờ do trùng tên thì xoá đuôi). Drive, TikTok, Google Sheet không đổi. Máy không tự dọn `_trash`, muốn giải phóng ổ đĩa thì xoá tay.
 
+### Giao diện Studio: tab, khung việc, lọc (DR-0030)
+
+- **Danh sách bên trái**: hàng nút trên cùng lọc theo trạng thái (Nháp / Chờ duyệt / Đã duyệt), hàng dưới lọc theo loại (Tất cả, Sản phẩm, Chủ đề, Du lịch, Bài tập/thơ), mỗi nút có số đếm. Đang lọc thì có dòng "Đang lọc: …". Máy nhớ lựa chọn lần sau.
+- **Mở một video**: video nằm ở giữa và đứng yên khi bạn cuộn. Bên phải là các **tab**: **Cảnh** (sửa lời, hình từng cảnh), **Chữ đăng kèm** (tiêu đề, giá, caption), **Nguồn & hình** (chỉ video sản phẩm/du lịch), **Người dẫn**. Sửa ở tab nào cũng bấm **Lưu thay đổi** rồi **Dựng lại video** ở thanh dưới.
+- **Khung "Việc cần làm trước khi duyệt"**: liệt kê từng việc còn lại (xác nhận hình, câu AI nghi lệch nguồn, tick nhãn AI…). Bấm một dòng ("Đi tới ›") để nhảy tới đúng chỗ, làm xong dòng đó biến mất. Hết dòng thì nút **Duyệt** sáng. Thanh dưới ghi "Còn N việc trước khi duyệt ↑": bấm để lên khung này.
+- **Trên iPhone**: khung việc nằm ngay dưới tên video; khi cuộn xuống sửa chữ, bấm **▶ Xem video** (nút nổi) để quay lên xem. Thanh dưới có thể phải vuốt ngang mới thấy nút **Dựng lại video** (đã ghi nhận, sẽ gọn lại sau).
+
 ### Bước 6. Gửi video vào điện thoại
 
 1. Mở bằng **Google Chrome**: [chungkhoantony1983.github.io/tt-affiliate/app.html](https://chungkhoantony1983.github.io/tt-affiliate/app.html)
