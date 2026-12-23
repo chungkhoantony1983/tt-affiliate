@@ -2,10 +2,10 @@
 
 | Mục | Nội dung |
 |-----|----------|
-| Trạng thái | 📋 Đề xuất (bản 2, đã gộp review MKTG + Tech Lead ngày 2026-12-23) |
+| Trạng thái | ✅ Đã duyệt (bản 2, đã gộp review MKTG + Tech Lead ngày 2026-12-23) |
 | Ngày | 2026-12-23 |
 | Đề xuất | BA (issue #144, cấp M) |
-| Duyệt | (chờ người dùng) |
+| Duyệt | Người dùng, 2026-12-23 (Q-1…Q-11 theo đề xuất BA) |
 
 Số DR giữ theo skill `dr-draft` ngày 2026-12-23 (fetch thành công, số lớn nhất mọi ref/worktree: DR-0028).
 
@@ -236,17 +236,17 @@ supersedes: không. C-0014-9 giữ nguyên. Không đổi: dòng "Video có gắ
 
 | Q | Câu hỏi | Đề xuất của BA | Trả lời |
 |---|---------|----------------|---------|
-| Q-1 | Bộ nhãn đủ chưa? | 7 nhãn: Bóc hàng, Cầm trên tay, Mặc / dùng thử, Cận chất liệu, Kích thước (đặt cạnh vật quen), Điểm chưa ưng, Khác. Không thêm "so sánh giá/hàng khác" (kéo AI sang câu "rẻ hơn/tốt hơn") | |
-| Q-2 | Giữ 15 MB/clip? | Giữ. Video chỉ dùng đoạn đầu bằng độ dài cảnh (chậm tối đa 1,6×); Studio và hướng dẫn nhắc "cắt còn 5–10 giây, quay 1080p 30 fps". Đo E-3 rồi xét lại | |
-| Q-3 | `tu_quay_*` có lên Drive khi Duyệt? | MKTG: có (giữ bản gốc, làm bằng chứng). Tech Lead: clip không lên (tới 150 MB/video, Drive 15 GB đầy sau ~1 tháng ở mức tối đa, chưa đo; tăng `drive_failed`). **BA: không tải `tu_quay_*`** (1 dòng `skip_prefixes`); bằng chứng tốt nhất là bản gốc trên điện thoại; hộp Duyệt nhắc "Hình/clip tự quay không lên Drive, hãy giữ bản gốc trên điện thoại" | |
-| Q-4 | Cảnh báo mở đầu chỉ nhắc hay chặn? | Chỉ nhắc, ở 2 chỗ: dòng trên cảnh 1 lúc soạn bố cục + hộp xác nhận lúc Duyệt (C-0029-6) | |
-| Q-5 | Tự đổi HEIC sang JPEG bằng `sips` có sẵn trên Mac ($0, khoảng 5 dòng)? | Có, ở đợt 1b, chỉ ảnh, rồi vẫn qua `_clean_own_photo`. 1a: từ chối kèm câu chỉ cách chụp "Tương thích nhất" | |
-| Q-6 | Clip HDR iPhone: từ chối hay tự chỉnh màu (tonemap)? | 1a từ chối kèm câu "Tắt Video HDR trong Cài đặt > Camera rồi quay lại" (đơn giản, chưa có clip thật để kiểm tonemap); tonemap xét sau E-1 | |
-| Q-7 | Video có trải nghiệm: bắt buộc tick "Đã bật nhãn Nội dung do AI tạo khi đăng" lúc Duyệt? | Có, giống C-0025-11 (giọng AI kể trải nghiệm trên hình thật) | |
-| Q-8 | Hàng được tặng/mẫu shop gửi thì sao? | GĐ 1 bắt buộc ô "Tôi tự bỏ tiền mua"; hàng được tặng đăng theo cách cũ (không khối này). GĐ 2 cân nhắc chế độ "hàng được gửi" với lời "shop gửi" thay "mình mua" | |
-| Q-9 | Anh/chị đọc điều khoản chính thức TikTok Shop/Affiliate VN về video "không người thật" và AIGC trước khi làm GĐ 2? | Có; ghi nguồn vào mục Kết quả. Không chặn Dev GĐ 1 | |
-| Q-10 | Chia 1a (hình tự quay) / 1b (trải nghiệm thật)? | Có: 1a dùng được ngay, không đổi luật ngôi thứ nhất; 1b rủi ro lời hứa cao hơn, cần review kỹ | |
-| Q-11 | #145, #146 sửa riêng hay gộp vào nhánh #144? | Sửa riêng, merge trước (nhỏ, lợi ngay cho video hiện có); #144 dựa lên `main` sau đó | |
+| Q-1 | Bộ nhãn đủ chưa? | 7 nhãn: Bóc hàng, Cầm trên tay, Mặc / dùng thử, Cận chất liệu, Kích thước (đặt cạnh vật quen), Điểm chưa ưng, Khác. Không thêm "so sánh giá/hàng khác" (kéo AI sang câu "rẻ hơn/tốt hơn") || Đồng ý |
+| Q-2 | Giữ 15 MB/clip? | Giữ. Video chỉ dùng đoạn đầu bằng độ dài cảnh (chậm tối đa 1,6×); Studio và hướng dẫn nhắc "cắt còn 5–10 giây, quay 1080p 30 fps". Đo E-3 rồi xét lại || Đồng ý, giữ tạm để xem hiệu quả. Người dùng lo clip review ngắn có thể không đủ ý cho mọi nhãn cảnh: xét lại sau E-3 và vài video thật |
+| Q-3 | `tu_quay_*` có lên Drive khi Duyệt? | MKTG: có (giữ bản gốc, làm bằng chứng). Tech Lead: clip không lên (tới 150 MB/video, Drive 15 GB đầy sau ~1 tháng ở mức tối đa, chưa đo; tăng `drive_failed`). **BA: không tải `tu_quay_*`** (1 dòng `skip_prefixes`); bằng chứng tốt nhất là bản gốc trên điện thoại; hộp Duyệt nhắc "Hình/clip tự quay không lên Drive, hãy giữ bản gốc trên điện thoại" || Đồng ý không tải; giữ bản gốc trên điện thoại. Người dùng không ngại dung lượng Drive, nên bật tải sau này là chấp nhận được (đổi 1 dòng `skip_prefixes`) |
+| Q-4 | Cảnh báo mở đầu chỉ nhắc hay chặn? | Chỉ nhắc, ở 2 chỗ: dòng trên cảnh 1 lúc soạn bố cục + hộp xác nhận lúc Duyệt (C-0029-6) || Đồng ý |
+| Q-5 | Tự đổi HEIC sang JPEG bằng `sips` có sẵn trên Mac ($0, khoảng 5 dòng)? | Có, ở đợt 1b, chỉ ảnh, rồi vẫn qua `_clean_own_photo`. 1a: từ chối kèm câu chỉ cách chụp "Tương thích nhất" || Đồng ý |
+| Q-6 | Clip HDR iPhone: từ chối hay tự chỉnh màu (tonemap)? | 1a từ chối kèm câu "Tắt Video HDR trong Cài đặt > Camera rồi quay lại" (đơn giản, chưa có clip thật để kiểm tonemap); tonemap xét sau E-1 || Đồng ý |
+| Q-7 | Video có trải nghiệm: bắt buộc tick "Đã bật nhãn Nội dung do AI tạo khi đăng" lúc Duyệt? | Có, giống C-0025-11 (giọng AI kể trải nghiệm trên hình thật) || Đồng ý |
+| Q-8 | Hàng được tặng/mẫu shop gửi thì sao? | GĐ 1 bắt buộc ô "Tôi tự bỏ tiền mua"; hàng được tặng đăng theo cách cũ (không khối này). GĐ 2 cân nhắc chế độ "hàng được gửi" với lời "shop gửi" thay "mình mua" || Đồng ý |
+| Q-9 | Anh/chị đọc điều khoản chính thức TikTok Shop/Affiliate VN về video "không người thật" và AIGC trước khi làm GĐ 2? | Có; ghi nguồn vào mục Kết quả. Không chặn Dev GĐ 1 || Đồng ý |
+| Q-10 | Chia 1a (hình tự quay) / 1b (trải nghiệm thật)? | Có: 1a dùng được ngay, không đổi luật ngôi thứ nhất; 1b rủi ro lời hứa cao hơn, cần review kỹ || Đồng ý |
+| Q-11 | #145, #146 sửa riêng hay gộp vào nhánh #144? | Sửa riêng, merge trước (nhỏ, lợi ngay cho video hiện có); #144 dựa lên `main` sau đó || Đồng ý |
 
 ## 13. Kết quả
 
