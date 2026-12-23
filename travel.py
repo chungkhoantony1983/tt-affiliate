@@ -2532,7 +2532,7 @@ def _render_scene(i, seg, m, script, facts, snap, out_dir, dur, speech, fonts, d
     filters.append(f"[{cur}]format=yuv420p,fps={FPS}[v]")
     # Few threads on purpose: x264 on a many-core machine keeps one 1080x1920 frame per thread in flight (~1 GB)
     _ffmpeg([demo._ffmpeg_bin(), "-y", "-v", "error", "-filter_threads", "2", "-filter_complex_threads", "2",
-             *inputs, "-filter_complex", ";".join(filters), "-map", "[v]", "-t", f"{dur:.3f}", "-an",
+             *inputs, "-filter_complex", ";".join(filters), "-map", "[v]", "-t", f"{dur:.3f}", "-an", "-map_metadata", "-1", "-map_chapters", "-1", 
              "-c:v", "libx264", "-threads", "2", "-x264-params", "rc-lookahead=8:bframes=2:ref=2", "-preset", "fast",
              "-crf", "21",
              "-pix_fmt", "yuv420p", str(dest)])
@@ -2733,7 +2733,7 @@ def render(script: dict, facts: list, snap: dict, out_dir: Path) -> str:
         tmp_video = out_dir / "_video.tmp.mp4"
         temp.append(tmp_video)
         cmd = [demo._ffmpeg_bin(), "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters), "-map", "0:v",
-               "-map", "[aout]", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
+               "-map", "[aout]", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "copy", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart",
                str(tmp_video)]
         _ffmpeg(cmd)
         video = out_dir / "video.mp4"
