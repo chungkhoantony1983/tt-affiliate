@@ -24,10 +24,64 @@ def norm_line(text) -> str:
     return " ".join(str(text or "").split())
 
 
+OWN_FILE_RE = re.compile(r"^tu_quay_([1-9]|10)\.(jpg|png|webp|mp4|mov)$")   # C-0029-4: only these names are read
+OWN_CLIP_EXTS = (".mp4", ".mov")
+OWN_LABELS = {"boc_hang": "Bóc hàng", "cam_tay": "Cầm trên tay", "mac_dung": "Mặc / dùng thử",
+              "can_chat_lieu": "Cận chất liệu", "kich_thuoc": "Kích thước (đặt cạnh vật quen)",
+              "chua_ung": "Điểm chưa ưng", "khac": "Khác"}
+OWN_NOTE_MAX = 80
+
+
+def own_entries(items) -> list:
+    """DR-0029: cleaned own_media entries [{n, label, note, type, (file, sha256)}], no disk access.
+    Bad rows are dropped; an unknown label becomes "khac". Used for prompts and for the checks below."""
+    out, seen = [], set()
+    for it in items if isinstance(items, list) else []:
+        n = it.get("n") if isinstance(it, dict) else None
+        if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 10 or n in seen:
+            continue
+        seen.add(n)
+        e = {"n": n, "label": it.get("label") if it.get("label") in OWN_LABELS else "khac",
+             "note": norm_line(it.get("note"))[:OWN_NOTE_MAX],
+             "type": "clip" if it.get("type") == "clip" else "image"}
+        for k in ("file", "sha256"):
+            if isinstance(it.get(k), str):
+                e[k] = it[k]
+        out.append(e)
+    return sorted(out, key=lambda e: e["n"])
+
+
+def file_sha256(path) -> str:
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def valid_own_media(items, folder) -> dict:
+    """n -> entry for own_media entries whose file is tu_quay_<n>.<ext> in `folder` and whose sha256 still matches
+    (C-0029-4). Shared by demo.py and api/studio.py; anything else is simply absent from the result."""
+    from pathlib import Path
+    ok = {}
+    for e in own_entries(items):
+        m = OWN_FILE_RE.match(str(e.get("file") or ""))
+        f = Path(folder) / e["file"] if m else None
+        try:
+            if m and int(m.group(1)) == e["n"] and f.is_file() and file_sha256(f) == e.get("sha256"):
+                ok[e["n"]] = e
+        except OSError:
+            pass
+    return ok
+
+
 def layout_hash(segments: list) -> str:
     """DR-0024 Q-5: fingerprint of what a script review judged. demo.py and api/studio.py share it."""
     import hashlib
-    rows = [[norm_line(s.get(k)) for k in ("sid", "kind", "brief", "line", "text", "image_slot")] for s in segments or []]
+    # own_media joins the row only when set, so hashes of videos without it stay as before (DR-0029)
+    rows = [[norm_line(s.get(k)) for k in ("sid", "kind", "brief", "line", "text", "image_slot")]
+            + ([norm_line(s["own_media"])] if s.get("own_media") else []) for s in segments or []]
     return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
@@ -139,6 +193,9 @@ def _selftest() -> None:
     assert layout_hash(a) == layout_hash(segs(["topic", "outro"])) != layout_hash(a[:1])
     a[0]["line"] = "Lời  \n đọc"; assert layout_hash(a) == layout_hash(segs(["topic", "outro"]))   # whitespace only
     a[0]["line"] = "Khác"; assert layout_hash(a) != layout_hash(segs(["topic", "outro"]))
+    b = segs(["topic", "outro"]); b[0]["own_media"] = 2
+    assert layout_hash(b) != layout_hash(segs(["topic", "outro"]))
+    assert [e["n"] for e in own_entries([{"n": 3, "label": "x"}, {"n": 3}, {"n": 11}, {"n": True}, "a", {"n": 1, "note": "a\nb"}])] == [1, 3]
     print("layout_rules selftest OK")
 
 
