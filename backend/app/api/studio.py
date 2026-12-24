@@ -1310,12 +1310,29 @@ def _upload_clip(folder: str, index: int, data: bytes) -> dict:
     tmp = path / f"_clip_tmp_{os.urandom(4).hex()}{ext}"   # "_" prefix: never uploaded to Drive
     try:
         tmp.write_bytes(data)
+        import imageio_ffmpeg
         try:   # outside the lock: reading can take up to 60 s
-            import imageio_ffmpeg
             secs, _ = video_motion.probe_clip(imageio_ffmpeg.get_ffmpeg_exe(), tmp)
         except video_motion.ClipError as e:
             detail = CLIP_TOO_SHORT if str(e).startswith("clip is only ") else CLIP_BROKEN
             raise HTTPException(status_code=400, detail=detail) from None
+        # Issue #146: drop GPS/device metadata and chapters (the rotation matrix stays); stream copy, outside the lock
+        clean = path / f"_clip_tmp_{os.urandom(4).hex()}{ext}"
+        try:
+            r = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-v", "error", "-i", str(tmp), "-map", "0:v:0",
+                                "-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1", "-f",
+                                "mov" if ext == ".mov" else "mp4", str(clean)],
+                               capture_output=True, timeout=120)
+            if r.returncode != 0 or not clean.is_file():
+                raise HTTPException(status_code=400, detail=CLIP_BROKEN)
+        except (subprocess.TimeoutExpired, OSError):
+            clean.unlink(missing_ok=True)
+            raise HTTPException(status_code=400, detail=CLIP_BROKEN) from None
+        except HTTPException:
+            clean.unlink(missing_ok=True)
+            raise
+        tmp.unlink(missing_ok=True)
+        tmp = clean   # finally removes it if anything below fails
         with _job_lock:
             _no_job_or_409()
             path, script = _clip_scene_or_error(folder, index)   # may have changed while reading the clip

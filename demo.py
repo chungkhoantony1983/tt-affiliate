@@ -2136,7 +2136,7 @@ def _render_classic(script: dict, product: dict, output_path: str) -> str:
     cmd = [
         _ffmpeg_bin(), "-y", *inputs,
         "-filter_complex", ";".join(filters),
-        "-map", "[vout]", "-map", "[aout]",
+        "-map", "[vout]", "-map", "[aout]", "-map_metadata", "-1", "-map_chapters", "-1",
         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart",

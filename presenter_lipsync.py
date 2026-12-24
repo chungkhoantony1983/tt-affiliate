@@ -552,7 +552,7 @@ def make_fake_clip(image: Path, audio: Path, seconds: float, fps: float, out: Pa
     tmp = out.with_name(f"_mk_{out.name}")
     subprocess.run([P.ffmpeg_bin(), "-y", "-v", "error", "-loop", "1", "-framerate", f"{fps:g}", "-i", str(image),
                     "-i", str(audio), "-vf", f"scale={P.W}:{P.H},setsar=1,format=yuv420p", "-frames:v", str(frames),
-                    "-r", f"{fps:g}", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac",
+                    "-r", f"{fps:g}", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "aac",
                     "-shortest", "-f", "mp4", str(tmp)], check=True, timeout=120)
     os.replace(tmp, out)
 

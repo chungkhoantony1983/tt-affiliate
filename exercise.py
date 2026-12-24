@@ -535,7 +535,7 @@ def _pingpong(clip: Path) -> Path:
     if not pp.exists():
         subprocess.run([demo._ffmpeg_bin(), "-y", "-v", "error", "-i", str(clip), "-filter_complex",
                         "[0:v]split[f][b];[b]reverse[r];[f][r]concat=n=2:v=1:a=0[v]", "-map", "[v]",
-                        "-an", "-c:v", "libx264", "-crf", "16", "-preset", "fast", str(pp)], check=True)
+                        "-an", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-crf", "16", "-preset", "fast", str(pp)], check=True)
     return pp
 
 
@@ -802,7 +802,7 @@ def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
 
     video_path = out_dir / "video.mp4"
     cmd = [demo._ffmpeg_bin(), "-y", *inputs, "-filter_complex", ";".join(filters),
-           "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "medium", "-crf", "21",
+           "-map", "[vout]", "-map", "[aout]", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-preset", "medium", "-crf", "21",
            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(video_path)]
     print(f"🎬 Rendering exercise video ({n} scenes, {len(clips)} clip(s))...")
     result = subprocess.run(cmd, capture_output=True, text=True)

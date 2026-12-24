@@ -215,7 +215,7 @@ def clip(name, secs, size="720x1280", extra=()):
     ff("-f", "lavfi", "-i", f"testsrc2=size={size}:rate=24:duration={secs}", "-pix_fmt", "yuv420p", *extra, str(d / name))
 
 
-clip("canh_1.mp4", 6)                      # longer than the scene: cut
+clip("canh_1.mp4", 6, extra=("-metadata", "location=+10.7769+106.7009/"))   # GPS tag (#146); longer than the scene: cut
 clip("canh_2.mp4", 1, "1920x1080")         # short, landscape, then shots on the product picture
 clip("canh_3.mp4", 1)                      # story with both: clip wins, short -> shots on canh_3.png
 clip("flat.mp4", 1, "1280x720")
@@ -227,6 +227,8 @@ assert vm.probe_clip(FF, d / "canh_1.mp4")[1] is True, "Gemini size gets delogo"
 assert vm.probe_clip(FF, d / "canh_4.mov")[1] is False and vm.probe_clip(FF, d / "canh_2.mp4")[1] is False
 demo.render_video(script, product, str(d / "video.mp4"))
 check_sync(d, script)
+meta = subprocess.run([FF, "-i", str(d / "video.mp4")], capture_output=True, text=True).stderr
+assert "location" not in meta and "10.7769" not in meta, "clip GPS leaked into video.mp4 (#146)"
 warned = [i + 1 for i, s in enumerate(script["segments"]) if s.get("clip_warning")]
 assert warned == [5, 6], warned
 freeze = subprocess.run([FF, "-i", str(d / "video.mp4"), "-vf", "freezedetect=d=0.5", "-an", "-f", "null", "-"],
