@@ -2136,7 +2136,7 @@ def _render_classic(script: dict, product: dict, output_path: str) -> str:
     cmd = [
         _ffmpeg_bin(), "-y", *inputs,
         "-filter_complex", ";".join(filters),
-        "-map", "[vout]", "-map", "[aout]",
+        "-map", "[vout]", "-map", "[aout]", "-map_metadata", "-1", "-map_chapters", "-1",
         "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k",
         "-movflags", "+faststart",
@@ -2379,11 +2379,17 @@ def set_sheet_status(product_url: str, tab: str, result_status: str, sheet_row: 
 PIL_EXT_MAP = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
 
 
+def _staging_dir() -> Path:
+    # Studio passes its staging folder via env (issue #145); CLI fallback = repo storage/.
+    env = (os.environ.get("STUDIO_STAGING_DIR") or "").strip()
+    return Path(env) if env else Path(__file__).resolve().parent / "storage" / "studio-logs" / "staging"
+
+
 def _materialize_product_images(product: dict, out_dir: Path) -> None:
     """Copy local/staging product images into <out_dir>/anh_sp_{1..MAX_PRODUCT_IMAGES}.<ext> and record relative names (C-0007-3)."""
     from PIL import Image
 
-    staging_dir = out_dir.parent.parent / "studio-logs" / "staging"
+    staging_dir = _staging_dir()
     out_images = []
     for i, raw in enumerate((product.get("images") or [])[:MAX_PRODUCT_IMAGES]):
         src = str(raw or "").strip()
@@ -2417,7 +2423,7 @@ def _materialize_product_images(product: dict, out_dir: Path) -> None:
 
 
 def _clear_staging(base_dir: Path) -> None:
-    staging_dir = base_dir.parent / "studio-logs" / "staging"
+    staging_dir = _staging_dir()
     if staging_dir.is_dir():
         for f in staging_dir.iterdir():
             if f.is_file():

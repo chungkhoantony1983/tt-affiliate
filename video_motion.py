@@ -189,7 +189,7 @@ def _shots_graph(base: Path, fg, lengths: list, names: list, first_input: int) -
 
 def _encode_scene(ffmpeg: str, inputs: list, filters: list, label: str, frames: int, out: Path) -> None:
     run([ffmpeg, "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters), "-map", f"[{label}]",
-         "-frames:v", str(frames), "-r", str(FPS), "-an", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+         "-frames:v", str(frames), "-r", str(FPS), "-an", "-map_metadata", "-1", "-map_chapters", "-1",  "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
          "-pix_fmt", "yuv420p", str(out)], SCENE_TIMEOUT_S)
 
 
@@ -423,7 +423,7 @@ def render(ffmpeg: str, scenes: list, output_path: str, sfx: bool = True, presen
             filters.append("[voice]anull[aout]")
         tmp = out_dir / TMP_VIDEO
         run([ffmpeg, "-y", "-v", "error", *inputs, "-filter_complex", ";".join(filters),
-             "-map", "[vout]", "-map", "[aout]", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+             "-map", "[vout]", "-map", "[aout]", "-map_metadata", "-1", "-map_chapters", "-1", "-c:v", "libx264", "-preset", "medium", "-crf", "20",
              "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(tmp)],
             JOIN_TIMEOUT_S)
         os.replace(tmp, output_path)

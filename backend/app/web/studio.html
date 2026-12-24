@@ -2,8 +2,14 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Studio duyệt video</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/studio-icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#f5f6f9">
 <style>
 :root {
   /* Palette */
@@ -36,12 +42,8 @@
   --r-sm: 10px; --r-md: 14px; --r-lg: 20px; --r-pill: 999px;
   --radius: var(--r-md);
 
-  /* Elevation */
-  --shadow-1: 0 1px 2px rgba(15, 23, 42, .05), 0 1px 3px rgba(15, 23, 42, .04);
-  --shadow-2: 0 4px 14px rgba(15, 23, 42, .07), 0 1px 3px rgba(15, 23, 42, .04);
-  --shadow-3: 0 12px 30px rgba(15, 23, 42, .12), 0 2px 6px rgba(15, 23, 42, .06);
-
   /* Typography */
+  --fs-tiny: 11px; --fs-title: 20px; --fs-input: 16px;
   --fs-caption: 12px; --fs-note: 13px; --fs-small: 14px; --fs-body: 15px;
   --fs-h3: 16px; --fs-h1: 18px; --fs-h2: 22px;
 
@@ -73,9 +75,6 @@
     --warn: #f5c45e; --warn-bg: #31250e; --warn-dot: #f59e0b;
     --bad: #ff8a80; --bad-bg: #381817; --bad-dot: #f87171;
     --info: #93b8ff; --info-bg: #182542; --info-dot: #60a5fa;
-    --shadow-1: 0 1px 2px rgba(0, 0, 0, .28), 0 1px 3px rgba(0, 0, 0, .2);
-    --shadow-2: 0 6px 16px rgba(0, 0, 0, .36), 0 1px 3px rgba(0, 0, 0, .22);
-    --shadow-3: 0 14px 32px rgba(0, 0, 0, .5), 0 4px 10px rgba(0, 0, 0, .3);
     color-scheme: dark;
   }
 }
@@ -96,7 +95,7 @@ header { position: sticky; top: 0; z-index: 20; min-height: var(--header-h);
 .brand { display: flex; align-items: center; gap: var(--sp-3); min-width: 0; flex-wrap: wrap; }
 .brand-mark { width: 32px; height: 32px; border-radius: var(--r-sm); flex: none;
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
-  color: var(--accent-ink); display: grid; place-items: center; box-shadow: var(--shadow-1); }
+  color: var(--accent-ink); display: grid; place-items: center; border: 1px solid var(--line); }
 .brand-text { display: flex; align-items: baseline; gap: var(--sp-1) var(--sp-3); flex-wrap: wrap; min-width: 0; }
 header h1 { margin: 0; font-size: var(--fs-h1); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; }
 header .brand-sub { margin: 0; color: var(--muted); font-size: var(--fs-note); }
@@ -109,13 +108,13 @@ header .quota { margin: 0; padding: 5px 12px; border-radius: var(--r-pill);
 .layout { display: grid; grid-template-columns: var(--aside-w) 1fr; min-height: calc(100vh - var(--header-h)); }
 aside { border-right: 1px solid var(--line); background: var(--panel); overflow-y: auto;
   max-height: calc(100vh - var(--header-h)); position: sticky; top: var(--header-h); }
-aside h2 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--muted); margin: var(--sp-3) var(--sp-4) var(--sp-2); }
-.aside-top { padding: var(--sp-4) var(--sp-3) var(--sp-2); }
+aside h2 { font-size: var(--fs-tiny); font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
+  color: var(--muted); margin: var(--sp-2) var(--sp-4) var(--sp-1); }
+.aside-top { padding: var(--sp-3) var(--sp-3) var(--sp-1); }
 .aside-top .btn { width: 100%; min-height: 44px; font-size: var(--fs-body); border-radius: var(--r-sm);
   background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%);
-  border-color: transparent; box-shadow: var(--shadow-2); }
-.aside-top .btn:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); box-shadow: var(--shadow-2); }
+  border-color: transparent; }
+.aside-top .btn:hover:not(:disabled) { filter: brightness(1.06); transform: translateY(-1px); }
 
 /* Sidebar search */
 .vsearch-wrap { position: relative; padding: 0 var(--sp-3) var(--sp-2); }
@@ -128,38 +127,53 @@ input[type=search].vsearch::placeholder { color: var(--muted); }
 input[type=search].vsearch:focus { background: var(--panel); border-color: var(--focus); }
 
 /* Segmented control tabs */
-.vtabs { display: flex; gap: 3px; padding: 3px; margin: 0 var(--sp-3) var(--sp-3);
+.vtabs { display: flex; gap: 3px; padding: 3px; margin: 0 var(--sp-3) var(--sp-2);
   background: var(--soft); border-radius: var(--r-sm); }
 .vtabs button { flex: 1 1 0; min-width: 0; border: 0; background: transparent; border-radius: 7px;
   padding: 6px 4px; font-size: var(--fs-caption); font-weight: 600; color: var(--muted); cursor: pointer;
   white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  transition: background .15s ease, color .15s ease, box-shadow .15s ease; }
+  transition: background .15s ease, color .15s ease; }
 .vtabs button:hover { color: var(--ink); }
-.vtabs button[aria-selected="true"] { background: var(--panel); color: var(--ink); box-shadow: var(--shadow-1); }
+.vtabs button[aria-selected="true"] { background: var(--panel); color: var(--ink); border: 1px solid var(--line); }
 .vtabs .tcount { display: inline-flex; align-items: center; justify-content: center; min-width: 18px;
-  padding: 1px 6px; border-radius: var(--r-pill); font-size: 11px; font-weight: 700;
+  padding: 1px 6px; border-radius: var(--r-pill); font-size: var(--fs-tiny); font-weight: 700;
   background: rgba(100, 116, 139, .14); color: var(--muted); }
 .vtabs button[aria-selected="true"] .tcount { background: var(--accent-soft); color: var(--accent-text); }
 
-/* Video list cards */
-.vlist { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-6); display: grid; gap: var(--sp-2); }
+/* Kind filter (DR-0030) */
+.kinds { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 var(--sp-3) var(--sp-2); }
+.kinds button { border: 1px solid var(--line); background: var(--panel); border-radius: var(--r-pill); padding: 2px 9px;
+  font-size: var(--fs-caption); font-weight: 600; color: var(--muted); cursor: pointer; min-height: 28px;
+  display: inline-flex; align-items: center; gap: 5px; }
+.kinds button:hover { color: var(--ink); background: var(--soft); }
+.kinds button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+.kinds .tcount { font-size: var(--fs-tiny); font-weight: 700; opacity: .8; }
+.filter-note { margin: 0; padding: 0 var(--sp-4) var(--sp-2); font-size: var(--fs-caption); color: var(--accent-text); font-weight: 600; }
+
+/* Video list cards: one line each (DR-0030) */
+.vlist { list-style: none; margin: 0; padding: 0 var(--sp-3) var(--sp-4); display: grid; gap: 4px; }
 .vlist button { width: 100%; text-align: left; background: var(--panel); border: 1px solid var(--line-subtle);
-  border-radius: var(--r-md); padding: 10px; cursor: pointer;
-  display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--sp-3); align-items: start;
-  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, border-color .15s ease; }
-.vlist button:hover { background: var(--panel); border-color: var(--line); box-shadow: var(--shadow-2); transform: translateY(-1px); }
+  border-radius: var(--r-sm); padding: 4px 8px 4px 4px; cursor: pointer; min-height: 52px;
+  display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center;
+  transition: background .15s ease, border-color .15s ease; }
+.vlist button:hover { border-color: var(--line); }
 .vlist button[aria-current="true"] { background: var(--accent-soft); border-color: transparent;
-  box-shadow: 0 0 0 2px var(--accent), var(--shadow-1); }
-.vthumb { width: 56px; height: 100px; border-radius: 8px; overflow: hidden; flex: none;
+  outline: 2px solid var(--accent); }
+.vthumb { width: 44px; height: 44px; border-radius: 6px; overflow: hidden; flex: none;
   background: #0f1117; pointer-events: none; display: block; }
 .vthumb video { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 0; aspect-ratio: auto; pointer-events: none; }
 .vthumb.vthumb-empty { display: grid; place-items: center; color: var(--muted);
   background: linear-gradient(155deg, var(--soft) 0%, var(--line) 100%); }
-.vmeta { display: grid; gap: 6px; min-width: 0; padding-top: 2px; }
-.vlist .t { font-weight: 600; font-size: var(--fs-small); line-height: 1.35; color: var(--ink);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.vlist .m { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--fs-caption); color: var(--muted); }
-.vlist .vdate { width: 100%; font-size: var(--fs-caption); color: var(--muted); }
+.vthumb.vthumb-empty svg { width: 18px; height: 18px; }
+.vmeta { display: grid; gap: 1px; min-width: 0; }
+.vlist .t { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; font-size: var(--fs-small); line-height: 1.3; color: var(--ink); }
+.vlist .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.vlist .m { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-caption); color: var(--muted); }
+.sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--muted); }
+.s-review { background: var(--warn-dot); }
+.s-needs_images, .s-drive_failed, .s-create_failed { background: var(--bad-dot); }
+.s-needs_check, .s-needs_words, .s-layout { background: var(--info-dot); }
+.s-approved { background: var(--ok-dot); }
 
 /* Badges (pill chips with status dot) */
 .badge { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-caption); font-weight: 600;
@@ -192,21 +206,73 @@ main { padding: var(--sp-6) 28px 136px; min-width: 0; }
   align-items: center; justify-content: center; gap: var(--sp-4); padding: var(--sp-8) var(--sp-4); text-align: center; }
 .empty-state svg { color: var(--muted); opacity: .7; }
 .empty-state .empty { padding: 0; max-width: 380px; font-size: var(--fs-body); line-height: 1.55; }
-.back { display: none; }
+.btn.back { display: none; }   /* wide screens: the list is always beside the video */
 
 /* Detail header & two-column layout */
 .title-row { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; margin-bottom: var(--sp-4); }
 .title-row h2 { margin: 0; font-size: var(--fs-h2); font-weight: 700; letter-spacing: -.025em; line-height: 1.25; }
-.detail { display: grid; grid-template-columns: minmax(280px, 380px) minmax(0, 1fr); gap: var(--sp-6); align-items: start; }
+/* Detail: video + content. >= 1280 px: video stays put (sticky) beside the content (DR-0030) */
+.detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); align-items: start; }
 .detail > * { min-width: 0; }
-.player { position: sticky; top: calc(var(--header-h) + var(--sp-4)); display: flex; flex-direction: column; align-items: center; }
+.player { display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 320px; margin: 0 auto; }
 video { width: 100%; aspect-ratio: 9 / 16; background: #000; border-radius: var(--r-md); display: block; }
 .player video { width: min(100%, calc((100vh - 160px) * 9 / 16)); max-height: calc(100vh - 160px);
-  border-radius: var(--r-lg); box-shadow: var(--shadow-3); }
+  border-radius: var(--r-lg); border: 1px solid var(--line); }
+@media (min-width: 1280px) {
+  .detail { grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--sp-6); }
+  .player { position: sticky; top: calc(var(--header-h) + var(--sp-4)); max-width: none; margin: 0; }
+}
+
+/* < 1280 px: one column, order = title, job banner, work-to-do box, video (sticky from 601 px), tabs, panels (DR-0030) */
+@media (max-width: 1279px) {
+  main, .detail { min-width: 0; }
+  .detail { display: flex; flex-direction: column; align-items: stretch; gap: 0 0; }
+  .content, .stickyhead { display: contents; }
+  .detail > *, .content > *, .stickyhead > * { min-width: 0; }
+  .player { order: 1; margin: 0 auto var(--sp-3); }
+  .dtabs, .panel { order: 2; }
+}
+@media (min-width: 601px) and (max-width: 1279px) {
+  .player { position: sticky; top: calc(var(--header-h) + var(--sp-1)); z-index: 7; max-width: none; width: 100%; background: var(--bg); padding: var(--sp-2) 0; margin: 0 0 var(--sp-3); }
+  .player video { width: auto; max-width: 100%; height: 45vh; max-height: none; }
+}
+
+/* Content column: head that stays in view, work-to-do box, tabs (DR-0030) */
+.stickyhead { background: var(--bg); padding-top: var(--sp-1); }
+@media (min-width: 1280px) { .stickyhead { position: sticky; top: var(--header-h); z-index: 8; } }
+#voicenote:empty { display: none; }
+#banner { max-height: 30vh; overflow: auto; }
+.todo { border: 1px solid var(--warn-dot); background: var(--warn-bg); color: var(--warn); border-radius: var(--r-sm);
+  margin-bottom: var(--sp-3); font-size: var(--fs-small); overflow: hidden; }
+.todo.ok { border-color: var(--ok-dot); background: var(--ok-bg); color: var(--ok); padding: 10px 14px; font-weight: 600; }
+.todo-sum { width: 100%; text-align: left; background: none; border: 0; padding: 9px 14px; font-weight: 700; color: inherit;
+  cursor: pointer; display: flex; justify-content: space-between; align-items: center; min-height: 40px; }
+.todo-sum::after { content: "▴"; }
+.todo.collapsed .todo-sum::after { content: "▾"; }
+.todo.collapsed .todo-body { display: none; }
+.todo-body { max-height: 28vh; overflow: auto; padding: 0 14px 10px; }
+.todo-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.todo-list li { display: flex; gap: var(--sp-2); align-items: center; flex-wrap: wrap; }
+.todo-go { flex: 1 1 220px; min-height: 36px; background: var(--panel); border: 1px solid currentColor; border-radius: var(--r-sm);
+  padding: 6px 12px; text-align: left; color: inherit; font: inherit; cursor: pointer; display: flex; justify-content: space-between; gap: var(--sp-2); align-items: center; }
+.todo-go::after { content: "Đi tới ›"; flex: none; font-weight: 700; white-space: nowrap; }
+.todo-go:hover { background: var(--accent-soft); }
+.todo-text { flex: 1 1 220px; }
+.todo .banner { margin: var(--sp-2) 0 0; }
+.dtabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
+.dtabs::-webkit-scrollbar { display: none; }
+.dtabs button { flex: 0 0 auto; white-space: nowrap; border: 0; border-bottom: 3px solid transparent; background: none;
+  padding: 10px 16px; margin-bottom: -1px; min-height: 44px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.dtabs button:hover { color: var(--ink); }
+.dtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.dtabs button.has-todo .dt-n { color: var(--bad); }
+.panel { padding-top: var(--sp-4); }
+.flash { animation: flash 2s ease-out; border-radius: var(--r-sm); }
+@keyframes flash { 0%, 70% { outline: 2px solid var(--accent-ring); background: var(--accent-soft); } 100% { outline: 2px solid transparent; } }
 
 /* Cards */
 .card { background: var(--panel); border: 1px solid var(--line-subtle); border-radius: var(--r-md);
-  padding: var(--sp-5); margin-bottom: var(--sp-4); box-shadow: var(--shadow-1); }
+  padding: var(--sp-5); margin-bottom: var(--sp-4); }
 .card h3 { margin: 0 0 6px; font-size: var(--fs-h3); font-weight: 650; letter-spacing: -.01em;
   display: flex; align-items: center; gap: 10px; }
 .card h3::before { content: ""; width: 3px; height: 1em; border-radius: 3px; background: var(--accent); flex: none; }
@@ -252,15 +318,18 @@ label.ack { display: flex; gap: 8px; align-items: center; flex-basis: 100%; font
 .btn { border: 1px solid var(--line); background: var(--panel); color: var(--ink);
   border-radius: var(--r-sm); padding: 8px 15px; cursor: pointer; font-weight: 600; font-size: var(--fs-small);
   min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  transition: background .15s ease, border-color .15s ease, color .15s ease, box-shadow .15s ease, transform .15s ease; }
+  transition: background .15s ease, border-color .15s ease, color .15s ease, transform .15s ease; }
 .btn:hover:not(:disabled) { background: var(--soft); border-color: var(--line); }
-.btn:disabled { opacity: .42; cursor: not-allowed; box-shadow: none; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); box-shadow: var(--shadow-1); }
+.btn:disabled { opacity: .42; cursor: not-allowed; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.small { min-height: 34px; padding: 5px 12px; font-size: var(--fs-note); }
 .btn.danger { background: transparent; border-color: transparent; color: var(--bad); }
 .btn.danger:hover:not(:disabled) { background: var(--bad-bg); border-color: transparent; }
 .title-row .danger { margin-left: auto; }
+.stickyhead .title-row { flex-wrap: nowrap; margin-bottom: var(--sp-3); }
+.stickyhead .title-row h2 { flex: 1 1 0; min-width: 0; font-size: var(--fs-title); }
+.stickyhead .title-row .badge, .stickyhead .title-row .danger { flex: none; }
 
 /* Scenes & media */
 .scene { border-top: 1px solid var(--line-subtle); padding-top: var(--sp-4); margin-top: var(--sp-4); }
@@ -273,7 +342,7 @@ label.ack { display: flex; gap: 8px; align-items: center; flex-basis: 100%; font
 .scene-img .acts { display: flex; gap: var(--sp-2); flex-wrap: wrap; }
 .scene-thumbs { display: flex; gap: var(--sp-2); align-items: flex-start; flex: none; }
 .thumb-box { display: grid; gap: 4px; justify-items: center; flex: none; }
-.thumb-cap { font-size: 11px; color: var(--muted); text-align: center; line-height: 1.2; }
+.thumb-cap { font-size: var(--fs-tiny); color: var(--muted); text-align: center; line-height: 1.2; }
 .thumb { width: 72px; aspect-ratio: 9 / 16; border-radius: var(--r-sm); object-fit: cover; background: var(--soft);
   border: 1px dashed var(--line); display: grid; place-items: center; font-size: var(--fs-caption); color: var(--muted); text-align: center; }
 video.thumb { border-style: solid; background: #000; cursor: pointer; }
@@ -339,8 +408,8 @@ dialog .extra { font-weight: 600; color: var(--warn); }
 
 /* Bottom sticky action bar */
 .actionbar { position: fixed; left: var(--aside-w); right: 0; bottom: 0; z-index: 15;
-  background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -4px 18px rgba(15, 23, 42, .06);
-  padding: var(--sp-3) 28px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  background: var(--panel); border-top: 1px solid var(--line);
+  padding: var(--sp-3) 28px calc(var(--sp-3) + env(safe-area-inset-bottom, 0px)); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 @supports (backdrop-filter: blur(1px)) {
   .actionbar { background: var(--panel-glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 }
@@ -348,10 +417,12 @@ dialog .extra { font-weight: 600; color: var(--warn); }
 .actionbar .why { color: var(--muted); font-size: var(--fs-note); flex: 1 1 200px; line-height: 1.4; }
 .actionbar .why-sub { display: block; color: var(--warn); margin-top: 2px; }
 .actionbar .quiet { margin-left: auto; color: var(--muted); }
+.actionbar .why-todo { white-space: nowrap; background: none; border: 0; padding: 6px 4px; font: inherit; font-weight: 700; color: var(--warn); cursor: pointer; text-align: left; }
+.to-video { display: none; position: fixed; right: 12px; z-index: 14; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 
 /* Dialogs */
 dialog { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel); color: var(--ink);
-  max-width: 440px; width: calc(100% - 32px); padding: var(--sp-5); box-shadow: var(--shadow-3); }
+  max-width: 440px; width: calc(100% - 32px); padding: var(--sp-5); }
 dialog::backdrop { background: rgba(15, 23, 42, .48); }
 dialog h3 { margin-top: 0; font-weight: 650; }
 dialog .acts { display: flex; gap: 10px; justify-content: flex-end; margin-top: var(--sp-4); }
@@ -373,7 +444,7 @@ button.chip { border: 0; cursor: pointer; }
 .steps li.on { background: var(--accent-soft); color: var(--accent-text); font-weight: 700; }
 .tiles { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: var(--sp-4); }
 .tile { flex: 1 1 200px; text-align: left; border: 2px solid var(--line); background: var(--panel); border-radius: var(--r-md);
-  padding: 14px; cursor: pointer; display: grid; gap: 4px; min-height: 84px; box-shadow: var(--shadow-1); }
+  padding: 14px; cursor: pointer; display: grid; gap: 4px; min-height: 84px; }
 .tile b { font-size: var(--fs-body); }
 .tile span { font-size: var(--fs-note); color: var(--muted); }
 .tile[aria-pressed="true"] { border-color: var(--focus); background: var(--info-bg); }
@@ -412,32 +483,45 @@ main.busy .lscene, main.busy .add-here { pointer-events: none; opacity: .6; }
 
 @media (prefers-reduced-motion: reduce) {
   .spinner { animation: none; }
+  .aside-top .btn:hover:not(:disabled) { transform: none; }
   *, *::before, *::after { transition-duration: .001ms !important; }
-  .vlist button:hover, .aside-top .btn:hover:not(:disabled) { transform: none; }
-}
-@media (max-width: 1099px) {
-  .detail { grid-template-columns: minmax(0, 1fr); }
-  .player { position: static; max-width: 340px; margin: 0 auto; width: 100%; }
-  .player video { width: 100%; max-height: none; }
+  .flash { animation: none; outline: 3px solid var(--accent); outline-offset: 2px; }
 }
 @media (max-width: 900px) {
-  .detail { grid-template-columns: minmax(0, 1fr); }
-  .player { position: static; max-width: 340px; margin: 0 auto; width: 100%; }
+  :root { --aside-w: 260px; }
+  main { padding-left: var(--sp-4); padding-right: var(--sp-4); }
+  .actionbar { padding-left: var(--sp-4); padding-right: var(--sp-4); }
+  .player video { max-height: 60vh; }
+  .vtabs button { font-size: var(--fs-tiny); gap: 3px; padding: 6px 2px; }
 }
-@media (max-width: 720px) {
-  .layout { grid-template-columns: 1fr; }
+/* iPhone, portrait: one column, list -> detail (DR-0030) */
+@media (max-width: 600px) {
+  header { position: static; padding: 10px var(--sp-4); }
+  header .quota { width: 100%; border-radius: var(--r-sm); }
+  .layout { grid-template-columns: minmax(0, 1fr); }
   aside { max-height: none; position: static; border-right: 0; }
   body.has-detail aside { display: none; }
   body:not(.has-detail) main { display: none; }
-  main { padding: var(--sp-4) var(--sp-4) 240px; }
-  .back { display: inline-flex; margin-bottom: 10px; }
+  main { padding: var(--sp-3) var(--sp-3) calc(110px + env(safe-area-inset-bottom, 0px)); }
+  .btn.back { display: inline-flex; margin-bottom: 10px; }
   .actionbar { left: 0; padding: 10px var(--sp-4) calc(10px + env(safe-area-inset-bottom, 0px)); }
-  .actionbar .btn { flex: 1 1 auto; }
-  .actionbar .quiet { flex: 0 0 auto; }
-  .btn.small { min-height: 44px; }
-  header { padding: 10px var(--sp-4); }
-  header .quota { width: 100%; border-radius: var(--r-sm); }
+  .actionbar { flex-wrap: nowrap; overflow-x: auto; gap: 8px; }   /* one row, about 64 px; the rest scrolls sideways */
+  .actionbar > * { flex: 0 0 auto; }
+  .actionbar span.why { display: none; }
+  .actionbar .why-todo { order: -2; flex: 0 0 auto; }
+  .actionbar #b-approve { order: -1; }
+  .actionbar .banner { flex: 0 0 240px !important; width: 240px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0; }
+  .to-video.on { display: inline-flex; }
+  .dtabs { position: sticky; top: 0; z-index: 8; background: var(--bg); }
+  .player { position: static; padding: 0; background: none; }
+  .player video { width: auto; max-width: 100%; height: 44vh; height: 44dvh; max-height: none; }
   .slot-card { max-width: none; }
+  /* touch: 44 px targets, 16 px fields (iOS zooms smaller ones) */
+  button, [role="tab"], label.ack, .btn, .btn.small { min-height: 44px; min-width: 44px; }
+  a:not(.btn) { padding: 14px 3px; }
+  input, textarea, select, input[type=search].vsearch { font-size: var(--fs-input) !important; }
+  .kinds button { min-height: 44px; padding: 4px 12px; }
+  .todo-go, .todo-sum { min-height: 44px; }
 }
 </style>
 </head>
@@ -468,11 +552,14 @@ main.busy .lscene, main.busy .add-here { pointer-events: none; opacity: .6; }
       <input type="search" id="vsearch" class="vsearch" placeholder="Tìm video…" aria-label="Tìm video trong danh sách" autocomplete="off">
     </div>
     <div class="vtabs" id="vtabs" role="tablist" aria-label="Nhóm video"></div>
+    <div class="kinds" id="kinds" role="group" aria-label="Lọc theo loại video"></div>
+    <p class="filter-note" id="filter-note" hidden></p>
     <ul class="vlist" id="list"><li class="empty">Đang tải…</li></ul>
   </aside>
   <main id="main"><div class="empty-state"><svg viewBox="0 0 96 96" width="88" height="88" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="20" width="68" height="56" rx="10"/><path d="M28 20v56M68 20v56M14 34h14M14 48h14M14 62h14M68 34h14M68 48h14M68 62h14"/><polygon points="43 39 58 48 43 57" fill="currentColor" opacity=".18" stroke="currentColor"/></svg><p class="empty">Chọn một video ở danh sách bên trái hoặc bấm <b>+ Tạo video mới</b>.</p></div></main>
 </div>
 <div class="actionbar" id="bar" hidden></div>
+<button type="button" class="btn to-video" id="to-video" aria-label="Cuộn lên xem video">▶ Xem video</button>
 
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h3 id="confirm-title"></h3>
@@ -812,6 +899,8 @@ document.addEventListener("click", (e) => {
   if (!b) return;
   const el = [...document.querySelectorAll("[data-fact]")].find((x) => x.dataset.fact === b.dataset.factref);
   if (!el) return;
+  const pn = el.closest("[data-panel]");
+  if (pn && pn.hidden) setDetailTab(pn.dataset.panel);   // the fact lives in another tab
   document.querySelectorAll(".fact.hl").forEach((x) => x.classList.remove("hl"));
   el.classList.add("hl");
   el.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -836,13 +925,13 @@ function travelCards(v) {
   const said = (v.respelled || []).map((r) => `<li>${esc(r.word)} → ${esc(r.say)} (cảnh ${esc(r.scenes.join(", "))})</li>`).join("");
   const listen = said ? `<div class="card"><h3>Nghe kiểm cách đọc</h3>
       <p class="sub">Máy đọc các từ này theo cách viết bên phải. Nghe đúng các chỗ đó trước khi duyệt.</p><ul>${said}</ul></div>` : "";
-  return `${listen}<div class="card"><h3>Dữ kiện và nguồn</h3>
+  return { listen, sources: `<div class="card"><h3>Dữ kiện và nguồn</h3>
       <p class="sub">Kiểm từng dữ kiện với trang nguồn trước khi duyệt. Lời đọc chỉ được dùng các con số có ở đây.</p>
       ${dropped}${facts || '<div class="hint">Chưa có dữ kiện nào.</div>'}</div>
     <div class="card"><h3>Hình và bản quyền</h3>
       ${need}<p class="sub">Nguồn clip và ảnh trong video. Trước khi duyệt: hình phải khớp dữ kiện của cảnh (không thêm món, rau hay chi tiết mà nguồn không nói), kể cả hình tự tìm. Hình sai thì tải ảnh AI cho cảnh đó hoặc đổi Chủ đề hình.</p>
       ${credits || '<div class="hint">Chưa có thông tin nguồn hình.</div>'}
-      <div class="hint">Ảnh giấy phép CC BY / CC BY-SA đã có tên tác giả hiện trên video.</div></div>`;
+      <div class="hint">Ảnh giấy phép CC BY / CC BY-SA đã có tên tác giả hiện trên video.</div></div>` };
 }
 
 function travelErrorHtml(job) {
@@ -872,6 +961,12 @@ const VOICE_NAMES = { main: "Gemini", backup: "Gemini phụ", free: "giọng mi�
 const VN_DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
 
 let videos = [], drive = false, current = null, mode = null, dirty = false, polling = null, banner = null;
+// DR-0030: tab open in the detail column, and the "work to do before approving" box
+const DETAIL_TABS = ["scenes", "caption", "sources", "presenter", "common"];
+function savedDetailTab() {
+  try { const t = localStorage.getItem("studio.detailTab"); return DETAIL_TABS.includes(t) ? t : "scenes"; } catch { return "scenes"; }
+}
+let detailTab = savedDetailTab(), todoList = [], todoPin = null, todoAuto = false;
 
 function savedKind() {
   try { const k = localStorage.getItem("studio.kind"); return k === "topic" || k === "travel" ? k : "product"; } catch { return "product"; }
@@ -1191,6 +1286,16 @@ let activeTab = savedTab();
 let searchQuery = "";
 const newFolders = new Set();
 
+// DR-0030: filter by video kind (server field `kind`; anything unknown counts as "other")
+const KIND_FILTERS = [{ id: "all", label: "Tất cả" }, { id: "product", label: "Sản phẩm" }, { id: "topic", label: "Chủ đề" },
+  { id: "travel", label: "Du lịch" }, { id: "other", label: "Bài tập, thơ (chỉ xem)" }];
+const KIND_NAMES = { product: "Sản phẩm", topic: "Chủ đề", travel: "Du lịch", other: "Bài tập, thơ" };
+const kindOf = (v) => (KIND_NAMES[v.kind] ? v.kind : "other");
+function savedKindFilter() {
+  try { const k = localStorage.getItem("studio.kindFilter"); return KIND_FILTERS.some((x) => x.id === k) ? k : "all"; } catch { return "all"; }
+}
+let kindFilter = savedKindFilter();
+
 function setTab(id) {
   if (!TABS.some((x) => x.id === id)) return;
   activeTab = id;
@@ -1198,46 +1303,65 @@ function setTab(id) {
   renderList();
 }
 
+function setKindFilter(id) {
+  if (!KIND_FILTERS.some((x) => x.id === id)) return;
+  kindFilter = id;
+  try { localStorage.setItem("studio.kindFilter", id); } catch { /* private mode: not remembered */ }
+  renderList();
+}
+
 function renderList() {
+  const kc = { all: videos.length, product: 0, topic: 0, travel: 0, other: 0 };
+  for (const v of videos) kc[kindOf(v)]++;
+  const kv = videos.filter((v) => kindFilter === "all" || kindOf(v) === kindFilter);
   const counts = { draft: 0, review: 0, approved: 0 };
-  for (const v of videos) counts[tabOf(v)]++;
+  for (const v of kv) counts[tabOf(v)]++;
   const tabsEl = $("#vtabs");
   if (tabsEl) {
     tabsEl.innerHTML = TABS.map((t) =>
       `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${activeTab === t.id}"><span>${esc(t.label)}</span><span class="tcount">${counts[t.id]}</span></button>`
     ).join("");
   }
+  const kindsEl = $("#kinds"), note = $("#filter-note");
+  if (kindsEl) kindsEl.innerHTML = KIND_FILTERS.map((k) =>
+    `<button type="button" data-kind="${k.id}" aria-pressed="${kindFilter === k.id}">${esc(k.label)}<span class="tcount">${kc[k.id]}</span></button>`).join("");
+  if (note) {
+    note.hidden = kindFilter === "all";
+    note.textContent = kindFilter === "all" ? "" : "Đang lọc: " + KIND_FILTERS.find((k) => k.id === kindFilter).label;
+  }
   const ul = $("#list");
   if (!videos.length) { ul.innerHTML = '<li class="empty">Chưa có video nào trên máy.</li>'; return; }
-  const inTab = videos.filter((v) => tabOf(v) === activeTab);
+  const inTab = kv.filter((v) => tabOf(v) === activeTab);
   const q = foldText(searchQuery);
-  const shown = q ? inTab.filter((v) => foldText(v.title).includes(q)) : inTab;
+  const match = (v) => !q || foldText(v.title).includes(q);
+  const shown = inTab.filter(match);
   if (!shown.length) {
+    const otherKinds = kindFilter === "all" ? 0 : videos.filter((v) => kindOf(v) !== kindFilter && tabOf(v) === activeTab && match(v)).length;
+    const kindHint = otherKinds ? `<br><small>Có ${otherKinds} video ở loại khác.</small>` : "";
     if (q) {
-      const other = videos.filter((v) => tabOf(v) !== activeTab && foldText(v.title).includes(q));
+      const other = kv.filter((v) => tabOf(v) !== activeTab && match(v));
       const t2 = other.length ? TABS.find((t) => t.id === tabOf(other[0])) : null;
       const n = other.length && other.every((v) => tabOf(v) === tabOf(other[0]));   // one tab only, else the name would mislead
       ul.innerHTML = '<li class="empty">Không có video nào khớp.'
-        + (other.length ? `<br><small>Có ${other.length} video khớp ở ${n && t2 ? "tab " + esc(t2.label) : "tab khác"}.</small>` : "") + "</li>";
+        + (other.length ? `<br><small>Có ${other.length} video khớp ở ${n && t2 ? "tab " + esc(t2.label) : "tab khác"}.</small>` : "") + kindHint + "</li>";
       return;
     }
     const tab = TABS.find((t) => t.id === activeTab);
-    ul.innerHTML = `<li class="empty">${esc(tab ? tab.empty : "Không có video nào.")}</li>`;
+    ul.innerHTML = `<li class="empty">${kindFilter === "all" ? esc(tab ? tab.empty : "Không có video nào.") : "Không có video nào ở loại này trong nhóm này."}${kindHint}</li>`;
     return;
   }
   ul.innerHTML = shown.map((v) => {
     const thumb = v.has_video === true
       ? `<span class="vthumb" aria-hidden="true"><video muted playsinline preload="metadata" src="/api/studio/videos/${encodeURIComponent(v.folder)}/video#t=0.5"></video></span>`
       : `<span class="vthumb vthumb-empty" aria-hidden="true">${FILM_ICON_SVG}</span>`;
-    const dateStr = when(v.folder);
-    const arch = v.label === "archived" ? '<span class="vdate">Video ở Drive, máy chỉ giữ chữ đăng kèm</span>' : "";
+    const sub = [LABELS[v.label], KIND_NAMES[kindOf(v)], when(v.folder), VOICE_BADGES[v.voice_role],
+      v.has_video === false && v.label !== "archived" ? "Chưa dựng video" : ""].filter(Boolean).join(" · ");
     return `
-    <li><button type="button" data-folder="${esc(v.folder)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
+    <li><button type="button" data-folder="${esc(v.folder)}" title="${esc(v.title)}" ${mode === "detail" && current && current.folder === v.folder ? 'aria-current="true"' : ""}>
       ${thumb}
       <span class="vmeta">
-        <span class="t">${esc(v.title)}${newFolders.has(v.folder) ? ' <span class="badge b-new">Mới</span>' : ""}</span>
-        <span class="m"><span class="badge b-${v.label}">${LABELS[v.label]}</span>${v.has_video === false && v.label !== "archived" ? '<span class="chip">Chưa dựng video</span>' : ""}${
-          VOICE_BADGES[v.voice_role] ? `<span class="badge b-voice">${VOICE_BADGES[v.voice_role]}</span>` : ""}${dateStr ? `<span class="vdate">${esc(dateStr)}</span>` : ""}</span>${arch ? `<span class="m">${arch}</span>` : ""}
+        <span class="t"><span class="sdot s-${esc(v.label)}" aria-hidden="true"></span><span class="tt">${esc(v.title)}</span>${newFolders.has(v.folder) ? '<span class="badge b-new">Mới</span>' : ""}</span>
+        <span class="m">${esc(sub)}</span>
       </span>
     </button></li>`;
   }).join("");
@@ -1257,6 +1381,11 @@ $("#vsearch")?.addEventListener("input", (e) => {
 $("#vtabs").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-tab]");
   if (b) setTab(b.dataset.tab);
+});
+
+$("#kinds").addEventListener("click", (e) => {
+  const b = e.target.closest("button[data-kind]");
+  if (b) setKindFilter(b.dataset.kind);
 });
 
 $("#list").addEventListener("click", (e) => {
@@ -1291,7 +1420,10 @@ async function openVideo(folder, keepBanner = false) {
   if (current.stage) layoutFromDetail(current); else L = null;   // the layout copy follows what the server has
   history.replaceState(null, "", "#" + encodeURIComponent(folder));
   document.body.classList.add("has-detail");
+  const item = videos.find((x) => x.folder === folder);
+  if (item && kindFilter !== "all" && kindOf(item) !== kindFilter) { kindFilter = "all"; renderList(); }   // a deep link or a new video must show in the list; the saved choice is kept
   setTab(tabOf(current));
+  todoPin = null; todoAuto = false;
   render();
   window.scrollTo(0, 0);
   loadList();
@@ -2067,6 +2199,147 @@ function stepsMarkup(n) {
   return `<ol class="steps">${li(1, "Soạn bố cục")}${li(2, "Dựng và xem thử")}${li(3, "Duyệt &amp; lưu")}</ol>`;
 }
 
+// ---------------- detail tabs + "work to do" box (DR-0030) ----------------
+// Tabs only show/hide panels (attribute `hidden`): nothing is rebuilt, so typed text and the playing video stay (C-0030-4).
+function tabsMarkup(defs) {
+  return `<div class="dtabs" role="tablist" aria-label="Nội dung video">${defs.map((d) =>
+    `<button type="button" role="tab" id="dtab-${d.id}" data-dtab="${d.id}" aria-controls="panel-${d.id}" aria-selected="false"><span>${esc(d.label)}</span><span class="dt-n"></span></button>`).join("")}</div>`;
+}
+function panelMarkup(id, html) {
+  return `<section class="panel" role="tabpanel" id="panel-${id}" data-panel="${id}" aria-labelledby="dtab-${id}" hidden>${html}</section>`;
+}
+function showDetailTab(id) {
+  document.querySelectorAll("#main [data-panel]").forEach((p) => { p.hidden = p.dataset.panel !== id; });
+  document.querySelectorAll("#main [data-dtab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.dtab === id)));
+}
+function mountTabs() {   // after every render: the remembered tab, or "Cảnh" when this video has no such tab
+  const ids = [...document.querySelectorAll("#main [data-panel]")].map((p) => p.dataset.panel);
+  showDetailTab(ids.includes(detailTab) ? detailTab : "scenes");
+}
+function setDetailTab(id) {
+  detailTab = id;
+  try { localStorage.setItem("studio.detailTab", id); } catch { /* private mode: not remembered */ }
+  showDetailTab(id);
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-dtab]");
+  if (b) setDetailTab(b.dataset.dtab);
+});
+
+const todoCollapsed = () => (todoPin !== null ? !todoPin : todoAuto);
+function applyTodoCollapse() {
+  const t = $("#todo .todo");
+  if (!t) return;
+  const c = todoCollapsed();
+  t.classList.toggle("collapsed", c);
+  const sum = t.querySelector(".todo-sum");
+  if (sum) sum.setAttribute("aria-expanded", String(!c));
+}
+window.addEventListener("scroll", () => {   // one line while the page is scrolled; two thresholds so it does not flicker
+  const y = window.scrollY, was = todoAuto;
+  if (y > 120) todoAuto = true;
+  else if (y < 40) { todoAuto = false; todoPin = null; }
+  if (was !== todoAuto) applyTodoCollapse();
+  const vid = $("#vid"), tv = $("#to-video");   // phone: a way back to the video while editing scenes further down
+  if (tv) tv.classList.toggle("on", !!vid && vid.getBoundingClientRect().bottom < 0);
+}, { passive: true });
+$("#to-video").addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+
+// First scene without a picture (for "thêm ảnh")
+function firstMissingScene(v) {
+  const s = v.segments.find((x) => (v.kind === "travel" ? x.media_flag && !travelEnd(x) && !x.uploaded : x.kind === "story" && !x.has_image && !x.has_clip));
+  return s ? s.index + 1 : 0;
+}
+
+// Same conditions as the reasons in updateBar() / canApprove; this only lists them all (C-0030-5). Scene numbers are 1-based.
+function todoItems(v, st) {
+  if (v.label === "approved") return [];
+  const out = [], sceneAt = (n) => ({ n, tab: "scenes", sels: [`[data-scene="${n - 1}"] .scene-visual`, `[data-scene="${n - 1}"]`] });
+  if (st.priceInvalid) out.push({ text: "Sửa giá: đang dưới 1.000đ, nhập lại hoặc nhập 0 để ẩn giá", tab: "caption", sels: ["#price"] });
+  if (st.needsRender) out.push({ text: "Có chữ đã sửa: bấm Dựng lại", act: "render", btn: "Dựng lại video", off: st.busy || st.priceInvalid });
+  else if (dirty) out.push({ text: "Có thay đổi chưa lưu: bấm Lưu thay đổi", act: "save", btn: "Lưu thay đổi", off: st.busy || st.priceInvalid });
+  if (v.label === "needs_images") {
+    const n = firstMissingScene(v);
+    out.push(n ? { text: "thêm ảnh rồi bấm Dựng lại", ...sceneAt(n) } : { text: "Thêm ảnh còn thiếu rồi bấm Dựng lại", tab: "scenes", sels: [".scene"] });
+  }
+  if (v.label === "needs_check") for (const n of v.unconfirmed || []) out.push({ text: "xem hình rồi bấm Dùng hình này", ...sceneAt(n) });
+  if (v.label === "needs_check" || v.label === "needs_words") for (const c of v.claim_flags || []) {
+    out.push(c === "caption"
+      ? { text: "Chữ đăng kèm: AI nghi câu này lệch nguồn, đọc lại rồi sửa hoặc bấm Đúng rồi, giữ nguyên", tab: "caption", sels: ["#caption"] }
+      : { text: "AI nghi câu này lệch nguồn, đọc lại rồi sửa hoặc bấm Đúng rồi, giữ nguyên", ...sceneAt(c) });
+  }
+  if (st.prClaims) for (const c of v.presenter.claims) out.push({ text: "người dẫn đang nói như đã dùng thử hoặc khuyên mua, sửa lời rồi bấm Dựng lại", ...sceneAt(c.scene) });
+  if (st.prOn && !aiAck) out.push({ text: "Bật nhãn Nội dung do AI tạo", act: "ack", btn: "Tới ô tick" });
+  if (st.stale) out.push({ text: "Làm mới nguồn: dữ kiện đã quá 30 ngày, nhờ người phụ trách kỹ thuật làm mới rồi mở lại video", extra: travelStaleBanner(v) });
+  if (v.legacy_pictures) out.push({ text: "Video làm bằng bản cũ, hình chưa được kiểm: tạo lại video từ Sheet" });
+  const merged = [];   // one line per scene: "Cảnh 6: xem hình ...; AI nghi ..."
+  for (const it of out) {
+    const same = it.n && merged.find((m) => m.n === it.n);
+    if (same) same.parts.push(it.text);
+    else merged.push(it.n ? { ...it, parts: [it.text] } : it);
+  }
+  return merged.map((m) => (m.parts ? { ...m, text: `Cảnh ${m.n}: ${m.parts.join("; ")}` } : m));
+}
+
+function paintTodo(items, canApprove) {
+  todoList = items;
+  const n = {};
+  for (const it of items) if (it.tab) n[it.tab] = (n[it.tab] || 0) + 1;
+  document.querySelectorAll("#main [data-dtab]").forEach((b) => {
+    b.querySelector(".dt-n").textContent = n[b.dataset.dtab] ? ` · ${n[b.dataset.dtab]} việc` : "";
+    b.classList.toggle("has-todo", !!n[b.dataset.dtab]);
+  });
+  const el = $("#todo");
+  if (!el) return;
+  let html = "";
+  if (!items.length) html = canApprove ? '<div class="todo ok">Không còn việc, xem hết video rồi bấm Duyệt &amp; lưu</div>' : "";
+  else {
+    html = `<div class="todo"><button type="button" class="todo-sum" data-todo-sum aria-expanded="true">Còn ${items.length} việc trước khi duyệt</button>
+      <div class="todo-body"><ul class="todo-list">${items.map((it, i) => `<li>${
+        it.tab ? `<button type="button" class="todo-go" data-todo-go="${i}">${esc(it.text)}</button>` : `<span class="todo-text">${esc(it.text)}</span>`}${
+        it.act ? `<button type="button" class="btn small" data-todo-act="${i}" ${it.off ? "disabled" : ""}>${esc(it.btn)}</button>` : ""}</li>`).join("")}</ul>
+      ${items.map((it) => it.extra || "").join("")}</div></div>`;
+  }
+  if (el.dataset.sig !== html) { el.innerHTML = html; el.dataset.sig = html; }
+  applyTodoCollapse();
+}
+
+function flash(el) {
+  el.classList.remove("flash");
+  void el.offsetWidth;
+  el.classList.add("flash");
+  setTimeout(() => el.classList.remove("flash"), 2000);
+}
+
+function goTodo(i) {
+  const it = todoList[i];
+  if (!it || !it.tab) return;
+  setDetailTab(it.tab);
+  todoPin = false; applyTodoCollapse();   // fold the box first: folding after the jump would shift the target
+  const el = (it.sels || []).map((q) => $(q)).find(Boolean);
+  if (!el) return;
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  flash(el);
+}
+
+function doTodoAct(i) {
+  const it = todoList[i];
+  if (!it || !it.act || it.off) return;
+  if (it.act === "render") startRender();
+  else if (it.act === "save") saveClick();
+  else if (it.act === "ack") { const a = $("#ai-ack"); if (a) { a.focus(); flash(a.closest("label") || a); } }
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("[data-todo-go], [data-todo-act], [data-todo-sum], [data-todo-open]");
+  if (!t) return;
+  if (t.hasAttribute("data-todo-open")) { todoPin = true; applyTodoCollapse(); window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+  if (t.hasAttribute("data-todo-sum")) { todoPin = todoCollapsed(); applyTodoCollapse(); return; }   // open <-> one line
+  if (t.dataset.todoGo !== undefined) goTodo(+t.dataset.todoGo);
+  else doTodoAct(+t.dataset.todoAct);
+});
+
 function render() {
   const v = current, main = $("#main");
   main.classList.remove("busy");
@@ -2122,9 +2395,21 @@ function render() {
   }
 
   const initialPriceStr = v.price ? formatVndDots(v.price) : "0";
-  main.innerHTML = head + `<div class="detail">${player}<div>
-    <div id="voicenote"></div>
+  const tc = v.kind === "travel" ? travelCards(v) : null;
+  const hasPres = !!(v.presenter && v.presenter.supported);
+  const panels = [
+    { id: "scenes", label: "Cảnh", html: `<div id="voiceline"></div>${reviewBar(v)}
     <div class="card">
+      <h3>Từng cảnh</h3>
+      <p class="sub">Lời đọc là câu giọng nói sẽ đọc. Câu nào sửa thì chỉ câu đó được đọc lại.</p>
+      ${v.segments.map(sceneMarkup).join("")}
+    </div>
+    ${tc ? tc.listen : `<div class="card">
+      <h3>${v.kind === "topic" ? "Ảnh minh hoạ" : "Ảnh sản phẩm"}</h3>
+      <p class="sub">${v.kind === "topic" ? "Video dùng tối đa 10 ảnh, xoay vòng ở các cảnh." : "Video dùng tối đa 10 ảnh. Ảnh đầu tiên dùng cho cảnh mở đầu và cảnh kêu gọi mua."}</p>
+      <div class="pimgs">${productImagesMarkup()}</div>
+    </div>`}` },
+    { id: "caption", label: "Chữ đăng kèm", html: `<div class="card">
       <h3>Chữ đăng kèm video</h3>
       ${v.kind !== "travel" && v.has_ai_content ? `<div class="ai-badge">Khi đăng: BẬT nhãn 'Nội dung do AI tạo'.</div>` : ""}
       <p class="sub">Dán vào TikTok khi đăng. ${v.kind === "travel" ? "Sửa lời giới thiệu xong cần bấm <b>Dựng lại video</b> để máy soát lại." : "Sửa phần này không cần dựng lại video."}</p>
@@ -2144,19 +2429,24 @@ function render() {
       ${v.kind === "travel" || v.kind === "topic" ? "" : `<label class="f" for="price">Giá hiện trên video (đồng)</label>
       <input type="text" id="price" inputmode="numeric" value="${esc(initialPriceStr)}">
       <div id="price-preview">${pricePreviewMarkup(initialPriceStr, { allowEmpty: false, oldPrice: v.price })}</div>`}
+    </div>` },
+    ...(tc ? [{ id: "sources", label: "Nguồn & hình", html: tc.sources }] : []),
+    ...(hasPres ? [{ id: "presenter", label: "Người dẫn", html: `<div class="card" id="presenter-card">${presenterCardInner(v)}</div>` }] : []),
+  ];
+  main.innerHTML = `<button class="btn small back" id="back">← Danh sách</button>
+    <div class="detail">${player}<div class="content">
+    ${productLinkMarkup(v)}${v.kind !== "travel" ? stepsMarkup(v.label === "approved" ? 3 : 2) : ""}
+    <div class="stickyhead">
+      <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-${v.label}">${LABELS[v.label]}</span>
+        <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
+      <div id="banner">${banner ? bannerMarkup() : ""}</div>
+      <div id="todo"></div>
+      <div id="voicenote"></div>
+      ${tabsMarkup(panels)}
     </div>
-    ${v.presenter && v.presenter.supported ? `<div class="card" id="presenter-card">${presenterCardInner(v)}</div>` : ""}
-    <div class="card">
-      <h3>Từng cảnh</h3>
-      <p class="sub">Lời đọc là câu giọng nói sẽ đọc. Câu nào sửa thì chỉ câu đó được đọc lại.</p>
-      ${v.segments.map(sceneMarkup).join("")}
-    </div>
-    ${v.kind === "travel" ? travelCards(v) : `<div class="card">
-      <h3>${v.kind === "topic" ? "Ảnh minh hoạ" : "Ảnh sản phẩm"}</h3>
-      <p class="sub">${v.kind === "topic" ? "Video dùng tối đa 10 ảnh, xoay vòng ở các cảnh." : "Video dùng tối đa 10 ảnh. Ảnh đầu tiên dùng cho cảnh mở đầu và cảnh kêu gọi mua."}</p>
-      <div class="pimgs">${productImagesMarkup()}</div>
-    </div>`}
+    ${panels.map((x) => panelMarkup(x.id, x.html)).join("")}
   </div></div>`;
+  mountTabs();
   bindCommon();
   if (v.presenter && v.presenter.supported) loadPresenters(v);
   main.querySelectorAll("input, textarea").forEach((el) => el.addEventListener(el.type === "checkbox" ? "change" : "input", () => {
@@ -2259,8 +2549,9 @@ function bindCommon() {
     b.addEventListener("click", () => deleteClip(+b.dataset.deleteClip)));
   $("#main").querySelectorAll("[data-clip-preview]").forEach((vid) => {
     const toggle = () => { if (vid.paused) vid.play().catch(() => {}); else vid.pause(); };
-    vid.addEventListener("mouseenter", () => vid.play().catch(() => {}));
-    vid.addEventListener("mouseleave", () => vid.pause());
+    // mouse only: a touch tap also fires mouse events, which would play and then pause at once; touch uses the click below
+    vid.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") vid.play().catch(() => {}); });
+    vid.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") vid.pause(); });
     vid.addEventListener("click", toggle);
     vid.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); }
@@ -2389,24 +2680,34 @@ function updateBar() {
   const canApprove = !busy && !dirty && !priceInvalid && !v.needs_render && v.label !== "needs_images" && v.label !== "needs_check" && v.label !== "needs_words" && !v.legacy_pictures && !stale && !prClaims && (!prOn || aiAck);
   const legacyHint = v.is_legacy_render && v.kind !== "travel"
     ? '<span class="why-sub">Video sẽ có kiểu mới (chuyển động, phụ đề), khác bản đang xem.</span>' : "";
+  const items = todoItems(v, { busy, priceInvalid, needsRender, prOn, prClaims, stale });
+  // with open work, the bar only says how many tasks are left (the box above lists them); the button opens the box
+  const whyHtml = items.length && !busy
+    ? `<button type="button" class="why why-todo" data-todo-open>Còn ${items.length} việc trước khi duyệt ↑</button>`
+    : `<span class="why">${esc(why)}${legacyHint}</span>`;
   bar.hidden = false;
   const ownCredit = v.kind === "travel" && (v.segments || []).some((x) => x.upload_kind === "own")
     ? `<div class="banner warn" style="flex-basis:100%;width:100%">Video có ảnh bạn tự chụp. Khi đăng, nhớ dán dòng "Some photos taken by the creator." vào cuối caption.</div>` : "";
   const aiTick = prOn ? `<label class="ack"><input type="checkbox" id="ai-ack" ${aiAck ? "checked" : ""} ${v.label === "approved" ? "disabled" : ""}> Đã bật nhãn Nội dung do AI tạo khi đăng</label>` : "";
   const gocNote = pr.fallback_goc ? `<div class="banner warn" style="flex-basis:100%;width:100%">Đang dùng ô góc vì chưa tạo người dẫn nói.</div>` : "";
-  bar.innerHTML = `${ownCredit}${gocNote}${aiTick}<span class="why">${esc(why)}${legacyHint}</span>
+  bar.innerHTML = `${ownCredit}${gocNote}${aiTick}${whyHtml}
     <button class="btn" id="b-save" ${!dirty || busy || priceInvalid ? "disabled" : ""}>Lưu thay đổi</button>
     <button class="btn ${needsRender && !busy && !priceInvalid ? "primary" : ""}" id="b-render" ${busy || priceInvalid ? "disabled" : ""}>Dựng lại video</button>
     ${v.kind === "travel" ? "" : v.label === "approved" ? '<span class="hint">Video đã duyệt, không sửa bố cục được</span>'
       : `<button class="btn" id="b-layout" ${busy ? "disabled" : ""}>Sửa bố cục</button>`}
     ${v.kind === "product" ? `<button class="btn" id="b-capcut" ${busy || dirty || v.needs_render ? "disabled" : ""} title="${v.capcut ? "Đã xuất: " + esc(v.capcut.draft_name || "") : "Tạo dự án CapCut từ video này để chỉnh tiếp"}">${v.capcut ? "Xuất lại sang CapCut" : "Xuất sang CapCut"}</button>` : ""}
     <button class="btn ${canApprove ? "primary" : ""}" id="b-approve" ${canApprove ? "" : "disabled"}>${v.legacy_pictures && v.label !== "approved" ? "Chỉ xem lại" : stale ? "Cần làm mới nguồn trước" : "Duyệt &amp; lưu"}</button>`;
+  paintTodo(items, canApprove && v.label !== "approved");
   if ($("#ai-ack")) $("#ai-ack").onchange = (e) => { aiAck = e.target.checked; updateBar(); $("#ai-ack")?.focus(); };
-  $("#b-save").onclick = () => save().then(() => { showBanner("ok", "Đã lưu."); render(); }).catch((e) => showBanner("bad", e.message));
+  $("#b-save").onclick = saveClick;
   $("#b-render").onclick = () => startRender();
   $("#b-approve").onclick = () => askApprove();
   if ($("#b-capcut")) $("#b-capcut").onclick = () => startCapcut();
   if ($("#b-layout")) $("#b-layout").onclick = () => askOpenLayout();
+}
+
+function saveClick() {
+  return save().then(() => { showBanner("ok", "Đã lưu."); render(); }).catch((e) => showBanner("bad", e.message));
 }
 
 async function startCapcut() {
@@ -2582,6 +2883,7 @@ function watchJob() {
     backToScene = null;
     // on failure stay at the top, where the error banner is
     if (back && job.state === "done" && current?.folder === back.folder) {
+      setDetailTab("scenes");
       document.querySelector(`[data-scene="${back.index}"] .scene-visual`)?.scrollIntoView({ block: "center" });
     }
   };
@@ -2786,6 +3088,7 @@ function presenterCardInner(v) {
   if ((p.claims || []).length) html += `<div class="banner bad">Người dẫn đang nói như đã trải nghiệm hoặc khuyên mua, chưa duyệt được. Sửa các câu này rồi bấm Dựng lại video:<ul>${p.claims.map((c) => `<li>Cảnh ${c.scene}: ${esc(c.sentence)}</li>`).join("")}</ul></div>`;
   if (set.layout === "xen_ke" && !p.voice_mismatch && !p.voice_unknown) {
     if (!list.lipsync_available) html += '<div class="banner info">Chưa dùng được người dẫn nói, video dùng ô góc.</div>';
+    else if (!["127.0.0.1", "localhost"].includes(location.hostname)) html += '<div class="banner info">Tạo người dẫn nói chỉ làm trên Mac.</div>';
     else {
       const e = p.estimate;
       const missing = p.fallback_goc ? "Đang dùng ô góc vì chưa tạo người dẫn nói." : p.missing ? `${p.missing} đoạn người dẫn chưa có.` : "";
@@ -3023,7 +3326,7 @@ async function layoutContinue(freeVoice) {
 
 function layoutJump(idx) {
   if (idx < 0) return;
-  syncLayoutFromDom(); L.open = idx; renderLayout();
+  syncLayoutFromDom(); L.open = idx; renderLayout(); setDetailTab("scenes");
   $(`[data-l="${idx}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
@@ -3234,25 +3537,17 @@ function renderLayout() {
   if (!L || L.folder !== v.folder) layoutFromDetail(v);
   const n = L.scenes.length, lastLocked = n && L.scenes[n - 1].locked;
   const addBtn = (pos) => (pos === n && lastLocked ? "" :
-    `<button type="button" class="add-here" data-l-add="${pos}" ${n >= LAYOUT_MAX ? `disabled title="Tối đa ${LAYOUT_MAX} cảnh"` : ""}>+ Thêm cảnh ở đây</button>`);
+    `<button type="button" class="add-here" data-l-add="${pos}" ${n >= LAYOUT_MAX ? "disabled" : ""}>${n >= LAYOUT_MAX ? `Đã đủ ${LAYOUT_MAX} cảnh` : "+ Thêm cảnh ở đây"}</button>`);
   const scenes = L.scenes.map((s, i) => addBtn(i) + lsceneMarkup(s, i)).join("") + addBtn(n);
   const player = v.video_url
     ? `<div class="player"><video id="vid" controls playsinline preload="metadata" src="${esc(v.video_url)}#t=0.1"></video>
         <div class="hint">Video cũ, chưa theo bố cục mới</div></div>`
     : `<div class="player"><div class="noplayer">Chưa dựng video</div></div>`;
-  main.innerHTML = `
-    <button class="btn small back" id="back">← Danh sách</button>
-    <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-layout">${LABELS.layout}</span>
-      <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
-    ${productLinkMarkup(v)}
-    ${stepsMarkup(1)}
-    <div id="banner">${banner ? bannerMarkup() : ""}</div>${reviewBar(v)}
-    ${v.interrupted ? '<div class="banner warn">Lần dựng trước bị ngắt giữa chừng nên chưa sửa bố cục được. Bấm <b>Dựng video theo bố cục này</b> để làm tiếp, rồi sửa sau.</div>' : ""}
-    <div class="detail">${player}<div>
-      <div class="card"><h3>Các cảnh (${n})</h3>
+  const panels = [
+    { id: "scenes", label: "Cảnh", html: `${reviewBar(v)}<div class="card"><h3>Các cảnh (${n})</h3>
         <p class="sub">Mỗi cảnh là một đoạn của video. Bấm vào cảnh để sửa. Thêm, xoá hoặc đổi chỗ cảnh được; chưa tốn lượt giọng cho tới khi bạn bấm dựng.</p>
-        ${scenes}</div>
-      <div class="card"><h3>Chữ chung của video</h3>
+        ${scenes}</div>` },
+    { id: "common", label: "Chữ chung & nhờ AI viết lại", html: `<div class="card"><h3>Chữ chung của video</h3>
         <label class="f" for="l-hook">Câu mở đầu (chữ lớn ở cảnh 1)</label><input type="text" id="l-hook" value="${esc(L.hook)}">
         <label class="f" for="l-caption">Lời giới thiệu đăng kèm</label><textarea id="l-caption" rows="3">${esc(L.caption)}</textarea>
         <label class="f" for="l-hashtags">Hashtag</label><input type="text" id="l-hashtags" value="${esc(L.hashtags)}">
@@ -3260,8 +3555,21 @@ function renderLayout() {
       <div class="card"><h3>Nhờ AI viết lại cả kịch bản</h3>
         <label class="f" for="l-instr-all">Yêu cầu cho AI <small>không bắt buộc</small></label>
         <input type="text" id="l-instr-all" maxlength="500">
-        <div class="lacts"><button type="button" class="btn" data-l-rewrite-all>AI viết lại cả kịch bản</button></div></div>
-    </div></div>`;
+        <div class="lacts"><button type="button" class="btn" data-l-rewrite-all>AI viết lại cả kịch bản</button></div></div>` },
+  ];
+  main.innerHTML = `<button class="btn small back" id="back">← Danh sách</button>
+    <div class="detail">${player}<div class="content">
+    ${productLinkMarkup(v)}${stepsMarkup(1)}
+    <div class="stickyhead">
+      <div class="title-row"><h2>${esc(v.title)}</h2><span class="badge b-layout">${LABELS.layout}</span>
+        <button type="button" class="btn small danger" id="b-del" ${jobBusy() ? "disabled" : ""}>Xoá video</button></div>
+      <div id="banner">${banner ? bannerMarkup() : ""}</div>
+      ${v.interrupted ? '<div class="banner warn">Lần dựng trước bị ngắt giữa chừng nên chưa sửa bố cục được. Bấm <b>Dựng video theo bố cục này</b> để làm tiếp, rồi sửa sau.</div>' : ""}
+      ${tabsMarkup(panels)}
+    </div>
+    ${panels.map((x) => panelMarkup(x.id, x.html)).join("")}
+  </div></div>`;
+  mountTabs();
   L.err = null;
   $("#back").addEventListener("click", goBackToList);
   $("#b-del").addEventListener("click", askDeleteVideo);
