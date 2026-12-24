@@ -148,6 +148,14 @@ OPENAI_TTS_SPEED = 1.1
 - Khung "Việc cần làm trước khi duyệt" liệt kê đúng các lý do làm nút Duyệt tắt (xác nhận hình, cờ soát lời, nguồn quá 30 ngày, `presenter_claims`, tick nhãn AI); gộp theo cảnh; bấm mục nhảy tới tab/khối. Điều kiện bật/tắt Duyệt không đổi so với trước DR.
 - Lọc danh sách theo loại (Tất cả · Sản phẩm · Chủ đề · Du lịch · Bài tập, thơ) dựa trên `kind` mà `GET /videos` trả thêm (chỉ đọc); lựa chọn nhớ trong `localStorage`.
 
+### Mở từ iPhone qua Tailscale (DR-0031)
+
+- uvicorn vẫn chỉ nghe `127.0.0.1:8000`; `tailscale serve --bg 8000` (tailnet only, không Funnel) làm HTTPS và chèn `Tailscale-User-Login`. Dev-0 đo ngày 2026-12-23: serve giữ Host gốc, ghi đè/xoá header danh tính do client gửi.
+- `HostGate` (ASGI ngoài cùng trong `creator_main.py`, chỉ đọc `host`): Host local (không kèm header Tailscale) → như cũ; Host = `STUDIO_REMOTE_HOST` + `Tailscale-User-Login` ∈ `STUDIO_REMOTE_USERS` → chỉ `/studio`, `/api/studio/*`, `manifest.webmanifest`, `studio-icon-*.png`, còn lại 404 (`/api/creator`, `/health`); Host khác, thiếu/lạ danh tính, `Tailscale-Funnel-Request` → 403; Host local kèm header Tailscale → 403. Ghi qua mạng từ xa phải có `X-Studio: 1`, `Sec-Fetch-Site` không phải cross/same-site, `Origin` khớp host.
+- `POST /videos/{f}/presenter/lipsync` từ xa → 403 ("chỉ làm trên Mac"), không tạo job, không chạm sổ chi; estimate vẫn xem được. `studio.html` ẩn nút khi hostname không phải local.
+- Giữ Mac thức: nền `caffeinate -i -w <pid uvicorn>` khi có request từ xa trong `STUDIO_AWAKE_IDLE_MIN` phút (mặc định 90) hoặc đang có job; `0` = tắt. Biến: `STUDIO_REMOTE_HOST`, `STUDIO_REMOTE_USERS`, `STUDIO_AWAKE_IDLE_MIN` (`core/config.py`, `.env.example`).
+- Cài PWA: `manifest.webmanifest` + 2 icon, 6 thẻ `<head>`. Không service worker. Kiểm: `scripts/selfcheck_remote_host.py`.
+
 ### Luồng
 
 ```

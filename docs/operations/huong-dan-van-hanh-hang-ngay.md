@@ -88,6 +88,32 @@ Cách gõ lệnh (nếu bấm đúp không chạy):
 
 Hết buổi: bấm vào cửa sổ máy chủ, nhấn `Ctrl + C`.
 
+### 3b. Dùng Studio trên iPhone (không bắt buộc, DR-0031)
+
+Mở Studio từ iPhone qua Tailscale (mạng riêng chỉ có máy của bạn, không ra Internet). Mac vẫn là nơi chạy mọi việc; iPhone chỉ là màn hình.
+
+**Đã làm sẵn trên máy này:** cài Tailscale, đăng nhập, đặt tên máy, bật MagicDNS và HTTPS Certificates. Chỉ còn các bước sau (ví dụ dưới đây là giả, thay bằng tên và email của bạn, không đăng lên GitHub):
+
+1. Mở file `.env` trong thư mục dự án, thêm 2 dòng:
+   `STUDIO_REMOTE_HOST=ten-may.tailxxxx.ts.net`
+   `STUDIO_REMOTE_USERS=email-tailscale-cua-ban@gmail.com`
+   (tên máy xem ở trang quản trị Tailscale → Machines; email là email bạn đăng nhập Tailscale).
+2. Bật lại Studio (Ctrl + C ở cửa sổ cũ, rồi bấm đúp `scripts/mo-studio.command`), vì Studio chỉ đọc `.env` lúc bật.
+3. Mở Terminal, chạy một lần (lệnh nhớ cả sau khi khởi động lại Mac):
+   `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 8000`
+   Lệnh in ra link `https://ten-may.tailxxxx.ts.net`.
+4. **Không bao giờ** chạy `tailscale funnel` hay bật "Funnel": Funnel mở Studio ra cả Internet.
+5. Trên iPhone: App Store → cài **Tailscale** → đăng nhập **cùng tài khoản** → bật nút gạt. Mở Safari, gõ link ở bước 3. Thấy Studio thì bấm nút Chia sẻ → **Thêm vào Màn hình chính** → Thêm.
+
+**Mỗi lần dùng:**
+- Mac phải bật, cửa sổ Terminal của Studio còn mở. Studio tự giữ Mac không ngủ trong 90 phút kể từ lần cuối bạn mở Studio trên iPhone (và lúc đang làm video). Đổi số phút: `STUDIO_AWAKE_IDLE_MIN` trong `.env` (`0` = không giữ). **Mac đã ngủ (hoặc gập nắp) thì iPhone không đánh thức được**, phải bật Mac bằng tay.
+- Không vào được: kiểm Tailscale trên iPhone đang bật, Mac còn thức, cửa sổ Studio còn mở.
+- Báo "Thiết bị này chưa được phép mở Studio": email trên iPhone khác `STUDIO_REMOTE_USERS`.
+- Nút "Tạo người dẫn nói" (tốn tiền) không có trên iPhone; Studio ghi "Tạo người dẫn nói chỉ làm trên Mac".
+- Mất iPhone: trang quản trị Tailscale → Machines → chọn iPhone → Remove.
+
+**Tắt đường iPhone:** xoá dòng `STUDIO_REMOTE_HOST` trong `.env`, bật lại Studio, rồi chạy `tailscale serve --https=443 off`.
+
 ---
 
 ## 4. Quy trình mỗi video

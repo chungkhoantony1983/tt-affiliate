@@ -368,7 +368,9 @@ def _voice(script: dict) -> dict:
 
 def require_studio(request: Request, x_studio: Optional[str] = Header(None)) -> None:
     """CSRF + DNS-rebinding guard for write endpoints."""
-    if x_studio != "1" or request.url.hostname not in LOCAL_HOSTS:
+    # Remote host (DR-0031): HostGate in creator_main already checked identity, Origin and Fetch-Metadata.
+    remote = (settings.STUDIO_REMOTE_HOST or "").strip().lower()
+    if x_studio != "1" or request.url.hostname not in LOCAL_HOSTS | ({remote} if remote else set()):
         raise HTTPException(status_code=403, detail="Chỉ trang Studio trên máy này được sửa video")
 
 

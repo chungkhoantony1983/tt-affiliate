@@ -295,6 +295,12 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] **[Bạn]** Kiểm trên iPhone thật (Safari): E-17 (ảnh HEIC từ Thư viện), D-29, D-30, nút nổi "▶ Xem video".
 - [ ] Việc sau: thanh dưới 390 px phải vuốt ngang mới thấy "Dựng lại video"; thanh dưới 1000 px cao 115 px. Issue liên quan: #151 (edge-tts giọng nam `NoAudioReceived`), #152 (`_read_json` trả không phải dict làm `GET /videos` 500).
 
+### M2q — Studio mở từ iPhone qua Tailscale (DR-0031, issue [#150](https://github.com/chungkhoantony1983/tt-affiliate/issues/150), 2026-12-23)
+
+- ✅ Dev-0 đạt; Dev + Tech Lead (vòng 1 đã sửa) + Tester 0 FAIL, selfcheck OK (xem DR-0031 § Kết quả). Reviewer riêng không chạy (Tech Lead soát cùng diff). Chi phí $0 (Tailscale Personal).
+- [ ] **[Bạn]** Sau merge: điền `.env` (`STUDIO_REMOTE_HOST`, `STUDIO_REMOTE_USERS`), restart Studio, `tailscale serve --bg 8000`, rồi kiểm trên iPhone thật: D-22 (ẩn nút "Tạo người dẫn nói") và E-1..E-11 (E-7 Thêm vào Màn hình chính, E-11 giữ thức sau 90 phút). Hướng dẫn: mục 3b `huong-dan-van-hanh-hang-ngay.md`. Merge #148 trước, rebase #150.
+- [ ] Việc sau: launchd bật Studio khi khởi động Mac (Q-3); đánh giá TTS/lip-sync miễn phí thay Hedra (issue riêng).
+
 ### M2o — Studio tạo video du lịch bằng câu hỏi mới (DR-0028, issue [#136](https://github.com/chungkhoantony1983/tt-affiliate/issues/136), 2026-12-12)
 
 - [x] Ô "Du lịch Việt Nam" có chế độ "Nhập câu hỏi mới" (không cần Sheet) bên cạnh "Chọn từ tab Travel"; Studio kiểm link nguồn trước khi chạy, ghi CSV một dòng rồi chạy `demo.py --travel --csv`, chạy thẳng tới Chờ duyệt. `travel.py`/`demo.py` không đổi. $0, 0 lượt Gemini; 1–4 lượt Groq/video như `--travel --sheet`
