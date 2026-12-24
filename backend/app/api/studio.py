@@ -71,12 +71,10 @@ CARD_FILE = re.compile(r"^_the_\d{1,3}\.png$")  # travel text cards (DR-0017)
 OWN_FILE = studio_travel.OWN_FILE   # DR-0019: tu_chup_N, served only for travel folders
 CLIP_FILE = re.compile(r"^clip_\d+\.mp4$")  # travel stock clips, previewed in the scene's 9:16 frame (DR-0015)
 STAGING_FILE = re.compile(r"^anh_sp_([1-9]|10)\.(png|jpg|jpeg|webp)$")  # 1..MAX_PRODUCT_IMAGES
-OWN_STAGING_FILE = re.compile(r"^tu_quay_([1-9]|10)\.(jpg|png|webp|mp4|mov)$")   # DR-0029: n = 1..10, fixed by n
+OWN_STAGING_FILE = layout_rules.OWN_FILE_RE   # DR-0029: n = 1..10, fixed by n
 OWN_STAGING_EXTS = (".jpg", ".png", ".webp", ".mp4", ".mov")
-OWN_LABELS = {"boc_hang": "Bóc hàng", "cam_tay": "Cầm trên tay", "mac_dung": "Mặc / dùng thử",
-              "can_chat_lieu": "Cận chất liệu", "kich_thuoc": "Kích thước (đặt cạnh vật quen)",
-              "chua_ung": "Điểm chưa ưng", "khac": "Khác"}
-OWN_NOTE_MAX = 80
+OWN_LABELS = layout_rules.OWN_LABELS
+OWN_NOTE_MAX = layout_rules.OWN_NOTE_MAX
 OWN_ACK_TEXT = {"self_shot": "Hình/clip này do tôi tự quay", "self_bought": "Tôi tự bỏ tiền mua hàng này",
                 "no_private_info": "Hình/clip không lộ thông tin riêng (tên, số điện thoại, địa chỉ, mặt người)"}
 OWN_CLIP_TOO_BIG = "Clip nặng quá 15 MB. Hãy cắt còn 5–10 giây (quay 1080p, 30 khung hình/giây) rồi tải lại."
@@ -811,16 +809,11 @@ norm_line = layout_rules.norm_line
 
 
 def _own_media_detail(path: Path, product: dict) -> list:
-    out = []
-    for m in product.get("own_media") or []:
-        if not isinstance(m, dict) or not isinstance(m.get("n"), int):
-            continue
-        f = str(m.get("file") or "")
-        ok = bool(OWN_STAGING_FILE.match(f)) and (path / f).is_file()
-        out.append({"n": m["n"], "label": m.get("label") if m.get("label") in OWN_LABELS else "khac",
-                    "label_text": OWN_LABELS.get(m.get("label"), OWN_LABELS["khac"]), "note": str(m.get("note") or ""),
-                    "type": "clip" if str(m.get("type")) == "clip" else "image", "available": ok,
-                    "url": _file_url(path, f) if ok else None})
+    out, valid = [], layout_rules.valid_own_media(product.get("own_media"), path)
+    for e in layout_rules.own_entries(product.get("own_media")):
+        ok = e["n"] in valid
+        out.append({"n": e["n"], "label": e["label"], "label_text": OWN_LABELS[e["label"]], "note": e["note"],
+                    "type": e["type"], "available": ok, "url": _file_url(path, e["file"]) if ok else None})
     return out
 
 
@@ -829,7 +822,7 @@ def _own_scene_state(segments: list, own_list: list, raw: list) -> None:
     by_n = {m["n"]: m for m in own_list}
     for s, seg in zip(segments, raw):
         n = seg.get("own_media")
-        n = n if isinstance(n, int) and n in by_n else None
+        n = n if isinstance(n, int) and by_n.get(n, {}).get("available") else None
         if s["kind"] == "cta":
             pic, warn = None, ""
         elif s.get("has_clip"):
@@ -1936,7 +1929,7 @@ def _write_layout(path: Path, edit: LayoutEdit, script: dict, product: dict) -> 
     old = {s["sid"]: s for s in script["segments"] if layout_rules.valid_sid(s.get("sid"))}
     nxt = max(int(script.get("next_sid") or 0), 1 + max([int(k[1:]) for k in old] or [0]))
     seen, segments = set(), []
-    own_ns = {m.get("n") for m in product.get("own_media") or [] if isinstance(m, dict)}
+    own_ns = set(layout_rules.valid_own_media(product.get("own_media"), path))   # n present, file there, sha256 matches
     for i, new in enumerate(edit.scenes):
         sid = new.sid
         if sid:   # C-0014-12: only a sid that already exists here, once
@@ -1963,9 +1956,9 @@ def _write_layout(path: Path, edit: LayoutEdit, script: dict, product: dict) -> 
                 if new.own_media not in own_ns:
                     raise HTTPException(status_code=400, detail=f"Cảnh {i + 1}: hình tự quay {new.own_media} không có "
                                         "trong video này. Hãy chọn lại hình.")
-                if seg.get("kind") == "cta":
-                    raise HTTPException(status_code=400, detail=f"Cảnh {i + 1} là lời kêu gọi mua nên dùng ảnh sản phẩm, "
-                                        "không gán hình tự quay.")
+                if seg.get("kind") != "product":   # demo.py only reads own_media on kind product (not story, cta)
+                    raise HTTPException(status_code=400, detail=f"Cảnh {i + 1} là cảnh kêu gọi mua hoặc cảnh nhân vật "
+                                        "nên dùng ảnh sản phẩm, không gán hình tự quay.")
                 seg["own_media"] = new.own_media
         segments.append(seg)
     kind = "topic" if product.get("kind") == "topic" else "product"

@@ -20,6 +20,7 @@ import imageio_ffmpeg  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from PIL import Image  # noqa: E402
+import layout_rules  # noqa: E402
 from app.api import studio  # noqa: E402
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
@@ -166,8 +167,8 @@ segs = [{"sid": f"s{i + 1}", "kind": k, "line": f"Lời {i}", "text": "", "brief
 segs[0]["own_media"] = 1
 (f / "script.json").write_text(json.dumps({"segments": segs, "stage": "script_review", "next_sid": 4, "style": "simple", "hook": "h"}), "utf-8")
 (f / "product.json").write_text(json.dumps({"name": "Áo", "price": 100000, "images": ["anh_sp_1.jpg"], "own_media": [
-    {"n": 1, "file": "tu_quay_1.jpg", "type": "image", "label": "cam_tay", "note": "n1", "sha256": "x"},
-    {"n": 2, "file": "tu_quay_2.jpg", "type": "image", "label": "boc_hang", "note": "", "sha256": "y"}]}), "utf-8")
+    {"n": 1, "file": "tu_quay_1.jpg", "type": "image", "label": "cam_tay", "note": "n1", "sha256": layout_rules.file_sha256(f / "tu_quay_1.jpg")},
+    {"n": 2, "file": "tu_quay_2.jpg", "type": "image", "label": "boc_hang", "note": "", "sha256": layout_rules.file_sha256(f / "tu_quay_2.jpg")}]}), "utf-8")
 r = c.post(f"/api/studio/videos/{f.name}/image?target=product&index=1", content=jpg(6), headers=H)
 check(r.status_code == 200, f"product image upload {r.text[:100]}")
 with Image.open(f / "anh_sp_2.jpg") as im:
@@ -197,4 +198,8 @@ check(layout({0: {"own_media": None}}).status_code == 200 and "own_media" not in
 check(layout({0: {"own_media": 7}}).status_code == 400, "n not in product.json -> 400")
 check(layout({2: {"own_media": 1}}).status_code == 400, "cta cannot take own_media")
 check(sj()[1]["own_media"] == 2, "failed PUT left script.json alone")
+Image.new("RGB", (9, 9)).save(f / "tu_quay_2.jpg")   # file swapped: sha256 no longer matches (C-0029-4)
+check(layout({0: {"own_media": 2}}).status_code == 400, "swapped file -> cannot be assigned")
+d = c.get(f"/api/studio/videos/{f.name}").json()
+check(d["own_media"][1]["available"] is False and d["segments"][1]["picture"] == "link", "swapped file shows as unavailable")
 print("ALL OK")
