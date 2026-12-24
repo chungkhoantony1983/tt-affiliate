@@ -1,0 +1,13 @@
+{
+  "name": "Studio",
+  "short_name": "Studio",
+  "start_url": "/studio",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f5f6f9",
+  "theme_color": "#f5f6f9",
+  "icons": [
+    {"src": "/studio-icon-180.png", "sizes": "180x180", "type": "image/png"},
+    {"src": "/studio-icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

@@ -368,7 +368,9 @@ def _voice(script: dict) -> dict:
 
 def require_studio(request: Request, x_studio: Optional[str] = Header(None)) -> None:
     """CSRF + DNS-rebinding guard for write endpoints."""
-    if x_studio != "1" or request.url.hostname not in LOCAL_HOSTS:
+    # Remote host (DR-0031): HostGate in creator_main already checked identity, Origin and Fetch-Metadata.
+    remote = (settings.STUDIO_REMOTE_HOST or "").strip().lower()
+    if x_studio != "1" or request.url.hostname not in LOCAL_HOSTS | ({remote} if remote else set()):
         raise HTTPException(status_code=403, detail="Chỉ trang Studio trên máy này được sửa video")
 
 
@@ -568,7 +570,8 @@ def _start_create_job(spec: Optional[dict], args: Optional[list] = None) -> dict
             args = ["--create-json", str(spec_path)]
         log_path = _logs_root() / "create.log"
         log = open(log_path, "w", encoding="utf-8")
-        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
+        env = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8",
+               "STUDIO_STAGING_DIR": str(_staging_root())}
         try:
             _proc = subprocess.Popen(
                 [sys.executable, str(DEMO), *args],
@@ -698,16 +701,25 @@ def voice_quota():
     return {**data, "available": True}
 
 
+def _list_kind(label: str, folder: Path, product: dict) -> str:
+    """DR-0030 (read-only, for the list filter): product | topic | travel | other (exercise, poetry, view-only)."""
+    if label == "view_only":
+        return "other"
+    return _kind_of(folder, product)
+
+
 @router.get("/videos")
 def list_videos():
     items = []
     for folder in _folders():
         product = _read_json(folder / "product.json")
         script = _read_json(folder / "script.json")
+        label = _label(folder)
         items.append({
             "folder": folder.name,
             "title": _title(folder, product, script),
-            "label": _label(folder),
+            "label": label,
+            "kind": _list_kind(label, folder, product),
             "updated": int(((folder / "video.mp4") if (folder / "video.mp4").is_file()
                             else (folder / "script.json")).stat().st_mtime),
             "voice_role": _voice(script)["voice_role"],
@@ -715,7 +727,7 @@ def list_videos():
         })
     for folder in _failed_folders():
         items.append({"folder": folder.name, "title": _title(folder, {}, {}), "label": "create_failed",
-                      "updated": int(folder.stat().st_mtime), "voice_role": None, "has_video": False})
+                      "updated": int(folder.stat().st_mtime), "voice_role": None, "has_video": False, "kind": "other"})
     real = {i["folder"] for i in items if i["label"] != "create_failed"}
     items = [i for i in items if i["label"] != "create_failed" or not video_paths.find_archived(i["folder"])]
     for rec in video_paths.archived_dirs():   # DR-0026: a real folder wins on the same name, a failed-create one does not
@@ -723,8 +735,18 @@ def list_videos():
             info = _archived_info(rec)
             items.append({"folder": rec.name, "title": info["title"], "label": "archived",
                           "updated": int((rec / "approved.json").stat().st_mtime),
-                          "voice_role": "", "has_video": False})
+                          "voice_role": "", "has_video": False, "kind": _archived_kind(rec)})
     return {"videos": items, "drive": bool(settings.DRIVE_FOLDER_ID)}
+
+
+def _archived_kind(rec: Path) -> str:
+    """DR-0030: list filter kind of an approved record. approved.json 'kind' is product | travel | sport (topic, exercise, poetry)."""
+    meta, product = _read_json(rec / "approved.json"), _read_json(rec / "product.json")
+    meta = meta if isinstance(meta, dict) else {}
+    if isinstance(product, dict) and product.get("kind") == "topic":
+        return "topic"
+    k = str(meta.get("kind") or "")
+    return k if k in ("product", "travel") else "other"
 
 
 def _archived_info(rec: Path) -> dict:

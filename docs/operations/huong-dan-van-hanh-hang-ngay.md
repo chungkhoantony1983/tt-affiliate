@@ -88,6 +88,32 @@ Cách gõ lệnh (nếu bấm đúp không chạy):
 
 Hết buổi: bấm vào cửa sổ máy chủ, nhấn `Ctrl + C`.
 
+### 3b. Dùng Studio trên iPhone (không bắt buộc, DR-0031)
+
+Mở Studio từ iPhone qua Tailscale (mạng riêng chỉ có máy của bạn, không ra Internet). Mac vẫn là nơi chạy mọi việc; iPhone chỉ là màn hình.
+
+**Đã làm sẵn trên máy này:** cài Tailscale, đăng nhập, đặt tên máy, bật MagicDNS và HTTPS Certificates. Chỉ còn các bước sau (ví dụ dưới đây là giả, thay bằng tên và email của bạn, không đăng lên GitHub):
+
+1. Mở file `.env` trong thư mục dự án, thêm 2 dòng:
+   `STUDIO_REMOTE_HOST=ten-may.tailxxxx.ts.net`
+   `STUDIO_REMOTE_USERS=email-tailscale-cua-ban@gmail.com`
+   (tên máy xem ở trang quản trị Tailscale → Machines; email là email bạn đăng nhập Tailscale).
+2. Bật lại Studio (Ctrl + C ở cửa sổ cũ, rồi bấm đúp `scripts/mo-studio.command`), vì Studio chỉ đọc `.env` lúc bật.
+3. Mở Terminal, chạy một lần (lệnh nhớ cả sau khi khởi động lại Mac):
+   `/Applications/Tailscale.app/Contents/MacOS/Tailscale serve --bg 8000`
+   Lệnh in ra link `https://ten-may.tailxxxx.ts.net`.
+4. **Không bao giờ** chạy `tailscale funnel` hay bật "Funnel": Funnel mở Studio ra cả Internet.
+5. Trên iPhone: App Store → cài **Tailscale** → đăng nhập **cùng tài khoản** → bật nút gạt. Mở Safari, gõ link ở bước 3. Thấy Studio thì bấm nút Chia sẻ → **Thêm vào Màn hình chính** → Thêm.
+
+**Mỗi lần dùng:**
+- Mac phải bật, cửa sổ Terminal của Studio còn mở. Studio tự giữ Mac không ngủ trong 90 phút kể từ lần cuối bạn mở Studio trên iPhone (và lúc đang làm video). Đổi số phút: `STUDIO_AWAKE_IDLE_MIN` trong `.env` (`0` = không giữ). **Mac đã ngủ (hoặc gập nắp) thì iPhone không đánh thức được**, phải bật Mac bằng tay.
+- Không vào được: kiểm Tailscale trên iPhone đang bật, Mac còn thức, cửa sổ Studio còn mở.
+- Báo "Thiết bị này chưa được phép mở Studio": email trên iPhone khác `STUDIO_REMOTE_USERS`.
+- Nút "Tạo người dẫn nói" (tốn tiền) không có trên iPhone; Studio ghi "Tạo người dẫn nói chỉ làm trên Mac".
+- Mất iPhone: trang quản trị Tailscale → Machines → chọn iPhone → Remove.
+
+**Tắt đường iPhone:** xoá dòng `STUDIO_REMOTE_HOST` trong `.env`, bật lại Studio, rồi chạy `tailscale serve --https=443 off`.
+
 ---
 
 ## 4. Quy trình mỗi video
@@ -308,6 +334,13 @@ Video bài tập (nhãn **Chỉ xem**) làm bằng công cụ khác: chỉ xem v
 > Muốn duyệt kiểu cũ trên Terminal (gõ `y/n`): thêm dòng `APPROVAL_MODE=terminal` vào file `.env`.
 
 **Xoá video khỏi Studio:** mở video → bấm **Xoá video** → xác nhận. Thư mục được chuyển vào `~/Documents/tiktok_video/_trash/` (hoặc `_trash` trong `VIDEO_ROOT`), không xoá hẳn. Muốn lấy lại: kéo thư mục đó về `product/`, `sport/` hoặc `travel/` (nếu có đuôi ngày giờ do trùng tên thì xoá đuôi). Drive, TikTok, Google Sheet không đổi. Máy không tự dọn `_trash`, muốn giải phóng ổ đĩa thì xoá tay.
+
+### Giao diện Studio: tab, khung việc, lọc (DR-0030)
+
+- **Danh sách bên trái**: hàng nút trên cùng lọc theo trạng thái (Nháp / Chờ duyệt / Đã duyệt), hàng dưới lọc theo loại (Tất cả, Sản phẩm, Chủ đề, Du lịch, Bài tập/thơ), mỗi nút có số đếm. Đang lọc thì có dòng "Đang lọc: …". Máy nhớ lựa chọn lần sau.
+- **Mở một video**: video nằm ở giữa và đứng yên khi bạn cuộn. Bên phải là các **tab**: **Cảnh** (sửa lời, hình từng cảnh), **Chữ đăng kèm** (tiêu đề, giá, caption), **Nguồn & hình** (chỉ video sản phẩm/du lịch), **Người dẫn**. Sửa ở tab nào cũng bấm **Lưu thay đổi** rồi **Dựng lại video** ở thanh dưới.
+- **Khung "Việc cần làm trước khi duyệt"**: liệt kê từng việc còn lại (xác nhận hình, câu AI nghi lệch nguồn, tick nhãn AI…). Bấm một dòng ("Đi tới ›") để nhảy tới đúng chỗ, làm xong dòng đó biến mất. Hết dòng thì nút **Duyệt** sáng. Thanh dưới ghi "Còn N việc trước khi duyệt ↑": bấm để lên khung này.
+- **Trên iPhone**: khung việc nằm ngay dưới tên video; khi cuộn xuống sửa chữ, bấm **▶ Xem video** (nút nổi) để quay lên xem. Thanh dưới có thể phải vuốt ngang mới thấy nút **Dựng lại video** (đã ghi nhận, sẽ gọn lại sau).
 
 ### Bước 6. Gửi video vào điện thoại
 
