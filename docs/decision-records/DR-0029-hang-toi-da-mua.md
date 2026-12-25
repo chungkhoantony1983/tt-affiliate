@@ -158,6 +158,8 @@ supersedes: không. C-0014-9 giữ nguyên. Không đổi: dòng "Video có gắ
 
 ## 8. Tài liệu SSoT bị ảnh hưởng
 
+Phần của đợt 1a đã cập nhật đủ mọi dòng dưới đây (2026-12-25). Cột "Xong" đánh ☑ khi cả đợt 1b xong (#158).
+
 | Tài liệu | Sửa gì | Xong |
 |----------|--------|------|
 | `docs/specs/architecture/capabilities/video-render.md` § Studio | Khối "Hàng tôi đã mua", `tu_quay_*`, `own_media`, thứ tự hình, metadata, delogo | ☐ |
@@ -250,7 +252,13 @@ supersedes: không. C-0014-9 giữ nguyên. Không đổi: dòng "Video có gắ
 
 ## 13. Kết quả
 
-(Điền sau khi Dev, Reviewer, Tech Lead, Tester, MKTG xong.)
+**Đợt 1a (2026-12-25): xong.** Đợt 1b chuyển sang issue #158.
+
+- Soát: người điều phối đọc toàn bộ diff và chạy E2E; không gọi riêng agent Reviewer, Tech Lead, Tester, MKTG.
+- Lỗi tìm thấy khi soát, đã sửa: (1) chọn thêm file khi đợt trước còn đang tải làm file bị tải hai lần và có thể báo "Lỗi" oan; (2) cảnh nhân vật (`story`) vẫn hiện ô chọn hình tự quay dù API từ chối, hộp Duyệt nhắc sai; (3) "Gợi ý 3 kịch bản mở đầu" chưa nhận nhãn + ghi chú (§ 4.2).
+- Tự kiểm: 21/21 `scripts/selfcheck_*.py` đạt trước khi sửa; sau khi sửa chạy lại `own_media`, `own_media_api` (thêm ca cho lỗi 2, 3), `concepts`, `layout`: đạt.
+- E2E trên trình duyệt (Chromium, thư mục tạm, **Groq giả, giọng giả**, FFmpeg thật): tải 2 đợt chồng nhau (4 file = 4 lượt tải, file hỏng báo lỗi riêng), 3 ô xác nhận, tạo, gán hình từng cảnh, dựng. `video.mp4` đúng hình từng cảnh, không có `location`; 0 lỗi JavaScript; 390 px không tràn ngang.
+- **Chưa kiểm**: clip iPhone thật (E-1, E-3, D-23 với HDR thật), AirDrop có đổi HEIC không (A-1), Groq thật gán hình có hợp lý không (A-2), giọng edge-tts thật (đang lỗi, #152).
 
 Góp ý review bản nháp (2026-12-23) đã xử lý trong bản 2: MKTG Chặn 1 → C-0029-3, D-21; Chặn 2 → C-0029-2, D-4, Q-8; Chặn 3 → R-7, Q-9; Nên sửa 4–15, 17–19 → § 4.2, 2d, C-0029-3, § 8, Q-2/Q-3/Q-4; Gợi ý 16 và mục 12 (chỉ hình tự quay) → GĐ 2. Tech Lead #1, #2 → issue #145, #146 (phụ thuộc, D-0) + remux C-0029-1; #3 → C-0029-7, D-20; #4 → D-18; #5 → § 4.1, D-14; #6 → C-0029-4, D-17; #7 → 2b; #8 → 2a; #9 → Q-6, D-23; #10 → Q-5; #11 → 2c, C-0029-3; #12 → 2b, D-19; #13 → `TODO.md` nợ kỹ thuật.
 

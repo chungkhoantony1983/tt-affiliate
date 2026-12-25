@@ -1881,7 +1881,8 @@ async function suggestConcepts() {
           outline: createState.tOutline, notes: createState.tNotes.trim() || null }
       : { name: createState.name.trim(), price: parsePriceRaw(createState.priceRaw).value ?? null,
           category: createState.category.trim() || null, selling_points: createState.sellingPoints.trim() || null,
-          notes: createState.notes.trim() || null };
+          notes: createState.notes.trim() || null,
+          own_media: createState.own.filter((o) => o.status === "ok" && o.label).map((o) => ({ n: o.n, label: o.label, note: o.note.trim() })) };
     const res = await api("/suggest-concepts", { method: "POST", json: body });
     createState.suggestions = res.concepts || [];
     createState.concept = null;
@@ -2197,7 +2198,7 @@ function ownFreeN() {
 }
 
 async function ownAddFiles(files) {
-  const list = [...files];
+  const list = [...files], added = [];   // only this call's files: an earlier batch may still be uploading
   let skipped = 0;
   for (const file of list) {
     const n = ownFreeN();
@@ -2211,9 +2212,11 @@ async function ownAddFiles(files) {
         : "Ảnh quá lớn (tối đa 15 MB). Hãy chụp lại hoặc chia sẻ ảnh nhỏ hơn.";
       continue;
     }
+    added.push(o);
   }
   paintOwn(true);
-  for (const o of createState.own.filter((x) => x.status === "up")) {
+  for (const o of added) {
+    if (!createState.own.includes(o)) continue;   // the list was reset meanwhile
     try {
       const res = await api(`/staging-own-media?n=${o.n}`, { method: "POST", body: o.file, headers: { "Content-Type": "application/octet-stream" } });
       Object.assign(o, { status: "ok", type: res.type, url: res.url });
@@ -3667,7 +3670,7 @@ function ownChip(s) {
 }
 function ownWarnMarkup(s) { return hasOwn() && s.own_warn ? `<div class="own-warn" role="status">${esc(s.own_warn)}</div>` : ""; }
 function ownPickMarkup(s) {
-  if (!hasOwn() || s.kind === "cta") return ownWarnMarkup(s);
+  if (!hasOwn() || s.kind !== "product") return ownWarnMarkup(s);   // the API only accepts it on product scenes
   const opt = (m) => `<label title="${esc(m.label_text)}"><input type="radio" name="l-own" value="${m.n}" ${s.own_media === m.n ? "checked" : ""} ${m.available ? "" : "disabled"}>${
     m.url && m.type === "image" ? `<img src="${esc(m.url)}" alt="Hình tự quay ${m.n}">` : `<span class="auto">${m.type === "clip" ? "Clip" : "Hình"} ${m.n}</span>`}<span>${esc(m.label_text)}</span></label>`;
   return `<label class="f">Hình cho cảnh này <small>hình bạn tự quay hoặc ảnh từ link</small></label><div class="imgpick">

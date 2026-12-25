@@ -202,4 +202,21 @@ Image.new("RGB", (9, 9)).save(f / "tu_quay_2.jpg")   # file swapped: sha256 no l
 check(layout({0: {"own_media": 2}}).status_code == 400, "swapped file -> cannot be assigned")
 d = c.get(f"/api/studio/videos/{f.name}").json()
 check(d["own_media"][1]["available"] is False and d["segments"][1]["picture"] == "link", "swapped file shows as unavailable")
+# --- story scenes: no reminder about a picture the operator cannot pick there
+s = json.loads((f / "script.json").read_text("utf-8"))
+s["segments"][0].update(kind="story")
+(f / "script.json").write_text(json.dumps(s), "utf-8")
+d = c.get(f"/api/studio/videos/{f.name}").json()
+check(d["segments"][0]["picture"] is None and not d["segments"][0]["own_media_warning"] and not d["own_first_missing"], "story hook: no own-media reminder")
+
+# --- /suggest-concepts hands labels + notes to demo.py
+real_run, seen = subprocess.run, {}
+def fake_run(cmd, **k):
+    seen.update(json.loads(Path(cmd[-1]).read_text("utf-8")))
+    return subprocess.CompletedProcess(cmd, 0, json.dumps({"concepts": [{"hook": "h", "opening_line": "o"}]}), "")
+subprocess.run = fake_run
+own = [{"n": 1, "label": "cam_tay", "note": "vải dày"}]
+r = c.post("/api/studio/suggest-concepts", json={"name": "Áo", "own_media": own}, headers=H)
+subprocess.run = real_run
+check(r.status_code == 200 and seen["own_media"] == own, "suggest-concepts passes own_media")
 print("ALL OK")

@@ -823,7 +823,7 @@ def _own_scene_state(segments: list, own_list: list, raw: list) -> None:
     for s, seg in zip(segments, raw):
         n = seg.get("own_media")
         n = n if isinstance(n, int) and by_n.get(n, {}).get("available") else None
-        if s["kind"] == "cta":
+        if s["kind"] != "product":   # cta and character (story) scenes never take an own picture
             pic, warn = None, ""
         elif s.get("has_clip"):
             pic = "clip"
@@ -921,7 +921,7 @@ def video_detail(folder: str):
         **detail,
         "kind": kind,
         "own_media": own_list,   # DR-0029: [] for videos without "Hàng tôi đã mua"
-        "own_first_missing": bool(own_list) and bool(segments) and segments[0].get("picture") != "own",   # C-0029-6
+        "own_first_missing": bool(own_list) and bool(segments) and segments[0].get("picture") in ("link", "clip"),   # C-0029-6
         "hook": script.get("hook", ""),
         "price": int(product.get("price") or 0),
         "style": script.get("style", ""),
@@ -2135,6 +2135,7 @@ class SuggestRequest(BaseModel):
     kind: str = Field("product", max_length=20)   # DR-0023: "topic" also needs audience + outline
     audience: Optional[str] = Field(None, max_length=200)
     outline: Optional[str] = Field(None, max_length=4000)
+    own_media: Optional[List[OwnMediaIn]] = Field(None, max_length=MAX_PRODUCT_IMAGES)   # DR-0029: labels + notes
 
 
 @router.get("/sheet-rows")
@@ -2677,7 +2678,8 @@ def suggest_concepts(req: SuggestRequest):
                            "notes": (req.notes or "").strip()[:500]})
     else:
         _write_json(path, {"name": name, "price": req.price or 0, "category": (req.category or "").strip(),
-                           "selling_points": points, "notes": (req.notes or "").strip()})
+                           "selling_points": points, "notes": (req.notes or "").strip(),
+                           "own_media": [m.model_dump() for m in req.own_media or []]})
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     try:
         r = subprocess.run([sys.executable, str(DEMO), "--suggest-json", str(path)], cwd=str(REPO_ROOT),
