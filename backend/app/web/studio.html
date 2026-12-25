@@ -994,6 +994,9 @@ function emptyCreateState() {
     suggestions: [],      // 3 concepts from POST /suggest-concepts
     suggesting: false,
     suggestErr: "",
+    niche: "", scriptType: "", season: "",      // DR-0032: ids from GET /niches ("" = no niche)
+    nicheTouched: false, seasonTouched: false,  // once the operator picks, the suggestion stops overwriting
+    nicheData: null,
   };
 }
 let createState = emptyCreateState();
@@ -1745,6 +1748,51 @@ function topicFormMarkup() {
     <div class="banner info">${NEXT_STEP_NOTE}</div>`;
 }
 
+// ---- DR-0032: niche / script type / season on the product form
+function nicheMarkup() {
+  const d = createState.nicheData;
+  if (!d) return `<div class="hint" id="c-niche-card">Đang tải danh sách ngách…</div>`;
+  const n = d.niches.find((x) => x.id === createState.niche);
+  const t = n && (n.script_types.find((x) => x.id === createState.scriptType) || n.script_types[0]);
+  const opt = (v, label, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(label)}</option>`;
+  const scenes = t ? `<ol class="hint">${t.scenes.map((c) => `<li>${esc(c.brief)}</li>`).join("")}</ol>` : "";
+  const warn = d.warnings.length ? `<div class="hint">Có ${d.warnings.length} file ngách bị lỗi nên không hiện (xem chi tiết ở nhật ký máy).</div>` : "";
+  return `<div id="c-niche-card">
+    <label class="f" for="c-niche">Ngách sản phẩm</label>
+    <select id="c-niche">${opt("", "Không theo ngách", createState.niche)}${d.niches.map((x) => opt(x.id, x.name, createState.niche)).join("")}</select>
+    ${n ? `<label class="f" for="c-stype">Kiểu kịch bản</label>
+    <select id="c-stype">${n.script_types.map((x) => opt(x.id, x.name, t.id)).join("")}</select>` : ""}
+    <label class="f" for="c-season">Góc mùa</label>
+    <select id="c-season">${d.seasons.map((x) => opt(x.id, x.name, createState.season)).join("")}</select>
+    <div class="hint">${n ? "Các cảnh sẽ được dựng sẵn theo khung này, bạn vẫn sửa được ở bước Soạn bố cục:" : "Không chọn ngách thì AI tự nghĩ số cảnh và ý từng cảnh."}</div>${scenes}${warn}</div>`;
+}
+
+async function loadNiches() {
+  try {
+    const d = await api(`/niches?category=${enc(createState.category)}&name=${enc(createState.name)}`);
+    createState.nicheData = d;
+    if (!createState.nicheTouched) { createState.niche = d.suggested_niche || ""; createState.scriptType = ""; }
+    if (!createState.seasonTouched) createState.season = d.suggested_season || "thuong_ngay";
+  } catch { createState.nicheData = { niches: [], seasons: [{ id: "thuong_ngay", name: "Thường ngày" }], warnings: [] }; }
+  paintNiche();
+}
+
+function paintNiche() {
+  const el = $("#c-niche-card");
+  if (!el) return;
+  el.outerHTML = nicheMarkup();
+  $("#c-niche")?.addEventListener("change", (e) => { createState.niche = e.target.value; createState.scriptType = ""; createState.nicheTouched = true; paintNiche(); });
+  $("#c-stype")?.addEventListener("change", (e) => { createState.scriptType = e.target.value; paintNiche(); });
+  $("#c-season")?.addEventListener("change", (e) => { createState.season = e.target.value; createState.seasonTouched = true; });
+}
+
+function nichePayload() {
+  const d = createState.nicheData, n = d && d.niches.find((x) => x.id === createState.niche);
+  if (!n || createState.style === "story") return null;   // story style ignores the niche (DR-0032 A-1)
+  const t = n.script_types.find((x) => x.id === createState.scriptType) || n.script_types[0];
+  return { id: n.id, script_type: t.id, season: createState.season || "thuong_ngay" };
+}
+
 function renderCreate() {
   const main = $("#main");
   const isUrl = createState.source === "url";
@@ -1830,6 +1878,7 @@ function renderCreate() {
 
         <label class="f" for="c-category">Danh mục</label>
         <input type="text" id="c-category" value="${esc(createState.category)}">
+        ${nicheMarkup()}
 
         <label class="f" for="c-notes">Ghi chú / Lưu ý khi viết kịch bản</label>
         <textarea id="c-notes" rows="2" placeholder="Ví dụ: Không phải thiết bị y tế; khách hàng là người lớn tuổi...">${esc(createState.notes)}</textarea>
@@ -1842,6 +1891,7 @@ function renderCreate() {
   if (!isUrl) paintSheetSelect();
   bindCreateEvents();
   updateCreateBar();
+  if (createState.kind === "product") { if (createState.nicheData) paintNiche(); else loadNiches(); }
 }
 
 async function suggestConcepts() {
@@ -1911,6 +1961,10 @@ function clearConceptsOnEdit() {   // name / price / notes changed: the suggesti
 
 function bindCreateEvents() {
   bindConceptEvents();
+  ["#c-name", "#c-category"].forEach((id) => $(id)?.addEventListener("change", () => {
+    syncCreateDomToState();
+    if (!createState.nicheTouched) loadNiches();   // suggestion follows the name/category until the operator picks
+  }));
   ["#c-name", "#c-price", "#c-notes", "#t-name", "#t-audience", "#t-outline", "#t-notes"].forEach((id) => $(id)?.addEventListener("input", clearConceptsOnEdit));
   $("#back")?.addEventListener("click", async () => {
     if (!(await leaveOk())) return;
@@ -2183,6 +2237,7 @@ async function startCreate() {
     notes: createState.notes.trim() || null,
     voice: createState.voice || null,
     concept: createState.concept,
+    niche: nichePayload(),
   };
   try {
     await api("/create", { method: "POST", json: payload });
@@ -3191,7 +3246,7 @@ function layoutFromDetail(v) {
   const scenes = v.segments.map((s) => ({
     sid: s.sid, kind: s.kind, brief: s.brief || "", line: s.line || "", text: s.text || "",
     image_slot: s.image_slot === undefined ? null : s.image_slot, locked: !!s.locked, locked_reason: s.locked_reason || "",
-    has_audio: !!s.has_audio, audio_line: s.audio_line || "",
+    has_audio: !!s.has_audio, audio_line: s.audio_line || "", shot: s.shot || "",
   }));
   const after = old && old.afterRewrite;   // the AI just rewrote: remember what it replaced (D-44)
   if (after) {
@@ -3513,6 +3568,7 @@ function lsceneMarkup(s, i) {
       <input type="text" id="l-text" value="${esc(s.text)}">
       <details><summary>Ý cảnh <small>để AI hiểu, không hiện trong video</small></summary>
         <textarea id="l-brief" rows="2">${esc(s.brief)}</textarea></details>
+      ${s.shot ? `<div class="hint">Gợi ý quay: ${esc(s.shot)}</div>` : ""}
       ${pick}
       ${lock}
       <div class="lacts">

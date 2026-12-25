@@ -1,0 +1,40 @@
+{
+ "seasons": [
+  {
+   "id": "tet_duong",
+   "name": "Tết Dương lịch",
+   "window": {"from": "12-10", "to": "01-01"},
+   "hook": "Cuối năm rồi, sắm gì cho gọn nhà, gọn túi?",
+   "reason": "Dịp cuối năm, nhiều người dọn dẹp và chuẩn bị đồ mới.",
+   "cta": "Bấm giỏ hàng vàng để xem sản phẩm.",
+   "rules": [
+    "Không hứa giao kịp Tết hoặc giao kịp ngày nào.",
+    "Không nói giảm giá hay khuyến mãi Tết trừ khi Ghi chú có.",
+    "Không tự đặt tên sự kiện sale."
+   ]
+  },
+  {
+   "id": "tet_am",
+   "name": "Tết Nguyên đán",
+   "window": {"from": "01-02", "tet_days": 5, "dates": {"2027": null},
+              "source": "CHƯA CÓ NGUỒN: chưa tra được thông báo chính thức về ngày mùng 1 Tết 2027 (lịch nghỉ Tết của cơ quan nhà nước). Để null thì Tết Nguyên đán không tự được gợi ý, chỉ chọn tay. Điền ngày YYYY-MM-DD cùng nguồn khi đã kiểm."},
+   "hook": "Tết này nhà mình sắm gì để đón khách, đi chúc Tết?",
+   "reason": "Dịp Tết nhiều nhà sắm đồ mới, bày biện và chuẩn bị đãi khách.",
+   "cta": "Bấm giỏ hàng vàng để xem sản phẩm.",
+   "rules": [
+    "Không hứa giao kịp Tết hoặc giao kịp ngày nào.",
+    "Không nói giảm giá hay khuyến mãi Tết trừ khi Ghi chú có.",
+    "Không tự đặt tên sự kiện sale."
+   ]
+  },
+  {
+   "id": "thuong_ngay",
+   "name": "Thường ngày",
+   "window": null,
+   "hook": "",
+   "reason": "",
+   "cta": "",
+   "rules": []
+  }
+ ]
+}

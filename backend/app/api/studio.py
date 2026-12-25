@@ -44,6 +44,7 @@ import script_review  # noqa: E402  (root module, stdlib only: DR-0024 agent rev
 import layout_rules  # noqa: E402  (root module, stdlib only; shared with demo.py, DR-0014)
 import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
 import video_motion  # noqa: E402  (root module, stdlib only: probe_clip reads one frame, C-0020-5)
+import niches  # noqa: E402  (root module, DR-0032: niche script templates, read only)
 import presenter  # noqa: E402  (root module, DR-0025: JSON of the AI presenters; never calls the paid API from here)
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 PIL_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
@@ -782,7 +783,7 @@ def _scene_state(path: Path, seg: dict, kind: str, last: bool) -> dict:
     line = seg.get("line", "")
     locked = last and kind in LOCK_REASONS and seg.get("kind") == layout_rules.LOCKED_LAST[kind]
     return {"sid": seg.get("sid"), "brief": seg.get("brief", ""), "image_slot": seg.get("image_slot"),
-            "has_audio": has_audio,
+            "has_audio": has_audio, "shot": str(seg.get("shot") or "")[:120],   # DR-0032, read only
             "needs_voice": (not has_audio) or norm_line(line) != norm_line(seg.get("audio_line") or line),
             "locked": locked, "locked_reason": LOCK_REASONS[kind] if locked else ""}
 
@@ -1518,6 +1519,21 @@ def _presenter_choice(pres: dict) -> dict:
                        for i in range(len(pres["images"]))]}
 
 
+@router.get("/niches")
+def list_niches(category: str = "", name: str = ""):
+    """Niches, script types, seasons and the suggested ones (DR-0032). Read only; broken files show up in warnings."""
+    data = niches.load()
+    return {"niches": [{"id": n["id"], "name": n["name"],
+                        "script_types": [{"id": t["id"], "name": t["name"],
+                                          "scenes": [{"kind": c["kind"], "brief": c["brief"], "shot": c.get("shot", "")}
+                                                     for c in t["scenes"]]} for t in n["script_types"]]}
+                       for n in data["niches"].values()],
+            "seasons": [{"id": s["id"], "name": s["name"]} for s in data["seasons"]],
+            "suggested_niche": niches.match(category[:100], name[:300], data),
+            "suggested_season": niches.season_for(None, data),
+            "warnings": data["warnings"]}
+
+
 @router.get("/presenters")
 def list_presenters(kind: str = ""):
     """Characters from content/presenters/*.json (read only), filtered by video kind. Images are cropped previews."""
@@ -2031,6 +2047,12 @@ class PreviewRequest(BaseModel):
     tab: str = "Tiktok"
 
 
+class NicheChoice(BaseModel):
+    id: str = Field("", max_length=40)
+    script_type: str = Field("", max_length=40)
+    season: str = Field("", max_length=40)
+
+
 class CreateVideoRequest(BaseModel):
     kind: str = Field("product", max_length=20)   # "product" | "topic" (DR-0014)
     sheet_row: Optional[int] = None
@@ -2049,6 +2071,7 @@ class CreateVideoRequest(BaseModel):
     outline: Optional[str] = Field(None, max_length=4000)
     voice_gender: Optional[str] = Field(None, max_length=10)   # auto | nam_bac | nu_nam
     concept: Optional[dict] = None   # DR-0022: hook concept picked in Studio (product only)
+    niche: Optional[NicheChoice] = None   # DR-0032: ids only, the template text is read on the server
 
 
 class SuggestRequest(BaseModel):
@@ -2486,6 +2509,10 @@ def create_video(req: CreateVideoRequest):
     if req.voice not in (None, "", "gemini", "edge"):
         raise HTTPException(status_code=400, detail="Giọng đọc phải là Gemini hoặc miễn phí (edge-tts)")
     _validate_price(req.price)
+    if req.niche:   # DR-0032 C-0032-4: ids only, checked against the files before any job starts
+        bad = niches.check_selection(req.niche.model_dump())
+        if bad:
+            raise HTTPException(status_code=400, detail=bad)
 
     url = (req.product_url or "").strip()
     name = (req.name or "").strip()
@@ -2581,6 +2608,7 @@ def create_video(req: CreateVideoRequest):
         "notes": (req.notes or "").strip() or None,
         "voice": req.voice or None,
         "concept": _clean_concept(req.concept),
+        "niche": req.niche.model_dump() if req.niche else None,
         "output_dir": str(video_paths.base_dir("product")),
     }
     return _start_create_job(spec)

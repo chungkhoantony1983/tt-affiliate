@@ -1,0 +1,173 @@
+{
+ "id": "cong_nghe",
+ "name": "Công nghệ & phụ kiện",
+ "keywords": [
+  "cong nghe",
+  "dien thoai",
+  "tai nghe",
+  "sac",
+  "cap",
+  "loa",
+  "camera",
+  "phu kien dien thoai",
+  "laptop"
+ ],
+ "persona": "nam_bac",
+ "claim_rules": [
+  "Pin, mAh, công suất sạc, chuẩn chống nước chỉ nói khi Điểm nổi bật hoặc Ghi chú có.",
+  "Không nói \"tương thích mọi máy\"; tương thích, cổng kết nối, phiên bản chỉ theo trang shop."
+ ],
+ "cta": "Bấm giỏ hàng vàng, kiểm tra kỹ máy của bạn có tương thích rồi hãy chọn.",
+ "script_types": [
+  {
+   "id": "mo_hop",
+   "name": "Mở hộp & ấn tượng đầu",
+   "scenes": [
+    {
+     "kind": "product",
+     "brief": "Hook: gói hàng chưa mở, đặt câu hỏi gợi tò mò về món đồ công nghệ này.",
+     "shot": "Quay gói hàng còn nguyên, tay chạm vào.",
+     "shot_tag": "mo_hop"
+    },
+    {
+     "kind": "product",
+     "brief": "Mở hộp, nói thấy gì bên trong, chỉ tả thứ nhìn thấy.",
+     "shot": "Quay lúc mở hộp, cận phần bên trong.",
+     "shot_tag": "mo_hop"
+    },
+    {
+     "kind": "product",
+     "brief": "Cận điểm nổi bật nhất, lấy từ Điểm nổi bật.",
+     "shot": "Quay cận điểm nổi bật đó.",
+     "shot_tag": "mo_hop"
+    },
+    {
+     "kind": "product",
+     "brief": "Dùng thử lần đầu, chỉ tả thao tác, không hứa kết quả.",
+     "shot": "Quay cận lúc dùng thử đầu tiên.",
+     "shot_tag": "can_chat_lieu"
+    },
+    {
+     "kind": "cta",
+     "brief": "Chốt gọn, nhắc điều cần kiểm tra rồi bấm giỏ hàng vàng.",
+     "shot": "Cầm hoặc đặt sản phẩm trước camera.",
+     "shot_tag": "cam_tay"
+    }
+   ]
+  },
+  {
+   "id": "van_de_ket_qua",
+   "name": "Vấn đề, dùng thử, kết quả",
+   "scenes": [
+    {
+     "kind": "product",
+     "brief": "Hook: tình huống khó chịu người xem gặp hằng ngày liên quan đến loại sản phẩm này.",
+     "shot": "Quay tình huống trước khi dùng sản phẩm.",
+     "shot_tag": "khac"
+    },
+    {
+     "kind": "product",
+     "brief": "Giới thiệu sản phẩm như một cách gỡ tình huống đó.",
+     "shot": "Giơ sản phẩm vào khung hình.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Dùng thật, tả thao tác nhìn thấy.",
+     "shot": "Quay cận lúc dùng sản phẩm.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Kết quả nhìn thấy được, chỉ nói theo Điểm nổi bật, không hứa thêm.",
+     "shot": "Quay lại đúng chỗ ban đầu sau khi dùng.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "cta",
+     "brief": "Chốt gọn, nhắc điều cần kiểm tra rồi bấm giỏ hàng vàng.",
+     "shot": "Cầm hoặc đặt sản phẩm trước camera.",
+     "shot_tag": "cam_tay"
+    }
+   ]
+  },
+  {
+   "id": "ba_ly_do_tet",
+   "name": "3 lý do nên mua hoặc làm quà Tết",
+   "scenes": [
+    {
+     "kind": "product",
+     "brief": "Hook theo góc mùa: vì sao nên sắm hoặc tặng món này dịp Tết, không hứa giao kịp Tết.",
+     "shot": "Quay sản phẩm cạnh vật trang trí Tết nếu có.",
+     "shot_tag": "khac"
+    },
+    {
+     "kind": "product",
+     "brief": "Lý do 1, lấy từ Điểm nổi bật.",
+     "shot": "Quay cận ý 1.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Lý do 2, lấy từ Điểm nổi bật.",
+     "shot": "Quay cận ý 2.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Lý do 3, lấy từ Điểm nổi bật.",
+     "shot": "Quay cận ý 3.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Điều cần biết trước khi mua: size, quy cách, lưu ý, và điểm chưa ưng nếu có.",
+     "shot": "Quay cận nhãn hoặc quy cách.",
+     "shot_tag": "diem_chua_ung"
+    },
+    {
+     "kind": "cta",
+     "brief": "Chốt gọn, nhắc điều cần kiểm tra rồi bấm giỏ hàng vàng.",
+     "shot": "Cầm hoặc đặt sản phẩm trước camera.",
+     "shot_tag": "cam_tay"
+    }
+   ]
+  },
+  {
+   "id": "thu_that",
+   "name": "Thử thật",
+   "scenes": [
+    {
+     "kind": "product",
+     "brief": "Hook thử thách: đặt câu hỏi người xem hay thắc mắc về loại sản phẩm này rồi hứa thử cho xem.",
+     "shot": "Quay sản phẩm đặt trên bàn, tay chỉ vào.",
+     "shot_tag": "khac"
+    },
+    {
+     "kind": "product",
+     "brief": "Thử tính năng thứ nhất theo Điểm nổi bật, chỉ tả điều nhìn thấy khi thao tác.",
+     "shot": "Quay cận màn hình hoặc thao tác tính năng 1.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Thử tính năng thứ hai theo Điểm nổi bật, không thêm thông số ngoài trang shop.",
+     "shot": "Quay cận thao tác tính năng 2.",
+     "shot_tag": "cam_tay"
+    },
+    {
+     "kind": "product",
+     "brief": "Điều cần biết trước khi mua: tương thích, cổng kết nối, phiên bản, chỉ theo trang shop.",
+     "shot": "Quay cận nhãn, cổng kết nối hoặc hộp ghi thông số.",
+     "shot_tag": "diem_chua_ung"
+    },
+    {
+     "kind": "cta",
+     "brief": "Chốt gọn, nhắc kiểm tra tương thích rồi bấm giỏ hàng vàng.",
+     "shot": "Cầm sản phẩm trước camera.",
+     "shot_tag": "cam_tay"
+    }
+   ]
+  }
+ ]
+}
