@@ -301,6 +301,13 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - [ ] **[Bạn]** Sau merge: điền `.env` (`STUDIO_REMOTE_HOST`, `STUDIO_REMOTE_USERS`), restart Studio, `tailscale serve --bg 8000`, rồi kiểm trên iPhone thật: D-22 (ẩn nút "Tạo người dẫn nói") và E-1..E-11 (E-7 Thêm vào Màn hình chính, E-11 giữ thức sau 90 phút). Hướng dẫn: mục 3b `huong-dan-van-hanh-hang-ngay.md`. Merge #148 trước, rebase #150.
 - [ ] Việc sau: launchd bật Studio khi khởi động Mac (Q-3); đánh giá TTS/lip-sync miễn phí thay Hedra (issue riêng).
 
+### M2r — Hàng tôi đã mua: hình/clip tự quay (DR-0029, issue [#144](https://github.com/chungkhoantony1983/tt-affiliate/issues/144), 2026-12-25)
+
+- ✅ Đợt 1a: tải tối đa 10 ảnh/clip tự quay khi tạo video, nhãn + ghi chú, 3 ô xác nhận, gán hình từng cảnh, bỏ GPS (xem DR-0029 § Kết quả).
+- [ ] **[Bạn]** Thử với 1 món hàng thật: quay 3–5 clip bằng iPhone theo mục "Quay hàng đã mua" trong hướng dẫn, tạo 1 video, xem hình có khớp lời không. Ghi lại clip 15 MB dài được bao nhiêu giây (E-3).
+- [ ] Đợt 1b "Trải nghiệm thật": issue [#158](https://github.com/chungkhoantony1983/tt-affiliate/issues/158).
+- [ ] Nợ: CapCut chưa mang hình/clip tự quay (#124); dọn `_trash` > 30 ngày; Duyệt lại sau lỗi Drive tạo file trùng (`replace_existing=True`).
+
 ### M2o — Studio tạo video du lịch bằng câu hỏi mới (DR-0028, issue [#136](https://github.com/chungkhoantony1983/tt-affiliate/issues/136), 2026-12-12)
 
 - [x] Ô "Du lịch Việt Nam" có chế độ "Nhập câu hỏi mới" (không cần Sheet) bên cạnh "Chọn từ tab Travel"; Studio kiểm link nguồn trước khi chạy, ghi CSV một dòng rồi chạy `demo.py --travel --csv`, chạy thẳng tới Chờ duyệt. `travel.py`/`demo.py` không đổi. $0, 0 lượt Gemini; 1–4 lượt Groq/video như `--travel --sheet`

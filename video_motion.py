@@ -221,6 +221,7 @@ def _clip_scene(ffmpeg: str, scene: dict, i: int, frames: int, stem: Path, out: 
     secs, mark = probe_clip(ffmpeg, scene["clip"])
     slow = min(max(frames / FPS / secs, 1.0), MAX_SLOWDOWN)
     part = Path(f"{stem}_clip.mp4")
+    mark = mark and not scene.get("own")   # C-0029-7: own clips are never delogo'd
     chain = ((GEMINI_MARK + ",") if mark else "") + (
         f"scale='trunc(iw*sar/2)*2':ih,setsar=1,scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
         f"setpts=(PTS-STARTPTS)*{slow:.4f},fps={FPS},format=yuv420p,settb=AVTB")

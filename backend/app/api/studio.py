@@ -50,7 +50,8 @@ PIL_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
 MAX_UPLOAD = 15 * 1024 * 1024
 MAX_IMAGE_SIDE = 8000
 MAX_PRODUCT_IMAGES = 10  # same as demo.MAX_PRODUCT_IMAGES (DR-0013 Q-5; was 3)
-SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$|^canh_\d+\.(mp4|mov)$")
+SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$|^canh_\d+\.(mp4|mov)$|"
+                         r"^tu_quay_([1-9]|10)\.(jpg|png|webp|mp4|mov)$")
 SCENE_CLIP_FILE = re.compile(r"^canh_\d+\.(mp4|mov)$")
 SCENE_CLIP_EXTS = (".mp4", ".mov")  # same as demo.CLIP_EXTS (DR-0016)
 CLIP_MAGIC = (b"ftyp", b"moov", b"wide", b"mdat", b"free")  # bytes 4..8 of an MP4/MOV file
@@ -70,6 +71,16 @@ CARD_FILE = re.compile(r"^_the_\d{1,3}\.png$")  # travel text cards (DR-0017)
 OWN_FILE = studio_travel.OWN_FILE   # DR-0019: tu_chup_N, served only for travel folders
 CLIP_FILE = re.compile(r"^clip_\d+\.mp4$")  # travel stock clips, previewed in the scene's 9:16 frame (DR-0015)
 STAGING_FILE = re.compile(r"^anh_sp_([1-9]|10)\.(png|jpg|jpeg|webp)$")  # 1..MAX_PRODUCT_IMAGES
+OWN_STAGING_FILE = layout_rules.OWN_FILE_RE   # DR-0029: n = 1..10, fixed by n
+OWN_STAGING_EXTS = (".jpg", ".png", ".webp", ".mp4", ".mov")
+OWN_LABELS = layout_rules.OWN_LABELS
+OWN_NOTE_MAX = layout_rules.OWN_NOTE_MAX
+OWN_ACK_TEXT = {"self_shot": "Hình/clip này do tôi tự quay", "self_bought": "Tôi tự bỏ tiền mua hàng này",
+                "no_private_info": "Hình/clip không lộ thông tin riêng (tên, số điện thoại, địa chỉ, mặt người)"}
+OWN_CLIP_TOO_BIG = "Clip nặng quá 15 MB. Hãy cắt còn 5–10 giây (quay 1080p, 30 khung hình/giây) rồi tải lại."
+OWN_BAD = "Chỉ nhận ảnh JPG, PNG, WEBP hoặc clip MP4, MOV. Hãy chọn file khác."
+OWN_HDR = ("Clip này quay ở chế độ HDR nên màu trong video sẽ bị nhạt. Trên iPhone vào Cài đặt → Camera → Quay video, "
+           "tắt \"Video HDR\" rồi quay lại clip.")
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 
 # demo.py exit codes (EXIT_REVOICE_FAILED, EXIT_NOT_READY; travel: 5 wrong number, 6 stale facts)
@@ -797,6 +808,36 @@ def _scene_seconds(seg: dict, last: bool) -> Optional[float]:
 norm_line = layout_rules.norm_line
 
 
+def _own_media_detail(path: Path, product: dict) -> list:
+    out, valid = [], layout_rules.valid_own_media(product.get("own_media"), path)
+    for e in layout_rules.own_entries(product.get("own_media")):
+        ok = e["n"] in valid
+        out.append({"n": e["n"], "label": e["label"], "label_text": OWN_LABELS[e["label"]], "note": e["note"],
+                    "type": e["type"], "available": ok, "url": _file_url(path, e["file"]) if ok else None})
+    return out
+
+
+def _own_scene_state(segments: list, own_list: list, raw: list) -> None:
+    """DR-0029 4.1 / C-0029-6: what each scene shows and at most one warning line per scene (never blocks)."""
+    by_n = {m["n"]: m for m in own_list}
+    for s, seg in zip(segments, raw):
+        n = seg.get("own_media")
+        n = n if isinstance(n, int) and by_n.get(n, {}).get("available") else None
+        if s["kind"] != "product":   # cta and character (story) scenes never take an own picture
+            pic, warn = None, ""
+        elif s.get("has_clip"):
+            pic = "clip"
+            warn = (f"Cảnh này đang dùng clip tải sau khi dựng, không dùng hình tự quay {n}." if n
+                    else "Cảnh này đang dùng clip tải sau khi dựng, không phải hình tự quay.")
+        elif n:
+            pic, warn = "own", ""
+        else:
+            pic = "link"
+            warn = ("Cảnh mở đầu đang dùng ảnh từ link. Nên chọn hình bạn cầm hoặc dùng hàng để người xem tin hơn."
+                    if s["index"] == 0 else "Cảnh này đang dùng ảnh từ link, không phải hàng bạn đã mua.")
+        s.update(own_media=n, own_media_label=by_n[n]["label_text"] if n else "", picture=pic, own_media_warning=warn)
+
+
 @router.get("/videos/{folder}")
 def video_detail(folder: str):
     real = _folders()
@@ -873,9 +914,14 @@ def video_detail(folder: str):
                 has_image=bool(segments[-1]["image_url"]), image_has_text=bool(seg.get("image_has_text")),
                 clip_warning=seg.get("clip_warning"),
                 scene_duration=round(dur, 1) if dur is not None else None)
+    own_list = _own_media_detail(path, product) if kind == "product" else []
+    if own_list:
+        _own_scene_state(segments, own_list, script["segments"])
     result = {
         **detail,
         "kind": kind,
+        "own_media": own_list,   # DR-0029: [] for videos without "Hàng tôi đã mua"
+        "own_first_missing": bool(own_list) and bool(segments) and segments[0].get("picture") in ("link", "clip"),   # C-0029-6
         "hook": script.get("hook", ""),
         "price": int(product.get("price") or 0),
         "style": script.get("style", ""),
@@ -1198,7 +1244,8 @@ def _upload_image(folder: str, target: str, index: int, data: bytes, rights: int
         images = list(product.get("images") or [])
         if not 0 <= index <= min(len(images), MAX_PRODUCT_IMAGES - 1):
             raise HTTPException(status_code=400, detail="Vị trí ảnh sản phẩm không hợp lệ")
-        name = _replace_image(path, f"anh_sp_{index + 1}", _sniff_image(data), data)
+        ext, data = _clean_own_photo(data)   # C-0029-1
+        name = _replace_image(path, f"anh_sp_{index + 1}", ext, data)
         if index == len(images):
             images.append(name)
         else:
@@ -1853,6 +1900,7 @@ class SceneIn(BaseModel):
     line: str = Field("", max_length=1000)
     text: str = Field("", max_length=300)
     image_slot: Optional[int] = Field(None, ge=0, le=MAX_PRODUCT_IMAGES - 1)
+    own_media: Optional[int] = Field(None, ge=1, le=MAX_PRODUCT_IMAGES)   # DR-0029: only read when the field is sent
 
 
 class LayoutEdit(BaseModel):
@@ -1881,6 +1929,7 @@ def _write_layout(path: Path, edit: LayoutEdit, script: dict, product: dict) -> 
     old = {s["sid"]: s for s in script["segments"] if layout_rules.valid_sid(s.get("sid"))}
     nxt = max(int(script.get("next_sid") or 0), 1 + max([int(k[1:]) for k in old] or [0]))
     seen, segments = set(), []
+    own_ns = set(layout_rules.valid_own_media(product.get("own_media"), path))   # n present, file there, sha256 matches
     for i, new in enumerate(edit.scenes):
         sid = new.sid
         if sid:   # C-0014-12: only a sid that already exists here, once
@@ -1900,6 +1949,17 @@ def _write_layout(path: Path, edit: LayoutEdit, script: dict, product: dict) -> 
             seg.pop("image_slot", None)
         else:
             seg["image_slot"] = new.image_slot
+        if "own_media" in new.model_fields_set:   # D-19: an older page that does not send it keeps the old pick
+            if new.own_media is None:
+                seg.pop("own_media", None)
+            else:
+                if new.own_media not in own_ns:
+                    raise HTTPException(status_code=400, detail=f"Cảnh {i + 1}: hình tự quay {new.own_media} không có "
+                                        "trong video này. Hãy chọn lại hình.")
+                if seg.get("kind") != "product":   # demo.py only reads own_media on kind product (not story, cta)
+                    raise HTTPException(status_code=400, detail=f"Cảnh {i + 1} là cảnh kêu gọi mua hoặc cảnh nhân vật "
+                                        "nên dùng ảnh sản phẩm, không gán hình tự quay.")
+                seg["own_media"] = new.own_media
         segments.append(seg)
     kind = "topic" if product.get("kind") == "topic" else "product"
     errors = layout_rules.check_layout(segments, kind, script.get("style") or "simple", product.get("price"))
@@ -2031,6 +2091,19 @@ class PreviewRequest(BaseModel):
     tab: str = "Tiktok"
 
 
+class OwnMediaIn(BaseModel):
+    """DR-0029: client sends only n, label, note. Any other key (a `file` path, say) is ignored (C-0029-4)."""
+    n: int = Field(ge=1, le=MAX_PRODUCT_IMAGES)
+    label: str = Field("", max_length=30)
+    note: str = Field("", max_length=400)
+
+
+class OwnAck(BaseModel):
+    self_shot: bool = False
+    self_bought: bool = False
+    no_private_info: bool = False
+
+
 class CreateVideoRequest(BaseModel):
     kind: str = Field("product", max_length=20)   # "product" | "topic" (DR-0014)
     sheet_row: Optional[int] = None
@@ -2049,6 +2122,8 @@ class CreateVideoRequest(BaseModel):
     outline: Optional[str] = Field(None, max_length=4000)
     voice_gender: Optional[str] = Field(None, max_length=10)   # auto | nam_bac | nu_nam
     concept: Optional[dict] = None   # DR-0022: hook concept picked in Studio (product only)
+    own_media: Optional[List[OwnMediaIn]] = Field(None, max_length=MAX_PRODUCT_IMAGES)   # DR-0029 (product only)
+    own_media_ack: Optional[OwnAck] = None
 
 
 class SuggestRequest(BaseModel):
@@ -2060,6 +2135,7 @@ class SuggestRequest(BaseModel):
     kind: str = Field("product", max_length=20)   # DR-0023: "topic" also needs audience + outline
     audience: Optional[str] = Field(None, max_length=200)
     outline: Optional[str] = Field(None, max_length=4000)
+    own_media: Optional[List[OwnMediaIn]] = Field(None, max_length=MAX_PRODUCT_IMAGES)   # DR-0029: labels + notes
 
 
 @router.get("/sheet-rows")
@@ -2305,7 +2381,7 @@ async def upload_staging_image(request: Request, slot: int = 0):
         raise HTTPException(status_code=400, detail="Chưa có dữ liệu ảnh")
     if len(data) > MAX_UPLOAD:
         raise HTTPException(status_code=413, detail="Ảnh quá lớn (tối đa 15 MB)")
-    ext = _sniff_image(data)
+    ext, data = await run_in_threadpool(_clean_own_photo, data)   # C-0029-1: EXIF/GPS gone, rotated; blocking
     with _job_lock:
         _no_job_or_409()
         _staging_root().mkdir(parents=True, exist_ok=True)
@@ -2342,6 +2418,153 @@ def get_staging_image(name: str):
     if not STAGING_FILE.match(name) or not (_staging_root() / name).is_file():
         raise HTTPException(status_code=404, detail="Không có ảnh này")
     return FileResponse(_staging_root() / name, headers={"Cache-Control": "no-store"})
+
+
+# ---------------------------------------------------------------------------
+# DR-0029: "Hàng tôi đã mua" - own photos/clips staged as tu_quay_{n}.*, copied by demo.py --create-json
+# ---------------------------------------------------------------------------
+
+def _own_staged(n: int) -> Optional[Path]:
+    for ext in OWN_STAGING_EXTS:
+        f = _staging_root() / f"tu_quay_{n}{ext}"
+        if f.is_file():
+            return f
+    return None
+
+
+def _is_hdr(ffmpeg: str, path: Path) -> bool:
+    try:
+        r = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                           errors="replace", timeout=30)
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    return bool(re.search(r"Video:.*(smpte2084|arib-std-b67)", r.stderr))
+
+
+def _clean_own_clip(data: bytes, ext: str) -> bytes:
+    """Probe (readable, long enough, not HDR) then remux without metadata (C-0029-1, issue #146: the rotation
+    matrix stays). Blocking and outside the job lock: reading can take up to 60 s."""
+    import imageio_ffmpeg
+
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    _staging_root().mkdir(parents=True, exist_ok=True)
+    tmp = _staging_root() / f"_tmp_{os.urandom(4).hex()}{ext}"   # "_" prefix: never uploaded to Drive
+    clean = _staging_root() / f"_tmp_{os.urandom(4).hex()}{ext}"
+    try:
+        tmp.write_bytes(data)
+        try:
+            video_motion.probe_clip(ffmpeg, tmp)
+        except video_motion.ClipError as e:
+            raise HTTPException(status_code=400, detail=CLIP_TOO_SHORT if str(e).startswith("clip is only ")
+                                else CLIP_BROKEN) from None
+        if _is_hdr(ffmpeg, tmp):
+            raise HTTPException(status_code=400, detail=OWN_HDR)
+        try:
+            r = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(tmp), "-map", "0:v:0", "-c", "copy",
+                                "-map_metadata", "-1", "-map_chapters", "-1", "-f", "mov" if ext == ".mov" else "mp4",
+                                str(clean)], capture_output=True, timeout=120)
+        except (subprocess.TimeoutExpired, OSError):
+            raise HTTPException(status_code=400, detail=CLIP_BROKEN) from None
+        if r.returncode != 0 or not clean.is_file():
+            raise HTTPException(status_code=400, detail=CLIP_BROKEN)
+        return clean.read_bytes()
+    finally:
+        tmp.unlink(missing_ok=True)
+        clean.unlink(missing_ok=True)
+
+
+def _stage_own_media(n: int, data: bytes) -> dict:
+    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"):
+        _sniff_image(data)   # raises the HEIC message with the fix
+    if len(data) >= 12 and data[4:8] in CLIP_MAGIC:
+        ext = ".mov" if data[4:8] in (b"moov", b"wide") or data[8:12] == b"qt  " else ".mp4"
+        out, kind = _clean_own_clip(data, ext), "clip"
+    else:
+        try:
+            ext, out = _clean_own_photo(data)
+        except HTTPException as e:
+            raise HTTPException(status_code=e.status_code, detail=OWN_BAD if e.detail.startswith("Chỉ nhận ảnh") else e.detail) from None
+        kind = "image"
+    with _job_lock:
+        _no_job_or_409()
+        root = _staging_root()
+        root.mkdir(parents=True, exist_ok=True)
+        tmp = root / f"_tmp_{os.urandom(4).hex()}{ext}"
+        try:
+            tmp.write_bytes(out)
+            os.replace(tmp, root / f"tu_quay_{n}{ext}")
+        finally:
+            tmp.unlink(missing_ok=True)
+        for old in OWN_STAGING_EXTS:
+            if old != ext:
+                (root / f"tu_quay_{n}{old}").unlink(missing_ok=True)
+    name = f"tu_quay_{n}{ext}"
+    return {"n": n, "name": name, "type": kind, "size": len(out), "uploaded": True,
+            "url": f"/api/studio/staging-own-media/{name}?v={int((_staging_root() / name).stat().st_mtime)}"}
+
+
+@router.post("/staging-own-media", dependencies=[Depends(require_studio)])
+async def upload_staging_own_media(request: Request, n: int = 0):
+    if not 1 <= n <= MAX_PRODUCT_IMAGES:
+        raise HTTPException(status_code=400, detail="Vị trí hình/clip tự quay phải từ 1 đến 10")
+    _no_job_or_409()
+    buf, big = bytearray(), None
+    async for chunk in request.stream():   # no await while the lock is held; stops at the cap, never buffers more
+        buf.extend(chunk)
+        if len(buf) >= 12 and big is None:
+            big = OWN_CLIP_TOO_BIG if buf[4:8] in CLIP_MAGIC and buf[8:12] not in (b"heic", b"heix", b"mif1") \
+                else "Ảnh quá lớn (tối đa 15 MB). Hãy chụp lại hoặc chia sẻ ảnh nhỏ hơn."
+        if len(buf) > MAX_UPLOAD:
+            raise HTTPException(status_code=413, detail=big or OWN_CLIP_TOO_BIG)
+    if not buf:
+        raise HTTPException(status_code=400, detail="Chưa có dữ liệu")
+    return await run_in_threadpool(_stage_own_media, n, bytes(buf))
+
+
+@router.delete("/staging-own-media", dependencies=[Depends(require_studio)])
+def delete_staging_own_media(n: int = 0):
+    if not 1 <= n <= MAX_PRODUCT_IMAGES:
+        raise HTTPException(status_code=400, detail="Vị trí hình/clip tự quay phải từ 1 đến 10")
+    with _job_lock:
+        _no_job_or_409()
+        for ext in OWN_STAGING_EXTS:
+            (_staging_root() / f"tu_quay_{n}{ext}").unlink(missing_ok=True)
+    return {"n": n, "deleted": True}
+
+
+@router.get("/staging-own-media/{name}")
+def get_staging_own_media(name: str):
+    if not OWN_STAGING_FILE.match(name) or not (_staging_root() / name).is_file():
+        raise HTTPException(status_code=404, detail="Không có file này")
+    return FileResponse(_staging_root() / name, headers={"Cache-Control": "no-store"})
+
+
+def _check_own_media(req: "CreateVideoRequest"):
+    """C-0029-2 / C-0029-4: validate before anything is written. Returns (own_media specs, ack) or (None, None)."""
+    items = req.own_media or []
+    if not items:
+        return None, None
+    ack = req.own_media_ack or OwnAck()
+    missing = [OWN_ACK_TEXT[k] for k in OWN_ACK_TEXT if not getattr(ack, k)]
+    if missing:
+        raise HTTPException(status_code=400, detail="Hãy tick đủ 3 ô xác nhận trước khi tạo video. Còn thiếu: "
+                            + "; ".join(f"\"{m}\"" for m in missing) + ".")
+    out, seen = [], set()
+    for it in items:
+        if it.n in seen:
+            raise HTTPException(status_code=400, detail=f"Hình/clip tự quay {it.n} bị trùng. Hãy tải lại trang.")
+        seen.add(it.n)
+        if it.label not in OWN_LABELS:
+            raise HTTPException(status_code=400, detail=f"Hình/clip tự quay {it.n}: hãy chọn nhãn cho file này.")
+        note = it.note.strip()
+        if "\n" in note or "\r" in note or len(note) > OWN_NOTE_MAX:
+            raise HTTPException(status_code=400, detail=f"Ghi chú của file {it.n} chỉ viết 1 dòng, tối đa {OWN_NOTE_MAX} ký tự.")
+        f = _own_staged(it.n)
+        if f is None:
+            raise HTTPException(status_code=400, detail=f"File tự quay {it.n} không còn, hãy tải lại")
+        out.append({"n": it.n, "label": it.label, "note": note,
+                    "type": "clip" if f.suffix in SCENE_CLIP_EXTS else "image"})
+    return out, {**{k: True for k in OWN_ACK_TEXT}, "at": datetime.now().isoformat(timespec="seconds")}
 
 
 def _normalize_create_images(req_images: Optional[List[str]], base_images: List[str]) -> Optional[List[str]]:
@@ -2455,7 +2678,8 @@ def suggest_concepts(req: SuggestRequest):
                            "notes": (req.notes or "").strip()[:500]})
     else:
         _write_json(path, {"name": name, "price": req.price or 0, "category": (req.category or "").strip(),
-                           "selling_points": points, "notes": (req.notes or "").strip()})
+                           "selling_points": points, "notes": (req.notes or "").strip(),
+                           "own_media": [m.model_dump() for m in req.own_media or []]})
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     try:
         r = subprocess.run([sys.executable, str(DEMO), "--suggest-json", str(path)], cwd=str(REPO_ROOT),
@@ -2486,6 +2710,7 @@ def create_video(req: CreateVideoRequest):
     if req.voice not in (None, "", "gemini", "edge"):
         raise HTTPException(status_code=400, detail="Giọng đọc phải là Gemini hoặc miễn phí (edge-tts)")
     _validate_price(req.price)
+    own_media, own_ack = _check_own_media(req)
 
     url = (req.product_url or "").strip()
     name = (req.name or "").strip()
@@ -2583,4 +2808,7 @@ def create_video(req: CreateVideoRequest):
         "concept": _clean_concept(req.concept),
         "output_dir": str(video_paths.base_dir("product")),
     }
+    if own_media:   # demo.py copies tu_quay_<n>.* from STUDIO_STAGING_DIR and writes file + sha256 itself
+        spec["own_media"] = own_media
+        spec["own_media_ack"] = own_ack
     return _start_create_job(spec)

@@ -161,6 +161,7 @@ Lưu ý:
 3. **Bước 2: Kiểm tra giá & Ảnh sản phẩm**:
    - **Giá sản phẩm hiện trên video (đồng)**: gõ hoặc dán giá (ví dụ `189000` hoặc `189.000`). Nhìn dòng chữ ngay bên dưới ô giá (ví dụ: *Sẽ hiện trên video: 189.000đ (Một trăm tám mươi chín nghìn đồng)*) để chắc chắn không gõ thừa hay thiếu số `0`. Nếu muốn **ẩn giá** trên video, nhập **`0`** (*Không hiện giá trên video*). Nếu tạo từ dòng Google Sheet và bạn sửa lại giá ở đây, máy sẽ tự cập nhật giá mới lên đúng dòng đó trên Google Sheet.
    - **Ảnh sản phẩm (tối đa 10 ảnh)**: mặc định có 3 ô, bấm **+ Thêm ô ảnh** nếu cần thêm. Kiểm tra các ô **Ảnh 1 (Ảnh chính)**, **Ảnh 2**, **Ảnh 3** (*Ảnh 1 quan trọng nhất vì sẽ xuất hiện ở cảnh mở đầu và cảnh kêu gọi mua*). Ở mỗi ô, bạn có thể bấm **+ Tải ảnh lên** (hoặc **Đổi ảnh** / **Xoá**) để chọn ảnh PNG, JPG, WEBP từ máy tính/điện thoại làm ảnh đầu vào cho video.
+   - **Hàng tôi đã mua (hình và clip tôi tự quay)**, không bắt buộc: dùng khi bạn đã mua món hàng và tự quay. Xem **Quay hàng đã mua** ngay dưới danh sách này. Bấm **Chọn hình/clip** (chọn nhiều file một lần được), chọn nhãn cho từng file, viết ghi chú ngắn nếu cần, rồi tick đủ 3 ô xác nhận. Làm khối này **sau khi** bấm **Lấy thông tin sản phẩm**, vì bấm lại nút đó sẽ xoá các file đã tải.
 4. **Bước 3: Thông tin chi tiết & Kiểu video**:
    - Kiểm tra lại **Tên sản phẩm**, **Điểm nổi bật (mỗi ý 1 dòng)**, **Danh mục** và **Ghi chú / Lưu ý khi viết kịch bản** (bắt buộc xoá những ý quảng cáo quá lời của người bán nếu có).
    - Chọn **Kiểu video**:
@@ -168,6 +169,16 @@ Lưu ý:
      - **Giới thiệu ngắn gọn**: chỉ dùng ảnh sản phẩm và giọng người dẫn, dựng nhanh.
 5. Chọn **Giọng đọc** (Gemini hoặc miễn phí), rồi bấm nút **Viết kịch bản** ở thanh dưới cùng. Bước này chỉ dùng AI viết chữ (miễn phí), **chưa tốn lượt giọng đọc**.
 6. Chờ máy viết xong. Bạn có thể đóng trang, video sẽ hiện trong danh sách với nhãn **Đang soạn bố cục**. Tiếp theo làm **Bước 3b**.
+
+**Quay hàng đã mua** (cho khối **Hàng tôi đã mua**):
+
+- Cài iPhone một lần: **Cài đặt → Camera → Định dạng → Tương thích nhất**; **Quay video → 1080p HD ở 30 fps**; tắt **Video HDR**. Studio không nhận ảnh HEIC và clip HDR.
+- Quay dọc, gần cửa sổ, mỗi clip 5–10 giây, dưới 15 MB: bóc hộp, cầm trên tay hoặc dùng thử, cận chất liệu, đặt cạnh vật quen để thấy kích thước.
+- **Che nhãn vận đơn** (tên, số điện thoại, địa chỉ) trước khi quay. Máy không tự nhận ra.
+- Video chỉ lấy đoạn đầu clip, dài bằng cảnh, và tắt tiếng clip. Cắt bỏ phần đầu thừa trong app Ảnh trước khi tải lên.
+- AI không xem được hình, chỉ đọc nhãn và ghi chú. Chọn sai nhãn thì lời đọc không khớp hình.
+- Ở bước soạn bố cục, mục **Hình cho cảnh này** cho đổi hình từng cảnh. Cảnh mở đầu nên dùng hình bạn cầm hoặc dùng hàng.
+- Clip tự quay không lên Google Drive khi duyệt. Giữ bản gốc trên điện thoại.
 
 #### Bước 3b. Soạn bố cục, rồi dựng video
 

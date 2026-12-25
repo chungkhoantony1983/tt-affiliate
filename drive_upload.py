@@ -98,10 +98,11 @@ def _upload_file(s, path: Path, parent: str, existing_id: str = None) -> dict:
 
 
 def upload_video_folder(out_dir: Path, product_name: str, path=None, skip_prefixes=(),
-                        replace_existing: bool = False) -> str:
+                        replace_existing: bool = False, skip_clips=()) -> str:
     """Upload every file in out_dir to <root>/<product>/<out_dir name>/ and verify checksums.
     path: optional list of folder names (e.g. ["travel", "vn"]) used instead of [product_name].
     skip_prefixes: extra file-name prefixes that are not uploaded (e.g. stock clips).
+    skip_clips: prefixes whose .mp4/.mov files are not uploaded while their photos are (e.g. "tu_quay_").
     replace_existing: a file that is already in the Drive folder (same name) is updated in place, so approving
     again after a partial upload does not leave duplicates. Default False = old behaviour (always create).
     Returns the Drive link of the run folder. Raises if any file does not match."""
@@ -116,8 +117,10 @@ def upload_video_folder(out_dir: Path, product_name: str, path=None, skip_prefix
     run_folder = _find_or_create_folder(s, out_dir.name, parent)
 
     skip = SKIP_PREFIXES + tuple(skip_prefixes)
+    skip_clips = tuple(skip_clips)
     files = sorted(p for p in out_dir.iterdir() if p.is_file() and not p.name.startswith(skip)
-                   and p.name not in SKIP_NAMES)
+                   and p.name not in SKIP_NAMES
+                   and not (p.name.startswith(skip_clips) and p.suffix.lower() in (".mp4", ".mov")))
     print(f"☁️  Uploading {len(files)} file(s) to Drive: {'/'.join(names)}/{out_dir.name}")
     for p in files:
         existing = _find_file(s, p.name, run_folder) if replace_existing else None

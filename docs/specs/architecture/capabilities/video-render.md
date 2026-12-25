@@ -292,6 +292,14 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 - Khi có `stage`: `--render-only`, `--approve`, `--rerender`, `--capcut` exit 9; API `render`, `approve`, `capcut`, `PUT /videos/{f}`, tải ảnh cảnh và ảnh sản phẩm → 409.
 - Drive bỏ qua mọi file tên bắt đầu bằng `_` và `script.before-layout.json`.
 
+### Hàng tôi đã mua: hình/clip tự quay — DR-0029 (đợt 1a)
+
+- Màn tạo video sản phẩm có khối "Hàng tôi đã mua": tối đa 10 ảnh/clip, mỗi file ≤ 15 MB, có nhãn (`layout_rules.OWN_LABELS`) và ghi chú ≤ 80 ký tự. `POST/DELETE /staging-own-media?n=1..10` → `staging/tu_quay_{n}.*`. Ảnh qua `_clean_own_photo` (xoay, bỏ EXIF/GPS); clip remux bỏ metadata, giữ xoay; clip HDR và ảnh HEIC bị từ chối kèm cách sửa (C-0029-1).
+- `POST /create` có `own_media` thì bắt buộc đủ 3 xác nhận `own_media_ack` (C-0029-2). Client chỉ gửi `n`, `label`, `note`; tên file và `sha256` do `demo.py` ghi vào `product.json → own_media`.
+- `segments[i].own_media = n`: Groq gán, người đổi ở bước soạn bố cục ("Hình cho cảnh này"), chỉ cảnh `kind = product`. Số lạ hoặc băm lệch → bỏ, `[OWN_MEDIA_SKIPPED]` (C-0029-4). File `tu_quay_*` không bao giờ đổi tên.
+- Thứ tự hình của cảnh `product`: clip `canh_{i+1}` → `own_media` → `image_slot` → xoay vòng `anh_sp_*`. Clip tự quay không qua `delogo` (C-0029-7). `VIDEO_MOTION=0` không dựng clip, cảnh đó dùng ảnh sản phẩm.
+- Cảnh `product` không dùng hình tự quay chỉ bị nhắc (dòng trên cảnh + hộp Duyệt cho cảnh 1), không chặn (C-0029-6). Clip `tu_quay_*` không lên Drive, ảnh thì có.
+
 ### Review kịch bản bằng agent — DR-0024 (GĐ 1)
 
 | Mục | Hành vi (theo code `script_review.py`, `api/studio.py`) |
