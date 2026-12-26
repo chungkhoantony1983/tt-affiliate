@@ -214,14 +214,14 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 | GET | `/videos/{folder}` | Chi tiết: caption, hook, giá, từng cảnh (kèm `clip_name`, `clip_url`, `has_clip`, `has_image`, `image_has_text`, `clip_warning`, `scene_duration`), ảnh, bộ giọng, `needs_render`, `is_legacy_render`, `has_ai_content` |
 | GET | `/videos/{folder}/video`, `/files/{name}` | Phát video; ảnh `canh_N`, `anh_sp_N`, `img_N` và clip `canh_N.(mp4\|mov)` (`video/mp4`, `video/quicktime`) |
 | PUT | `/videos/{folder}` | Lưu sửa vào JSON (gồm `image_has_text` theo cảnh), không dựng (kiểm tra giá theo C-0007-2) |
-| POST | `/videos/{folder}/image?target=scene\|product&index=` | Body là bytes ảnh. PNG/JPG/WEBP, ≤ 15 MB, kiểm bằng Pillow; tự xoá `image_has_text` của cảnh (C-0020-2) |
-| POST | `/videos/{folder}/clip?index=` | DR-0020. Body là bytes clip MP4/MOV, ≤ 15 MB, kiểm 4 byte magic + kiểm ngầm `video_motion.probe_clip` (1 khung, ≤ 60 s, không dựng; C-0020-5) trước khi lưu `canh_{N}.(mp4\|mov)`. Giữ ảnh dự phòng, tự xoá `image_has_text` và `clip_warning`, đặt `needs_render`, trả thêm câu tóm tắt `clip_note`. Chặn travel (400) và `stage` (409) |
+| POST | `/videos/{folder}/image?target=scene\|product&index=` | Body là bytes ảnh. PNG/JPG/WEBP/HEIC, ≤ 15 MB, kiểm bằng Pillow (HEIC → JPEG bằng `sips`, bỏ EXIF/GPS; #160); tự xoá `image_has_text` của cảnh (C-0020-2) |
+| POST | `/videos/{folder}/clip?index=` | DR-0020. Body là bytes clip MP4/MOV, ≤ 1 GB, ghi thẳng ra đĩa; HDR hoặc > 15 MB → H.264 SDR `.mp4`, giữ 20 giây đầu (`_clean_clip`, #160). Kiểm 4 byte magic + kiểm ngầm `video_motion.probe_clip` (1 khung, ≤ 60 s, không dựng; C-0020-5) trước khi lưu `canh_{N}.(mp4\|mov)`. Giữ ảnh dự phòng, tự xoá `image_has_text` và `clip_warning`, đặt `needs_render`, trả thêm câu tóm tắt `clip_note`. Chặn travel (400) và `stage` (409) |
 | DELETE | `/videos/{folder}/clip?index=` | DR-0020. Xoá `canh_{N}.(mp4\|mov)`, giữ nguyên ảnh `canh_{N}.*` (C-0020-3), xoá `clip_warning`, đặt `needs_render` |
 | POST | `/videos/{folder}/render` | Body `{"revoice_all": "edge"}` tuỳ chọn. Chạy `demo.py --render-only` nền |
 | POST | `/videos/{folder}/approve` | Chạy `demo.py --approve` nền |
 | GET | `/sheet-rows` | Danh sách dòng có sản phẩm trên Google Sheet / CSV (`row >= 2`, `name`, `price`, `status`, `has_video`, `images_count`) |
 | POST | `/product-preview` | Xem trước thông tin từ `product_url` hoặc `sheet_row` (`>= 2`), dọn sạch `staging/`. Fallback `og_info` (`partial=True`) hoặc trả cảnh báo thân thiện (`blocked=True`) khi TikTok chặn đọc tự động |
-| POST | `/staging-image?slot=0..2` | Tải ảnh sản phẩm đầu vào (PNG/JPG/WEBP, ≤ 15 MB, kiểm bằng Pillow) vào `storage/studio-logs/staging/anh_sp_{slot+1}.<ext>` |
+| POST | `/staging-image?slot=0..2` | Tải ảnh sản phẩm đầu vào (PNG/JPG/WEBP/HEIC, ≤ 15 MB, kiểm bằng Pillow) vào `storage/studio-logs/staging/anh_sp_{slot+1}.<ext>` |
 | DELETE | `/staging-image?slot=0..2` | Xoá ảnh ở ô `slot` trong `staging/` |
 | GET | `/staging-image/{name}` | Xem trước ảnh `anh_sp_{1..3}.<ext>` trong `staging/` |
 | POST | `/create` | Ghi `storage/studio-logs/create-input.json` và chạy nền `demo.py --create-json` để tạo video sản phẩm mới |
@@ -294,7 +294,7 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 
 ### Hàng tôi đã mua: hình/clip tự quay — DR-0029 (đợt 1a)
 
-- Màn tạo video sản phẩm có khối "Hàng tôi đã mua": tối đa 10 ảnh/clip, mỗi file ≤ 15 MB, có nhãn (`layout_rules.OWN_LABELS`) và ghi chú ≤ 80 ký tự. `POST/DELETE /staging-own-media?n=1..10` → `staging/tu_quay_{n}.*`. Ảnh qua `_clean_own_photo` (xoay, bỏ EXIF/GPS); clip remux bỏ metadata, giữ xoay; clip HDR và ảnh HEIC bị từ chối kèm cách sửa (C-0029-1).
+- Màn tạo video sản phẩm có khối "Hàng tôi đã mua": tối đa 10 ảnh/clip, ảnh ≤ 15 MB, clip ≤ 1 GB, có nhãn (`layout_rules.OWN_LABELS`) và ghi chú ≤ 80 ký tự. `POST/DELETE /staging-own-media?n=1..10` → `staging/tu_quay_{n}.*`. Ảnh qua `_clean_own_photo` (xoay, bỏ EXIF/GPS); clip remux bỏ metadata, giữ xoay; ảnh HEIC → JPEG, clip HDR hoặc > 15 MB → H.264 SDR giữ 20 giây đầu, kèm `note` khi bị cắt (C-0029-1, #160).
 - `POST /create` có `own_media` thì bắt buộc đủ 3 xác nhận `own_media_ack` (C-0029-2). Client chỉ gửi `n`, `label`, `note`; tên file và `sha256` do `demo.py` ghi vào `product.json → own_media`.
 - `segments[i].own_media = n`: Groq gán, người đổi ở bước soạn bố cục ("Hình cho cảnh này"), chỉ cảnh `kind = product`. Số lạ hoặc băm lệch → bỏ, `[OWN_MEDIA_SKIPPED]` (C-0029-4). File `tu_quay_*` không bao giờ đổi tên.
 - Thứ tự hình của cảnh `product`: clip `canh_{i+1}` → `own_media` → `image_slot` → xoay vòng `anh_sp_*`. Clip tự quay không qua `delogo` (C-0029-7). `VIDEO_MOTION=0` không dựng clip, cảnh đó dùng ảnh sản phẩm.

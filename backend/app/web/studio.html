@@ -2099,7 +2099,7 @@ async function fetchProductPreview() {
 
 function pickStagingImage(slot) {
   const input = document.createElement("input");
-  input.type = "file"; input.accept = "image/png,image/jpeg,image/webp";
+  input.type = "file"; input.accept = PHOTO_ACCEPT;
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
@@ -2136,7 +2136,9 @@ const OWN_LABELS = { boc_hang: "Bóc hàng", cam_tay: "Cầm trên tay", mac_dun
   kich_thuoc: "Kích thước (đặt cạnh vật quen)", chua_ung: "Điểm chưa ưng", khac: "Khác" };
 const OWN_ACKS = { self_shot: "Hình/clip này do tôi tự quay", self_bought: "Tôi tự bỏ tiền mua hàng này",
   no_private_info: "Hình/clip không lộ thông tin riêng (tên, số điện thoại, địa chỉ, mặt người)" };
-const OWN_NOTE_MAX = 80, OWN_MAX_BYTES = 15 * 1024 * 1024;
+const OWN_NOTE_MAX = 80, OWN_MAX_BYTES = 15 * 1024 * 1024, CLIP_MAX_BYTES = 1024 * 1024 * 1024;
+const CLIP_BIG = "Clip nặng quá 1 GB. Hãy cắt ngắn clip trên điện thoại rồi tải lại.";
+const PHOTO_ACCEPT = "image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif";
 
 function ownItemMarkup(o) {
   const thumb = o.status === "ok"
@@ -2145,9 +2147,9 @@ function ownItemMarkup(o) {
     : `<div class="own-thumb">${o.status === "up" ? '<span class="spinner"></span>' : "Lỗi"}</div>`;
   const head = `<b>${esc(o.fileName)}</b>`;
   const del = `<button type="button" class="btn small" data-own-del="${o.n}">Bỏ file này</button>`;
-  if (o.status === "up") return `<div class="own-item" data-own="${o.n}">${thumb}<div class="own-fields">${head}<div class="hint">Đang tải lên…</div></div></div>`;
+  if (o.status === "up") return `<div class="own-item" data-own="${o.n}">${thumb}<div class="own-fields">${head}<div class="hint">Đang tải lên và đổi định dạng…</div></div></div>`;
   if (o.status === "err") return `<div class="own-item err" data-own="${o.n}">${thumb}<div class="own-fields">${head}<div class="bad-text" role="alert">${esc(o.err)}</div>${del}</div></div>`;
-  return `<div class="own-item" data-own="${o.n}">${thumb}<div class="own-fields">${head}
+  return `<div class="own-item" data-own="${o.n}">${thumb}<div class="own-fields">${head}${o.info ? `<div class="hint">${esc(o.info)}</div>` : ""}
     <label class="f" for="own-label-${o.n}">Hình này cho thấy gì? <small>máy chỉ biết qua nhãn</small></label>
     <select id="own-label-${o.n}" data-own-label="${o.n}"><option value="">Chọn nhãn…</option>${Object.entries(OWN_LABELS).map(([k, t]) =>
       `<option value="${k}" ${o.label === k ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
@@ -2164,7 +2166,7 @@ function ownCardMarkup() {
   return `<h3>Hàng tôi đã mua (hình và clip tôi tự quay)</h3>
     <p class="sub">Không bắt buộc. Tải tối đa ${MAX_PRODUCT_IMAGES} hình hoặc clip bạn tự quay khi bóc hàng, cầm, dùng thử. Video sẽ dùng đúng những hình này thay cho ảnh từ link.</p>
     <div class="hint">AI không xem được hình hay clip. Máy chỉ biết qua nhãn và ghi chú của bạn, nên hãy chọn đúng nhãn.</div>
-    <div class="hint">Video chỉ lấy đoạn đầu của clip, dài bằng cảnh đó, và tắt tiếng trong clip. Hãy cắt clip còn 5–10 giây, quay 1080p 30 khung hình/giây, tắt Video HDR (iPhone: Cài đặt → Camera → Quay video).</div>
+    <div class="hint">Video chỉ lấy đoạn đầu của clip, dài bằng cảnh đó, và tắt tiếng trong clip. Ảnh HEIC và clip MOV của iPhone tải lên thẳng được, máy tự đổi định dạng. Clip HDR hoặc nặng quá 15 MB chỉ giữ 20 giây đầu, nên hãy để đoạn đẹp nhất ở đầu clip.</div>
     <div class="hint">Che hoặc úp nhãn vận đơn (tên, số điện thoại, địa chỉ) trước khi quay. Hình và clip tự quay không lên Drive, hãy giữ bản gốc trên điện thoại.</div>
     <div class="own-drop" id="own-drop">Kéo hình hoặc clip vào đây, hoặc
       <button type="button" class="btn small" id="own-pick" ${full ? "disabled" : ""}>Chọn hình/clip</button></div>
@@ -2206,9 +2208,9 @@ async function ownAddFiles(files) {
     const isClip = /^video\//.test(file.type) || /\.(mp4|mov)$/i.test(file.name);
     const o = { n, fileName: file.name, status: "up", type: isClip ? "clip" : "image", url: "", label: "", note: "", err: "", file };
     createState.own.push(o);
-    if (file.size > OWN_MAX_BYTES) {
+    if (file.size > (isClip ? CLIP_MAX_BYTES : OWN_MAX_BYTES)) {
       o.status = "err";
-      o.err = isClip ? "Clip nặng quá 15 MB. Hãy cắt còn 5–10 giây (quay 1080p, 30 khung hình/giây) rồi tải lại."
+      o.err = isClip ? CLIP_BIG
         : "Ảnh quá lớn (tối đa 15 MB). Hãy chụp lại hoặc chia sẻ ảnh nhỏ hơn.";
       continue;
     }
@@ -2219,7 +2221,7 @@ async function ownAddFiles(files) {
     if (!createState.own.includes(o)) continue;   // the list was reset meanwhile
     try {
       const res = await api(`/staging-own-media?n=${o.n}`, { method: "POST", body: o.file, headers: { "Content-Type": "application/octet-stream" } });
-      Object.assign(o, { status: "ok", type: res.type, url: res.url });
+      Object.assign(o, { status: "ok", type: res.type, url: res.url, info: res.note });
     } catch (e) { o.status = "err"; o.err = e.message; }
     o.file = null;
     if (createState.own.includes(o)) paintOwn(true);
@@ -2241,7 +2243,7 @@ function bindOwnEvents() {
   $("#own-pick")?.addEventListener("click", () => {
     const input = document.createElement("input");
     input.type = "file"; input.multiple = true;
-    input.accept = "image/jpeg,image/png,image/webp,video/mp4,video/quicktime";
+    input.accept = PHOTO_ACCEPT + ",.mp4,.mov,video/mp4,video/quicktime";
     input.onchange = () => { if (input.files.length) ownAddFiles(input.files); };
     input.click();
   });
@@ -2898,7 +2900,7 @@ async function save() {
 
 function pickImage(target, index, extra = "") {
   const input = document.createElement("input");
-  input.type = "file"; input.accept = "image/png,image/jpeg,image/webp";
+  input.type = "file"; input.accept = PHOTO_ACCEPT;
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
@@ -2921,10 +2923,10 @@ function pickClip(index, btn) {
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
-    if (file.size > 15 * 1024 * 1024) { showBanner("bad", "Clip lớn hơn 15 MB. Hãy dùng clip ngắn khoảng 8 giây."); return; }
+    if (file.size > CLIP_MAX_BYTES) { showBanner("bad", CLIP_BIG); return; }
     if (!/\.(mp4|mov)$/i.test(file.name)) { showBanner("bad", "Chỉ nhận clip MP4 hoặc MOV. Hãy tải lại file gốc từ Gemini."); return; }
     const oldText = btn ? btn.textContent : "";
-    if (btn) { btn.disabled = true; btn.textContent = "Đang kiểm tra clip…"; }
+    if (btn) { btn.disabled = true; btn.textContent = "Đang tải và đổi định dạng…"; }
     try {
       await save();
       const result = await api(`/videos/${encodeURIComponent(current.folder)}/clip?index=${index}`,
@@ -3803,7 +3805,7 @@ function paintSceneFlags() {
 
 function pickLayoutImage() {
   const input = document.createElement("input");
-  input.type = "file"; input.accept = "image/png,image/jpeg,image/webp";
+  input.type = "file"; input.accept = PHOTO_ACCEPT;
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
