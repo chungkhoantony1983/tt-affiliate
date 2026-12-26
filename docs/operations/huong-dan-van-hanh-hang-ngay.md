@@ -172,8 +172,8 @@ Lưu ý:
 
 **Quay hàng đã mua** (cho khối **Hàng tôi đã mua**):
 
-- Cài iPhone một lần: **Cài đặt → Camera → Định dạng → Tương thích nhất**; **Quay video → 1080p HD ở 30 fps**; tắt **Video HDR**. Studio không nhận ảnh HEIC và clip HDR.
-- Quay dọc, gần cửa sổ, mỗi clip 5–10 giây, dưới 15 MB: bóc hộp, cầm trên tay hoặc dùng thử, cận chất liệu, đặt cạnh vật quen để thấy kích thước.
+- Không cần đổi cài đặt iPhone: tải thẳng ảnh **HEIC** và clip **MOV** (kể cả quay HDR) lên Studio, máy tự đổi định dạng. Mỗi clip tối đa 1 GB. Clip HDR hoặc nặng quá 15 MB chỉ giữ **20 giây đầu**.
+- Quay dọc, gần cửa sổ, mỗi clip 5–10 giây: bóc hộp, cầm trên tay hoặc dùng thử, cận chất liệu, đặt cạnh vật quen để thấy kích thước.
 - **Che nhãn vận đơn** (tên, số điện thoại, địa chỉ) trước khi quay. Máy không tự nhận ra.
 - Video chỉ lấy đoạn đầu clip, dài bằng cảnh, và tắt tiếng clip. Cắt bỏ phần đầu thừa trong app Ảnh trước khi tải lên.
 - AI không xem được hình, chỉ đọc nhãn và ghi chú. Chọn sai nhãn thì lời đọc không khớp hình.
@@ -262,7 +262,7 @@ Video có nhãn **Cần ảnh** trên Studio là video kiểu tiểu phẩm còn
 4. Tải ảnh Gemini tạo về máy, quay lại Studio, bấm **Tải ảnh lên** ở đúng cảnh đó. Không cần đổi tên file.
 5. Đủ ảnh thì bấm **Dựng lại video**. Đợi 1–2 phút, nhãn chuyển sang **Chờ duyệt đăng**.
 
-Studio nhận ảnh PNG, JPG, WEBP, tối đa 15 MB. Ảnh iPhone dạng HEIC thì xuất sang JPG trước.
+Studio nhận ảnh PNG, JPG, WEBP và HEIC của iPhone, tối đa 15 MB.
 
 Không dùng hình người nổi tiếng hay nhân vật phim: TikTok có thể gỡ video hoặc khoá tính năng tiếp thị liên kết.
 
@@ -280,7 +280,7 @@ Từ nay video sản phẩm và video chủ đề tự có chuyển động, b�
 
 **Muốn một cảnh dùng clip thay ảnh (làm ngay trên Studio):**
 
-1. Tạo clip dọc khoảng 8 giây trong Gemini (MP4 hoặc MOV, tối đa 15 MB, không có chữ, không vẽ sản phẩm, không vẽ da/cơ thể trước–sau).
+1. Tạo clip dọc khoảng 8 giây trong Gemini (MP4 hoặc MOV, không có chữ, không vẽ sản phẩm, không vẽ da/cơ thể trước–sau).
 2. Mở video trên Studio, kéo xuống mục **Từng cảnh**, ở cảnh muốn thay bấm **Tải clip** (hoặc **Đổi clip**) và chọn file clip. Không cần tự đổi tên file.
 3. Đọc câu tóm tắt ở thanh dưới cùng ngay sau khi tải: máy kiểm tra clip luôn và báo sẽ làm gì (dùng phần đầu, chiếu chậm lại, hay nối thêm ảnh dự phòng). Nếu clip hỏng hoặc sai định dạng, máy từ chối ngay để bạn tải lại file gốc. Bấm/chạm vào khung **Clip** để xem thử.
 4. Nếu muốn quay lại dùng ảnh: bấm **Bỏ clip** và xác nhận. Ảnh cũ vẫn được giữ làm **Ảnh dự phòng**.
@@ -550,10 +550,9 @@ Video du lịch chỉ **Duyệt** được khi bạn đã xem và xác nhận **
 1. Ở cảnh cần ảnh, trong khối **Ảnh của cảnh**, bấm **Thêm ảnh cho cảnh này** → **Ảnh tôi tự chụp**.
 2. Đọc và tick ô **"Tôi tự chụp ảnh này (không lấy trên mạng, không lấy của người khác)…"**.
 3. Trả lời câu **"Ảnh có số giấy tờ, tên người, mặt người nhìn rõ, tên quán hay số điện thoại không?"**. Chọn **Không có** thì nút **Chọn ảnh từ máy** mới bấm được. Có thì che hoặc cắt phần đó trên điện thoại trước rồi tải lại.
-4. Chọn ảnh (JPG, PNG hoặc WEBP, tối đa 15 MB). Máy tự xoay đúng chiều, xoá vị trí GPS trong ảnh và thu nhỏ ảnh.
+4. Chọn ảnh (JPG, PNG, WEBP hoặc HEIC, tối đa 15 MB). Máy tự xoay đúng chiều, xoá vị trí GPS trong ảnh và thu nhỏ ảnh.
 5. Bấm **Dựng lại video**, rồi xem hình và bấm **Dùng hình này** (bước B).
 - Cảnh visa, hộ chiếu hiện khung đỏ nhắc che thông tin cá nhân: đọc kỹ trước khi tải.
-- Ảnh iPhone dạng HEIC chưa tải được: trên iPhone vào **Cài đặt → Camera → Định dạng → Tương thích nhất**, hoặc chia sẻ ảnh dưới dạng JPG.
 - Ảnh nhỏ hoặc chụp ngang: máy báo vàng vì ảnh sẽ bị cắt nhiều trong khung dọc. Nên chụp dọc.
 - Không giới hạn số ảnh tự chụp. Từ ảnh thứ 5 máy nhắc nhẹ: video nhiều ảnh tĩnh dễ bị lướt qua.
 - **Thay ảnh**: bấm **Thay ảnh** (máy hỏi lại), làm lại các bước trên; phải bấm **Dùng hình này** lại sau khi dựng.

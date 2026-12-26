@@ -96,19 +96,49 @@ up(3, jpg(6))
 # --- D-5 / D-23 errors keep earlier files
 before = staged_names()
 check(up(4, b"hello world, not media").status_code == 400, "garbage -> 400")
-check(up(4, b"\x00\x00\x00\x18ftypheic" + b"\x00" * 40).status_code == 400, "HEIC -> 400")
-heic = up(4, b"\x00\x00\x00\x18ftypheic" + b"\x00" * 40).json()["detail"]
-check("Tương thích nhất" in heic, "HEIC message says how to fix")
+r = up(4, b"\x00\x00\x00\x18ftypheic" + b"\x00" * 40)
+check(r.status_code == 400 and "Tương thích nhất" in r.json()["detail"], "unreadable HEIC -> 400, says how to fix")
 r = up(4, b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 100)
 check(r.status_code == 400 and "không mở được" in r.json()["detail"], "broken clip -> 400")
-hdr = clip("hdr.mp4", ["-c:v", "libx264", "-x264-params", "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc"])
-r = up(4, hdr)
-check(r.status_code == 400 and "HDR" in r.json()["detail"], f"HDR -> 400 {r.text[:100]}")
-r = up(4, b"\x00\x00\x00\x18ftypmp42" + b"\x00" * (16 * 1024 * 1024))
-check(r.status_code == 413 and "15 MB" in r.json()["detail"] and "5–10 giây" in r.json()["detail"], "big clip -> 413 with next step")
+real_cap, studio.MAX_CLIP_UPLOAD = studio.MAX_CLIP_UPLOAD, 16 * 1024 * 1024
+r = up(4, b"\x00\x00\x00\x18ftypmp42" + b"\x00" * (17 * 1024 * 1024))
+studio.MAX_CLIP_UPLOAD = real_cap
+check(r.status_code == 413 and "cắt ngắn" in r.json()["detail"], "clip over the cap -> 413 with next step")
 r = up(4, jpg() + b"\x00" * (16 * 1024 * 1024))
 check(r.status_code == 413, "big image -> 413")
 check(staged_names() == before, "failed uploads leave staging untouched")
+
+
+# --- issue #160: iPhone files are converted, not refused
+def info_of(name):
+    return subprocess.run([FF, "-hide_banner", "-i", str(STAGE / name)], capture_output=True, text=True).stderr
+
+
+HDR10 = ["-c:v", "libx264", "-x264-params", "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc"]
+r = up(4, clip("hdr.mov", HDR10, secs=22))
+check(r.status_code == 200 and r.json()["name"] == "tu_quay_4.mp4" and "20 giây đầu" in r.json()["note"],
+      f"long HDR clip -> converted {r.text[:200]}")
+info = info_of("tu_quay_4.mp4")
+check("h264" in info and "bt709" in info and "smpte2084" not in info and "Duration: 00:00:20" in info, "converted: H.264 SDR, 20 s")
+check("106.7009" not in info and "2020-01-02" not in info, "converted clip has no location/creation_time")
+real_cap, studio.MAX_UPLOAD = studio.MAX_UPLOAD, 1000
+r = up(4, clip("heavy.mp4"))
+studio.MAX_UPLOAD = real_cap
+check(r.status_code == 200 and r.json()["note"] == "" and "x1920" in info_of("tu_quay_4.mp4"), "heavy SDR clip -> converted, not trimmed")
+if Path("/usr/bin/sips").exists():
+    (T / "p.jpg").write_bytes(jpg(6))
+    subprocess.run(["/usr/bin/sips", "-s", "format", "heic", str(T / "p.jpg"), "--out", str(T / "p.heic")],
+                   check=True, capture_output=True)
+    heic = (T / "p.heic").read_bytes()
+    check(studio._is_heic(heic), "test file is HEIC")
+    r = up(4, heic)
+    check(r.status_code == 200 and r.json()["name"] == "tu_quay_4.jpg", f"HEIC -> jpg {r.text[:200]}")
+    with Image.open(STAGE / "tu_quay_4.jpg") as im:
+        check(im.format == "JPEG" and im.size[0] < im.size[1] and not im.getexif(), "HEIC: upright, EXIF removed")
+    r = c.post("/api/studio/staging-image?slot=1", content=heic, headers=H)
+    check(r.status_code == 200 and r.json()["name"] == "anh_sp_2.jpg", "HEIC product picture ok")
+c.delete("/api/studio/staging-own-media?n=4", headers=H)
+check(not [x for x in staged_names() if x.startswith("_")], "no temp file left")
 
 # --- D-4 / D-17 / D-18: /create
 ACK = {"self_shot": True, "self_bought": True, "no_private_info": True}

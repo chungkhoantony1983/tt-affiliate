@@ -19,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -48,6 +49,9 @@ import presenter  # noqa: E402  (root module, DR-0025: JSON of the AI presenters
 IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 PIL_FORMATS = {"PNG": ".png", "JPEG": ".jpg", "MPO": ".jpg", "WEBP": ".webp"}
 MAX_UPLOAD = 15 * 1024 * 1024
+MAX_CLIP_UPLOAD = 1024 * 1024 * 1024   # streamed to disk; HDR or heavier than MAX_UPLOAD -> converted (issue #160)
+CLIP_KEEP_S = 20   # a converted clip keeps its first seconds only: a scene never needs more
+HEIC_BRANDS = (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1")
 MAX_IMAGE_SIDE = 8000
 MAX_PRODUCT_IMAGES = 10  # same as demo.MAX_PRODUCT_IMAGES (DR-0013 Q-5; was 3)
 SERVED_FILE = re.compile(r"^(canh_\d+|anh_sp_\d+|img_\d+)\.(png|jpg|jpeg|webp)$|^canh_\d+\.(mp4|mov)$|"
@@ -66,7 +70,8 @@ CLIP_TOO_SHORT = (
     + f"{video_motion.MIN_CLIP_S:.1f}".replace(".", ",")
     + " giây). Hãy tải clip dài khoảng 8 giây."
 )
-CLIP_TOO_BIG = "Clip lớn hơn 15 MB. Hãy dùng clip ngắn khoảng 8 giây."
+CLIP_TOO_BIG = "Clip nặng quá 1 GB. Hãy cắt ngắn clip trên điện thoại rồi tải lại."
+IMAGE_TOO_BIG = "Ảnh quá lớn (tối đa 15 MB). Hãy chụp lại hoặc chia sẻ ảnh nhỏ hơn."
 CARD_FILE = re.compile(r"^_the_\d{1,3}\.png$")  # travel text cards (DR-0017)
 OWN_FILE = studio_travel.OWN_FILE   # DR-0019: tu_chup_N, served only for travel folders
 CLIP_FILE = re.compile(r"^clip_\d+\.mp4$")  # travel stock clips, previewed in the scene's 9:16 frame (DR-0015)
@@ -77,10 +82,7 @@ OWN_LABELS = layout_rules.OWN_LABELS
 OWN_NOTE_MAX = layout_rules.OWN_NOTE_MAX
 OWN_ACK_TEXT = {"self_shot": "Hình/clip này do tôi tự quay", "self_bought": "Tôi tự bỏ tiền mua hàng này",
                 "no_private_info": "Hình/clip không lộ thông tin riêng (tên, số điện thoại, địa chỉ, mặt người)"}
-OWN_CLIP_TOO_BIG = "Clip nặng quá 15 MB. Hãy cắt còn 5–10 giây (quay 1080p, 30 khung hình/giây) rồi tải lại."
-OWN_BAD = "Chỉ nhận ảnh JPG, PNG, WEBP hoặc clip MP4, MOV. Hãy chọn file khác."
-OWN_HDR = ("Clip này quay ở chế độ HDR nên màu trong video sẽ bị nhạt. Trên iPhone vào Cài đặt → Camera → Quay video, "
-           "tắt \"Video HDR\" rồi quay lại clip.")
+OWN_BAD = "Chỉ nhận ảnh JPG, PNG, WEBP, HEIC hoặc clip MP4, MOV. Hãy chọn file khác."
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 
 # demo.py exit codes (EXIT_REVOICE_FAILED, EXIT_NOT_READY; travel: 5 wrong number, 6 stale facts)
@@ -1082,6 +1084,24 @@ def _save_video(folder: str, edit: VideoEdit):
     return video_detail(folder)
 
 
+def _is_heic(head: bytes) -> bool:
+    return head[4:8] == b"ftyp" and head[8:12] in HEIC_BRANDS
+
+
+def _heic_to_jpeg(data: bytes) -> bytes:
+    """iPhone photo -> JPEG with macOS `sips` (Pillow cannot read HEIC). Unchanged when sips is missing or fails:
+    _sniff_image then says how to export a JPG. EXIF/GPS stay in the result: the caller must clean it."""
+    with tempfile.TemporaryDirectory() as d:
+        src, out = Path(d) / "a.heic", Path(d) / "a.jpg"
+        src.write_bytes(data)
+        try:
+            r = subprocess.run(["/usr/bin/sips", "-s", "format", "jpeg", "-s", "formatOptions", "95", "-Z",
+                                str(OWN_PHOTO_SIDE), str(src), "--out", str(out)], capture_output=True, timeout=60)
+        except (subprocess.TimeoutExpired, OSError):
+            return data
+        return out.read_bytes() if r.returncode == 0 and out.is_file() else data
+
+
 def _sniff_image(data: bytes) -> str:
     from PIL import Image
 
@@ -1092,7 +1112,7 @@ def _sniff_image(data: bytes) -> str:
     except Exception:
         fmt = None
     if fmt not in PIL_FORMATS:
-        if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"):
+        if _is_heic(data):
             raise HTTPException(status_code=400, detail="Máy chưa đọc được ảnh HEIC của iPhone. Trên iPhone vào Cài đặt "
                                 "→ Camera → Định dạng → chọn Tương thích nhất, hoặc chia sẻ ảnh dưới dạng JPG rồi tải lại. "
                                 "Nếu dùng máy khác, mở ảnh rồi lưu lại dưới dạng JPG.")
@@ -1129,6 +1149,8 @@ def _clean_own_photo(data: bytes) -> tuple:
     Returns (ext, bytes); format is kept (jpg / png / webp). Blocking: call it from a worker thread."""
     from PIL import Image, ImageOps
 
+    if _is_heic(data):
+        data = _heic_to_jpeg(data)
     ext = _sniff_image(data)
     try:
         with Image.open(io.BytesIO(data)) as im:
@@ -1178,6 +1200,8 @@ async def upload_image(folder: str, target: str, index: int, request: Request, r
 def _upload_image(folder: str, target: str, index: int, data: bytes, rights: int = 0, private_info: int = -1):
     path = _folder_or_404(folder)
     _editable_or_409(path)
+    if _is_heic(data):   # scene pictures are saved as sent: convert and drop the iPhone's GPS first
+        _, data = _clean_own_photo(data)
     travel = studio_travel.is_travel(path)
     if travel and target not in ("scene", "own_photo"):
         raise HTTPException(status_code=400, detail="Video du lịch chỉ nhận ảnh cho từng cảnh")
@@ -1337,49 +1361,101 @@ async def upload_clip(folder: str, index: int, request: Request):
     """DR-0020: raw MP4/MOV bytes in the body, saved as canh_{index+1}.mp4|.mov; the scene picture stays
     as the fallback. The clip is read once here (one frame) so a broken file is refused right away."""
     _no_job_or_409()
-    if int(request.headers.get("content-length") or 0) > MAX_UPLOAD:
-        raise HTTPException(status_code=413, detail=CLIP_TOO_BIG)
-    buf = bytearray()
-    async for chunk in request.stream():   # no await while the lock is held
-        if len(buf) + len(chunk) > MAX_UPLOAD:
-            raise HTTPException(status_code=413, detail=CLIP_TOO_BIG)
-        buf.extend(chunk)
-    data = bytes(buf)
-    if len(data) < 12 or data[4:8] not in CLIP_MAGIC:
-        raise HTTPException(status_code=400, detail=CLIP_BAD)
-    return await run_in_threadpool(_upload_clip, folder, index, data)   # probe_clip may take seconds
-
-
-def _upload_clip(folder: str, index: int, data: bytes) -> dict:
-    _no_job_or_409()
-    ext = ".mov" if data[4:8] in (b"moov", b"wide") or data[8:12] == b"qt  " else ".mp4"
-    path, _ = _clip_scene_or_error(folder, index)
-    tmp = path / f"_clip_tmp_{os.urandom(4).hex()}{ext}"   # "_" prefix: never uploaded to Drive
+    src = await _save_upload(request)
     try:
-        tmp.write_bytes(data)
-        import imageio_ffmpeg
-        try:   # outside the lock: reading can take up to 60 s
-            secs, _ = video_motion.probe_clip(imageio_ffmpeg.get_ffmpeg_exe(), tmp)
-        except video_motion.ClipError as e:
-            detail = CLIP_TOO_SHORT if str(e).startswith("clip is only ") else CLIP_BROKEN
-            raise HTTPException(status_code=400, detail=detail) from None
-        # Issue #146: drop GPS/device metadata and chapters (the rotation matrix stays); stream copy, outside the lock
-        clean = path / f"_clip_tmp_{os.urandom(4).hex()}{ext}"
-        try:
-            r = subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-v", "error", "-i", str(tmp), "-map", "0:v:0",
-                                "-c", "copy", "-map_metadata", "-1", "-map_chapters", "-1", "-f",
-                                "mov" if ext == ".mov" else "mp4", str(clean)],
-                               capture_output=True, timeout=120)
-            if r.returncode != 0 or not clean.is_file():
-                raise HTTPException(status_code=400, detail=CLIP_BROKEN)
-        except (subprocess.TimeoutExpired, OSError):
-            clean.unlink(missing_ok=True)
-            raise HTTPException(status_code=400, detail=CLIP_BROKEN) from None
-        except HTTPException:
-            clean.unlink(missing_ok=True)
-            raise
+        return await run_in_threadpool(_upload_clip, folder, index, src)   # reading/converting may take a while
+    finally:
+        src.unlink(missing_ok=True)
+
+
+async def _save_upload(request: Request) -> Path:
+    """Stream the body to a temp file, so a long iPhone clip never sits in memory. The caller deletes the file."""
+    root = _staging_root()
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / f"_tmp_{os.urandom(4).hex()}"
+    size, head = 0, b""
+    try:
+        with tmp.open("wb") as f:
+            async for chunk in request.stream():   # no await while the lock is held
+                size += len(chunk)
+                if len(head) < 12:
+                    head = (head + chunk)[:12]
+                if size > (MAX_CLIP_UPLOAD if _is_clip(head) else MAX_UPLOAD):
+                    raise HTTPException(status_code=413, detail=CLIP_TOO_BIG if _is_clip(head) else IMAGE_TOO_BIG)
+                f.write(chunk)
+    except BaseException:   # also a phone that disconnects half-way
         tmp.unlink(missing_ok=True)
-        tmp = clean   # finally removes it if anything below fails
+        raise
+    return tmp
+
+
+def _head(path: Path) -> bytes:
+    with path.open("rb") as f:
+        return f.read(12)
+
+
+def _is_clip(head: bytes) -> bool:
+    return len(head) >= 12 and head[4:8] in CLIP_MAGIC and not _is_heic(head)
+
+
+def _is_hdr(ffmpeg: str, path: Path) -> bool:
+    try:
+        r = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
+                           errors="replace", timeout=30)
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+    return bool(re.search(r"Video:.*(smpte2084|arib-std-b67)", r.stderr))
+
+
+def _clean_clip(src: Path, folder: Path) -> tuple:
+    """(new temp file in `folder`, seconds, note). GPS/device metadata and chapters are dropped (issue #146,
+    C-0029-1). HDR or heavy clips become H.264 SDR of at most CLIP_KEEP_S seconds (issue #160); the others are
+    stream-copied, rotation matrix kept. Blocking: call it from a worker thread, outside the job lock."""
+    import imageio_ffmpeg
+
+    ffmpeg, head, note = imageio_ffmpeg.get_ffmpeg_exe(), _head(src), ""
+    try:
+        secs, mark = video_motion.probe_clip(ffmpeg, src)
+    except video_motion.ClipError as e:
+        raise HTTPException(status_code=400, detail=CLIP_TOO_SHORT if str(e).startswith("clip is only ")
+                            else CLIP_BROKEN) from None
+    hdr = _is_hdr(ffmpeg, src)
+    if hdr or src.stat().st_size > MAX_UPLOAD:
+        ext, chain = ".mp4", []
+        if not mark:   # `mark`: a 720x1280 Gemini clip keeps its size, the renderer finds the logo by it
+            chain.append("scale=1080:1920:force_original_aspect_ratio=increase:force_divisible_by=2")
+        if hdr:
+            chain.append("zscale=t=linear:npl=203,format=gbrpf32le,zscale=p=bt709,tonemap=mobius:desat=0,"
+                         "zscale=t=bt709:m=bt709:r=tv")
+        args = ["-t", str(CLIP_KEEP_S), "-i", str(src), "-vf", ",".join(chain + ["format=yuv420p"]), "-fpsmax", "30",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-movflags", "+faststart"]
+        if secs > CLIP_KEEP_S:
+            note = f"Clip dài {_num(secs)} giây, máy chỉ giữ {CLIP_KEEP_S} giây đầu."
+            secs = float(CLIP_KEEP_S)
+    else:
+        ext = ".mov" if head[4:8] in (b"moov", b"wide") or head[8:12] == b"qt  " else ".mp4"
+        args = ["-i", str(src), "-c", "copy"]
+    out = folder / f"_clip_tmp_{os.urandom(4).hex()}{ext}"   # "_" prefix: never uploaded to Drive
+    try:
+        r = subprocess.run([ffmpeg, "-y", "-v", "error", *args, "-map", "0:v:0", "-map_metadata", "-1",
+                            "-map_chapters", "-1", "-f", ext[1:], str(out)], capture_output=True, timeout=300)
+        ok = r.returncode == 0 and out.is_file()
+    except (subprocess.TimeoutExpired, OSError):
+        ok = False
+    if not ok:
+        out.unlink(missing_ok=True)
+        raise HTTPException(status_code=400, detail=CLIP_BROKEN)
+    return out, secs, note
+
+
+def _upload_clip(folder: str, index: int, src: Path) -> dict:
+    _no_job_or_409()
+    if not _is_clip(_head(src)):
+        raise HTTPException(status_code=400, detail=CLIP_BAD)
+    path, _ = _clip_scene_or_error(folder, index)
+    tmp, secs, note = _clean_clip(src, path)
+    ext = tmp.suffix
+    try:
         with _job_lock:
             _no_job_or_409()
             path, script = _clip_scene_or_error(folder, index)   # may have changed while reading the clip
@@ -1392,7 +1468,8 @@ def _upload_clip(folder: str, index: int, data: bytes) -> dict:
             script["needs_render"] = True
             _write_json(path / "script.json", script)
             return {**video_detail(folder),
-                    "clip_note": _clip_note(index, secs, seg, last=index == len(script["segments"]) - 1)}
+                    "clip_note": (note + " " if note else "")
+                    + _clip_note(index, secs, seg, last=index == len(script["segments"]) - 1)}
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -2432,75 +2509,32 @@ def _own_staged(n: int) -> Optional[Path]:
     return None
 
 
-def _is_hdr(ffmpeg: str, path: Path) -> bool:
-    try:
-        r = subprocess.run([ffmpeg, "-hide_banner", "-i", str(path)], capture_output=True, text=True,
-                           errors="replace", timeout=30)
-    except (subprocess.TimeoutExpired, OSError):
-        return False
-    return bool(re.search(r"Video:.*(smpte2084|arib-std-b67)", r.stderr))
-
-
-def _clean_own_clip(data: bytes, ext: str) -> bytes:
-    """Probe (readable, long enough, not HDR) then remux without metadata (C-0029-1, issue #146: the rotation
-    matrix stays). Blocking and outside the job lock: reading can take up to 60 s."""
-    import imageio_ffmpeg
-
-    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    _staging_root().mkdir(parents=True, exist_ok=True)
-    tmp = _staging_root() / f"_tmp_{os.urandom(4).hex()}{ext}"   # "_" prefix: never uploaded to Drive
-    clean = _staging_root() / f"_tmp_{os.urandom(4).hex()}{ext}"
-    try:
-        tmp.write_bytes(data)
-        try:
-            video_motion.probe_clip(ffmpeg, tmp)
-        except video_motion.ClipError as e:
-            raise HTTPException(status_code=400, detail=CLIP_TOO_SHORT if str(e).startswith("clip is only ")
-                                else CLIP_BROKEN) from None
-        if _is_hdr(ffmpeg, tmp):
-            raise HTTPException(status_code=400, detail=OWN_HDR)
-        try:
-            r = subprocess.run([ffmpeg, "-y", "-v", "error", "-i", str(tmp), "-map", "0:v:0", "-c", "copy",
-                                "-map_metadata", "-1", "-map_chapters", "-1", "-f", "mov" if ext == ".mov" else "mp4",
-                                str(clean)], capture_output=True, timeout=120)
-        except (subprocess.TimeoutExpired, OSError):
-            raise HTTPException(status_code=400, detail=CLIP_BROKEN) from None
-        if r.returncode != 0 or not clean.is_file():
-            raise HTTPException(status_code=400, detail=CLIP_BROKEN)
-        return clean.read_bytes()
-    finally:
-        tmp.unlink(missing_ok=True)
-        clean.unlink(missing_ok=True)
-
-
-def _stage_own_media(n: int, data: bytes) -> dict:
-    if data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"mif1", b"msf1"):
-        _sniff_image(data)   # raises the HEIC message with the fix
-    if len(data) >= 12 and data[4:8] in CLIP_MAGIC:
-        ext = ".mov" if data[4:8] in (b"moov", b"wide") or data[8:12] == b"qt  " else ".mp4"
-        out, kind = _clean_own_clip(data, ext), "clip"
+def _stage_own_media(n: int, src: Path) -> dict:
+    root, note = _staging_root(), ""
+    if _is_clip(_head(src)):
+        tmp, _, note = _clean_clip(src, root)
+        ext, kind = tmp.suffix, "clip"
     else:
         try:
-            ext, out = _clean_own_photo(data)
+            ext, out = _clean_own_photo(src.read_bytes())
         except HTTPException as e:
             raise HTTPException(status_code=e.status_code, detail=OWN_BAD if e.detail.startswith("Chỉ nhận ảnh") else e.detail) from None
         kind = "image"
-    with _job_lock:
-        _no_job_or_409()
-        root = _staging_root()
-        root.mkdir(parents=True, exist_ok=True)
         tmp = root / f"_tmp_{os.urandom(4).hex()}{ext}"
-        try:
-            tmp.write_bytes(out)
-            os.replace(tmp, root / f"tu_quay_{n}{ext}")
-        finally:
-            tmp.unlink(missing_ok=True)
-        for old in OWN_STAGING_EXTS:
-            if old != ext:
-                (root / f"tu_quay_{n}{old}").unlink(missing_ok=True)
+        tmp.write_bytes(out)
     name = f"tu_quay_{n}{ext}"
-    return {"n": n, "name": name, "type": kind, "size": len(out), "uploaded": True,
-            "url": f"/api/studio/staging-own-media/{name}?v={int((_staging_root() / name).stat().st_mtime)}"}
+    try:
+        with _job_lock:
+            _no_job_or_409()
+            size = tmp.stat().st_size
+            os.replace(tmp, root / name)
+            for old in OWN_STAGING_EXTS:
+                if old != ext:
+                    (root / f"tu_quay_{n}{old}").unlink(missing_ok=True)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return {"n": n, "name": name, "type": kind, "size": size, "uploaded": True, "note": note,
+            "url": f"/api/studio/staging-own-media/{name}?v={int((root / name).stat().st_mtime)}"}
 
 
 @router.post("/staging-own-media", dependencies=[Depends(require_studio)])
@@ -2508,17 +2542,13 @@ async def upload_staging_own_media(request: Request, n: int = 0):
     if not 1 <= n <= MAX_PRODUCT_IMAGES:
         raise HTTPException(status_code=400, detail="Vị trí hình/clip tự quay phải từ 1 đến 10")
     _no_job_or_409()
-    buf, big = bytearray(), None
-    async for chunk in request.stream():   # no await while the lock is held; stops at the cap, never buffers more
-        buf.extend(chunk)
-        if len(buf) >= 12 and big is None:
-            big = OWN_CLIP_TOO_BIG if buf[4:8] in CLIP_MAGIC and buf[8:12] not in (b"heic", b"heix", b"mif1") \
-                else "Ảnh quá lớn (tối đa 15 MB). Hãy chụp lại hoặc chia sẻ ảnh nhỏ hơn."
-        if len(buf) > MAX_UPLOAD:
-            raise HTTPException(status_code=413, detail=big or OWN_CLIP_TOO_BIG)
-    if not buf:
-        raise HTTPException(status_code=400, detail="Chưa có dữ liệu")
-    return await run_in_threadpool(_stage_own_media, n, bytes(buf))
+    src = await _save_upload(request)
+    try:
+        if not src.stat().st_size:
+            raise HTTPException(status_code=400, detail="Chưa có dữ liệu")
+        return await run_in_threadpool(_stage_own_media, n, src)
+    finally:
+        src.unlink(missing_ok=True)
 
 
 @router.delete("/staging-own-media", dependencies=[Depends(require_studio)])
