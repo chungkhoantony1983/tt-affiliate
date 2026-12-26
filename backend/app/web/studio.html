@@ -1811,7 +1811,7 @@ function renderCreate() {
         <div id="c-price-preview">${pricePreviewMarkup(createState.priceRaw, { allowEmpty: true })}</div>
 
         <label class="f" style="margin-top:16px">Ảnh sản phẩm (tối đa 10 ảnh)</label>
-        <div class="hint" style="margin-top:0;margin-bottom:10px">Nên có từ 3 ảnh rõ nét trở lên, bấm "+ Thêm ô ảnh" nếu cần thêm. Ảnh 1 quan trọng nhất vì sẽ xuất hiện ở cảnh mở đầu và cảnh kêu gọi mua; các ảnh còn lại xoay vòng ở những cảnh giữa.</div>
+        <div class="hint" style="margin-top:0;margin-bottom:10px">Nên có từ 3 ảnh rõ nét trở lên, bấm "+ Thêm ô ảnh" nếu cần thêm. Ảnh 1 quan trọng nhất vì sẽ xuất hiện ở cảnh mở đầu và cảnh kêu gọi mua; các ảnh còn lại xoay vòng ở những cảnh giữa. Có <b>clip tự quay</b> (.MOV, .MP4) thì tải ở khối <b>Hàng tôi đã mua</b> ngay bên dưới.</div>
         <div class="pimgs" id="c-slots">${createSlotsMarkup()}</div>
       </div>
 
@@ -2099,10 +2099,17 @@ async function fetchProductPreview() {
 
 function pickStagingImage(slot) {
   const input = document.createElement("input");
-  input.type = "file"; input.accept = PHOTO_ACCEPT;
+  input.type = "file"; input.accept = MEDIA_ACCEPT;
   input.onchange = async () => {
     const file = input.files[0];
     if (!file) return;
+    if (isClipFile(file)) {   // a clip cannot be a product photo: hand it to "Hàng tôi đã mua"
+      syncCreateDomToState();
+      ownAddFiles([file]);
+      showBanner("ok", "Đã chuyển clip xuống khối \"Hàng tôi đã mua\". Hãy chọn nhãn và tick 3 ô xác nhận ở đó.");
+      $("#c-own-card").scrollIntoView({ block: "center" });
+      return;
+    }
     if (file.size > 15 * 1024 * 1024) { showBanner("bad", "Ảnh quá lớn (tối đa 15 MB)."); return; }
     syncCreateDomToState();
     try {
@@ -2138,7 +2145,9 @@ const OWN_ACKS = { self_shot: "Hình/clip này do tôi tự quay", self_bought: 
   no_private_info: "Hình/clip không lộ thông tin riêng (tên, số điện thoại, địa chỉ, mặt người)" };
 const OWN_NOTE_MAX = 80, OWN_MAX_BYTES = 15 * 1024 * 1024, CLIP_MAX_BYTES = 1024 * 1024 * 1024;
 const CLIP_BIG = "Clip nặng quá 1 GB. Hãy cắt ngắn clip trên điện thoại rồi tải lại.";
-const PHOTO_ACCEPT = "image/png,image/jpeg,image/webp,image/heic,image/heif,.heic,.heif";
+// Broad on purpose: narrow lists grey out iPhone files in some file dialogs; the server checks the content
+const PHOTO_ACCEPT = "image/*,.heic,.heif", MEDIA_ACCEPT = PHOTO_ACCEPT + ",video/*,.mp4,.mov";
+const isClipFile = (f) => /^video\//.test(f.type) || /\.(mp4|mov)$/i.test(f.name);
 
 function ownItemMarkup(o) {
   const thumb = o.status === "ok"
@@ -2205,7 +2214,7 @@ async function ownAddFiles(files) {
   for (const file of list) {
     const n = ownFreeN();
     if (!n) { skipped++; continue; }
-    const isClip = /^video\//.test(file.type) || /\.(mp4|mov)$/i.test(file.name);
+    const isClip = isClipFile(file);
     const o = { n, fileName: file.name, status: "up", type: isClip ? "clip" : "image", url: "", label: "", note: "", err: "", file };
     createState.own.push(o);
     if (file.size > (isClip ? CLIP_MAX_BYTES : OWN_MAX_BYTES)) {
@@ -2243,7 +2252,7 @@ function bindOwnEvents() {
   $("#own-pick")?.addEventListener("click", () => {
     const input = document.createElement("input");
     input.type = "file"; input.multiple = true;
-    input.accept = PHOTO_ACCEPT + ",.mp4,.mov,video/mp4,video/quicktime";
+    input.accept = MEDIA_ACCEPT;
     input.onchange = () => { if (input.files.length) ownAddFiles(input.files); };
     input.click();
   });
