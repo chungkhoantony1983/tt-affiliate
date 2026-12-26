@@ -296,8 +296,8 @@ Cột `status` trên Sheet thêm giá trị `review` (đã dựng, chờ duyệt
 
 - Màn tạo video sản phẩm có khối "Hàng tôi đã mua": tối đa 10 ảnh/clip, ảnh ≤ 15 MB, clip ≤ 1 GB, có nhãn (`layout_rules.OWN_LABELS`) và ghi chú ≤ 80 ký tự. `POST/DELETE /staging-own-media?n=1..10` → `staging/tu_quay_{n}.*`. Ảnh qua `_clean_own_photo` (xoay, bỏ EXIF/GPS); clip remux bỏ metadata, giữ xoay; ảnh HEIC → JPEG, clip HDR hoặc > 15 MB → H.264 SDR giữ 20 giây đầu, kèm `note` khi bị cắt (C-0029-1, #160).
 - `POST /create` có `own_media` thì bắt buộc đủ 3 xác nhận `own_media_ack` (C-0029-2). Client chỉ gửi `n`, `label`, `note`; tên file và `sha256` do `demo.py` ghi vào `product.json → own_media`.
-- `segments[i].own_media = n`: Groq gán, người đổi ở bước soạn bố cục ("Hình cho cảnh này"), chỉ cảnh `kind = product`. Số lạ hoặc băm lệch → bỏ, `[OWN_MEDIA_SKIPPED]` (C-0029-4). File `tu_quay_*` không bao giờ đổi tên.
-- Thứ tự hình của cảnh `product`: clip `canh_{i+1}` → `own_media` → `image_slot` → xoay vòng `anh_sp_*`. Clip tự quay không qua `delogo` (C-0029-7). `VIDEO_MOTION=0` không dựng clip, cảnh đó dùng ảnh sản phẩm.
+- `segments[i].own_media = n`: Groq gán, người đổi ở bước soạn bố cục ("Hình cho cảnh này"), cảnh `product` và `story`, không ở `cta` (DR-0035). Số lạ hoặc băm lệch → bỏ, `[OWN_MEDIA_SKIPPED]` (C-0029-4). File `tu_quay_*` không bao giờ đổi tên.
+- Thứ tự hình của cảnh `product`: clip `canh_{i+1}` → `own_media` → `image_slot` → xoay vòng `anh_sp_*`. Cảnh `story`: `canh_{i+1}` (clip, ảnh nhân vật) → `own_media`; có `own_media` thì không vào `prompts.txt`, không thành `needs_images`. Clip tự quay không qua `delogo` (C-0029-7). `VIDEO_MOTION=0` không dựng clip, cảnh đó dùng ảnh sản phẩm.
 - Cảnh `product` không dùng hình tự quay chỉ bị nhắc (dòng trên cảnh + hộp Duyệt cho cảnh 1), không chặn (C-0029-6). Clip `tu_quay_*` không lên Drive, ảnh thì có.
 
 ### Review kịch bản bằng agent — DR-0024 (GĐ 1)

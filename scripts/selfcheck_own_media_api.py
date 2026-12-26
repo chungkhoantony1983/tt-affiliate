@@ -232,12 +232,17 @@ Image.new("RGB", (9, 9)).save(f / "tu_quay_2.jpg")   # file swapped: sha256 no l
 check(layout({0: {"own_media": 2}}).status_code == 400, "swapped file -> cannot be assigned")
 d = c.get(f"/api/studio/videos/{f.name}").json()
 check(d["own_media"][1]["available"] is False and d["segments"][1]["picture"] == "link", "swapped file shows as unavailable")
-# --- story scenes: no reminder about a picture the operator cannot pick there
+# --- issue #164: story scenes take own media; a character picture still wins
 s = json.loads((f / "script.json").read_text("utf-8"))
 s["segments"][0].update(kind="story")
+s["style"] = "story"
+s["segments"][0].pop("own_media", None)
 (f / "script.json").write_text(json.dumps(s), "utf-8")
+check(c.get(f"/api/studio/videos/{f.name}").json()["own_first_missing"], "story hook without own media: reminder")
+r = layout({0: {"own_media": 1}})
+check(r.status_code == 200 and sj()[0]["own_media"] == 1, f"story scene takes own_media {r.text[:200]}")
 d = c.get(f"/api/studio/videos/{f.name}").json()
-check(d["segments"][0]["picture"] is None and not d["segments"][0]["own_media_warning"] and not d["own_first_missing"], "story hook: no own-media reminder")
+check(d["segments"][0]["picture"] == "own" and not d["own_first_missing"], "story hook shows the own clip")
 
 # --- /suggest-concepts hands labels + notes to demo.py
 real_run, seen = subprocess.run, {}

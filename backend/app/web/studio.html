@@ -495,6 +495,7 @@ button.chip { border: 0; cursor: pointer; }
 .imgpick label:has(input:checked) { border-color: var(--focus); background: var(--info-bg); }
 .imgpick img, .imgpick .auto { width: 56px; aspect-ratio: 1; object-fit: cover; border-radius: 6px; background: var(--soft);
   display: grid; place-items: center; font-size: var(--fs-caption); text-align: center; }
+.imgpick video { width: 72px; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 6px; background: var(--soft); pointer-events: none; }
 .imgpick input { margin: 0; }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--bad); text-decoration: underline; cursor: pointer; font: inherit; font-weight: 600; text-align: left; }
 main.busy .lscene, main.busy .add-here { pointer-events: none; opacity: .6; }
@@ -2425,7 +2426,7 @@ $("#to-video").addEventListener("click", () => window.scrollTo({ top: 0, behavio
 
 // First scene without a picture (for "thêm ảnh")
 function firstMissingScene(v) {
-  const s = v.segments.find((x) => (v.kind === "travel" ? x.media_flag && !travelEnd(x) && !x.uploaded : x.kind === "story" && !x.has_image && !x.has_clip));
+  const s = v.segments.find((x) => (v.kind === "travel" ? x.media_flag && !travelEnd(x) && !x.uploaded : x.kind === "story" && !x.has_image && !x.has_clip && !x.own_media));
   return s ? s.index + 1 : 0;
 }
 
@@ -2652,7 +2653,7 @@ function sceneMarkup(s) {
       thumbs = `<div class="scene-thumbs"><div class="thumb-box"><video class="thumb" src="${esc(s.clip_url)}" muted loop playsinline preload="metadata" tabindex="0" role="button" aria-label="Xem trước clip cảnh ${s.index + 1}" data-clip-preview="${s.index}"></video><span class="chip">Clip</span></div>${backup}</div>`;
     } else if (s.has_image) {
       thumbs = `<img class="thumb" src="${esc(s.image_url)}" alt="Ảnh cảnh ${s.index + 1}">`;
-    } else if (s.kind === "story") {
+    } else if (s.kind === "story" && !s.own_media) {
       thumbs = `<div class="thumb">Chưa có ảnh</div>`;
     }
     const busy = jobBusy() ? "disabled" : "";
@@ -3677,15 +3678,21 @@ document.addEventListener("click", async (e) => {
 function ownChip(s) {
   if (!hasOwn() || !s.picture) return "";
   return s.picture === "own" ? '<span class="chip own">Hình tự quay</span>'
-    : s.picture === "clip" ? '<span class="chip link">Clip tải sau</span>' : '<span class="chip link">Ảnh từ link</span>';
+    : s.picture === "clip" ? '<span class="chip link">Clip tải sau</span>'
+    : s.picture === "character" ? '<span class="chip link">Ảnh nhân vật</span>'
+    : `<span class="chip link">${s.kind === "story" ? "Chưa có hình riêng" : "Ảnh từ link"}</span>`;
 }
 function ownWarnMarkup(s) { return hasOwn() && s.own_warn ? `<div class="own-warn" role="status">${esc(s.own_warn)}</div>` : ""; }
 function ownPickMarkup(s) {
-  if (!hasOwn() || s.kind !== "product") return ownWarnMarkup(s);   // the API only accepts it on product scenes
-  const opt = (m) => `<label title="${esc(m.label_text)}"><input type="radio" name="l-own" value="${m.n}" ${s.own_media === m.n ? "checked" : ""} ${m.available ? "" : "disabled"}>${
-    m.url && m.type === "image" ? `<img src="${esc(m.url)}" alt="Hình tự quay ${m.n}">` : `<span class="auto">${m.type === "clip" ? "Clip" : "Hình"} ${m.n}</span>`}<span>${esc(m.label_text)}</span></label>`;
-  return `<label class="f">Hình cho cảnh này <small>hình bạn tự quay hoặc ảnh từ link</small></label><div class="imgpick">
-    <label><input type="radio" name="l-own" value="" ${s.own_media === null ? "checked" : ""}><span class="auto">Ảnh từ link</span></label>
+  if (!hasOwn() || (s.kind !== "product" && s.kind !== "story")) return ownWarnMarkup(s);   // same kinds as the API
+  const opt = (m) => {
+    const name = `${m.type === "clip" ? "Clip" : "Hình"} ${m.n}`;
+    return `<label title="${esc(m.note || m.label_text)}"><input type="radio" name="l-own" value="${m.n}" ${s.own_media === m.n ? "checked" : ""} ${m.available ? "" : "disabled"}>${
+      !m.url ? `<span class="auto">${name}</span>` : m.type === "image" ? `<img src="${esc(m.url)}" alt="${name}">`
+        : `<video src="${esc(m.url)}#t=0.5" muted playsinline preload="metadata" aria-label="${name}"></video>`}<span>${name}: ${esc(m.label_text)}</span></label>`;
+  };
+  return `<label class="f">Hình cho cảnh này <small>clip, hình bạn tự quay, hoặc ${s.kind === "story" ? "ảnh nhân vật" : "ảnh sản phẩm"}</small></label><div class="imgpick">
+    <label><input type="radio" name="l-own" value="" ${s.own_media === null ? "checked" : ""}><span class="auto">${s.kind === "story" ? "Ảnh nhân vật" : "Ảnh sản phẩm"}</span></label>
     ${current.own_media.map(opt).join("")}</div>${ownWarnMarkup(s)}`;
 }
 
@@ -3721,7 +3728,7 @@ function lsceneMarkup(s, i) {
       <input type="text" id="l-text" value="${esc(s.text)}">
       <details><summary>Ý cảnh <small>để AI hiểu, không hiện trong video</small></summary>
         <textarea id="l-brief" rows="2">${esc(s.brief)}</textarea></details>
-      ${ownPick}${pick}
+      ${ownPick}<div id="l-imgwrap" ${s.own_media !== null ? "hidden" : ""}>${pick}</div>
       ${lock}
       <div class="lacts">
         <button type="button" class="btn" data-l-up ${canUp ? "" : "disabled"} aria-label="Đưa cảnh lên">↑</button>
@@ -3784,7 +3791,15 @@ function renderLayout() {
   main.querySelectorAll("input, textarea").forEach((el) => el.addEventListener("input", () => {
     dirty = true; syncLayoutFromDom(); paintSceneFlags(); updateLayoutBar();
   }));
-  main.querySelectorAll("input[type=radio]").forEach((el) => el.addEventListener("change", () => { dirty = true; updateLayoutBar(); }));
+  main.querySelectorAll("input[type=radio]").forEach((el) => el.addEventListener("change", () => {
+    dirty = true; updateLayoutBar();
+    if (el.name !== "l-own") return;
+    $("#l-imgwrap").hidden = el.value !== "";   // a product photo is not used next to an own picture
+    const s = L.scenes[L.open], warn = el.closest(".imgpick").nextElementSibling;
+    if (s.picture === "clip" || s.picture === "character") return;   // those still win, keep their warning
+    s.picture = el.value ? "own" : "link"; s.own_warn = "";   // the server's warning is about the saved pick
+    if (warn && warn.classList.contains("own-warn")) warn.remove();
+  }));
   updateLayoutBar();
 }
 
