@@ -306,6 +306,7 @@ giọng Mỹ + phụ đề tiếng Việt, mọi câu có nguồn uy tín. Thi�
 - ✅ Đợt 1a: tải tối đa 10 ảnh/clip tự quay khi tạo video, nhãn + ghi chú, 3 ô xác nhận, gán hình từng cảnh, bỏ GPS (xem DR-0029 § Kết quả).
 - [ ] **[Bạn]** Thử với 1 món hàng thật: quay 3–5 clip bằng iPhone theo mục "Quay hàng đã mua" trong hướng dẫn, tạo 1 video, xem hình có khớp lời không.
 - ✅ Nhận thẳng ảnh HEIC và clip MOV (HDR, tới 1 GB) của iPhone, tự đổi định dạng (issue [#160](https://github.com/chungkhoantony1983/tt-affiliate/issues/160), 2026-12-27).
+- ✅ Video kiểu kể chuyện dùng được clip tự quay, ô chọn hình hiện khung hình của clip (DR-0035, issue [#164](https://github.com/chungkhoantony1983/tt-affiliate/issues/164), 2026-12-27).
 - [ ] Đợt 1b "Trải nghiệm thật": issue [#158](https://github.com/chungkhoantony1983/tt-affiliate/issues/158).
 - [ ] Nợ: CapCut chưa mang hình/clip tự quay (#124); dọn `_trash` > 30 ngày; Duyệt lại sau lỗi Drive tạo file trùng (`replace_existing=True`).
 

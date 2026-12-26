@@ -825,17 +825,22 @@ def _own_scene_state(segments: list, own_list: list, raw: list) -> None:
     for s, seg in zip(segments, raw):
         n = seg.get("own_media")
         n = n if isinstance(n, int) and by_n.get(n, {}).get("available") else None
-        if s["kind"] != "product":   # cta and character (story) scenes never take an own picture
+        if s["kind"] not in ("product", "story"):   # the cta never takes an own picture
             pic, warn = None, ""
         elif s.get("has_clip"):
             pic = "clip"
             warn = (f"Cảnh này đang dùng clip tải sau khi dựng, không dùng hình tự quay {n}." if n
                     else "Cảnh này đang dùng clip tải sau khi dựng, không phải hình tự quay.")
+        elif s["kind"] == "story" and s.get("image_url"):   # a character picture: demo._scene_plan puts it first
+            pic = "character"
+            warn = f"Cảnh này đang dùng ảnh nhân vật đã tải, không dùng hình tự quay {n}." if n else ""
         elif n:
             pic, warn = "own", ""
         else:
             pic = "link"
-            warn = ("Cảnh mở đầu đang dùng ảnh từ link. Nên chọn hình bạn cầm hoặc dùng hàng để người xem tin hơn."
+            warn = ("Cảnh này chưa có hình riêng. Chọn hình tự quay, hoặc tải ảnh nhân vật sau khi dựng."
+                    if s["kind"] == "story" else
+                    "Cảnh mở đầu đang dùng ảnh từ link. Nên chọn hình bạn cầm hoặc dùng hàng để người xem tin hơn."
                     if s["index"] == 0 else "Cảnh này đang dùng ảnh từ link, không phải hàng bạn đã mua.")
         s.update(own_media=n, own_media_label=by_n[n]["label_text"] if n else "", picture=pic, own_media_warning=warn)
 
@@ -2033,8 +2038,8 @@ def _write_layout(path: Path, edit: LayoutEdit, script: dict, product: dict) -> 
                 if new.own_media not in own_ns:
                     raise HTTPException(status_code=400, detail=f"Cảnh {i + 1}: hình tự quay {new.own_media} không có "
                                         "trong video này. Hãy chọn lại hình.")
-                if seg.get("kind") != "product":   # demo.py only reads own_media on kind product (not story, cta)
-                    raise HTTPException(status_code=400, detail=f"Cảnh {i + 1} là cảnh kêu gọi mua hoặc cảnh nhân vật "
+                if seg.get("kind") not in ("product", "story"):   # demo.py ignores own_media on the cta
+                    raise HTTPException(status_code=400, detail=f"Cảnh {i + 1} là cảnh kêu gọi mua "
                                         "nên dùng ảnh sản phẩm, không gán hình tự quay.")
                 seg["own_media"] = new.own_media
         segments.append(seg)

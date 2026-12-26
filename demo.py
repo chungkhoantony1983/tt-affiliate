@@ -1636,7 +1636,7 @@ def _scene_clip_file(out_dir: Path, i: int):
 def write_image_prompts(segments: list, out_dir: Path) -> list:
     """Write prompts.txt for story scenes still missing an image or a usable clip; return their numbers."""
     def has_picture(i, s):
-        return (s.get("image_path") or _scene_image_file(out_dir, i)
+        return (s.get("own_media") or s.get("image_path") or _scene_image_file(out_dir, i)
                 or (motion_enabled() and not s.get("clip_warning") and _scene_clip_file(out_dir, i)))
 
     missing = [(i, s) for i, s in enumerate(segments) if s["kind"] == "story" and not has_picture(i, s)]
@@ -1686,7 +1686,7 @@ def generate_story_images(segments: list, out_dir: Path, seed: int) -> None:
     """API image generation (IMAGE_PROVIDER=gemini|pollinations). Default 'manual':
     images are made by hand in the Gemini app (see write_image_prompts)."""
     provider = os.environ.get("IMAGE_PROVIDER", "manual").lower()
-    story = [(i, s) for i, s in enumerate(segments) if s["kind"] == "story"]
+    story = [(i, s) for i, s in enumerate(segments) if s["kind"] == "story" and not s.get("own_media")]
     if not story or provider in ("manual", "none"):
         return
     print(f"🖼️  Generating {len(story)} story image(s) ({provider})...")
@@ -1967,14 +1967,13 @@ def _scene_plan(script: dict, product: dict, out_dir: Path) -> list:
     for i, seg in enumerate(segments):
         hook = script.get("hook") if i == 0 else None
         img, price, ai, own_clip = first_img, price_text, None, None
-        if seg["kind"] == "story":
-            src = _scene_image_file(out_dir, i) or seg.get("image_path")
-            ai = _load_image(str(src), out_dir, 100 + i) if src else None
-        elif seg["kind"] != "cta":
+        if seg["kind"] not in ("story", "cta"):
             slot = seg.get("image_slot")   # chosen in the layout step (DR-0014 2.3); None = rotate
             img = (images[slot] if isinstance(slot, int) and 0 <= slot < len(images)
                    else images[product_idx % len(images)] if images else None)
-            # DR-0029 4.1 order: canh_N clip (later, in _motion_scene) > own_media > image_slot > rotation
+        story_file = _scene_image_file(out_dir, i) if seg["kind"] == "story" else None
+        if seg["kind"] != "cta" and not story_file:
+            # DR-0029 4.1 order: canh_N (clip: later, in _motion_scene) > own_media > image_slot > rotation
             mine = seg.get("own_media")
             if mine is not None and own.get(mine) is None:
                 print(f"[OWN_MEDIA_SKIPPED] scene {i + 1}: own_media {mine!r} is not a valid, unchanged file")
@@ -1985,6 +1984,10 @@ def _scene_plan(script: dict, product: dict, out_dir: Path) -> list:
                     own_clip = out_dir / entry["file"]
                 else:
                     img = _load_image(entry["file"], out_dir, 200 + i) or img
+        if seg["kind"] == "story":
+            src = story_file or (seg.get("image_path") if not seg.get("own_media") else None)
+            ai = _load_image(str(src), out_dir, 100 + i) if src else None
+        elif seg["kind"] != "cta":
             price = price_text if product_idx == 0 and not hook else None
             product_idx += 1
         plan.append((seg, hook, img, price, ai, own_clip))
@@ -2488,18 +2491,18 @@ def _materialize_own_media(product: dict, out_dir: Path) -> None:
 
 def _assign_own_media(script: dict, product: dict, out_dir: Path) -> None:
     """Keep only segments[i].own_media that names a valid file (C-0029-4: else drop + [OWN_MEDIA_SKIPPED]).
-    Only "product" scenes carry one. Groq left every scene empty → give the unused pictures out in order."""
+    Every scene but the cta can carry one (story scenes too, issue #164). Groq left every scene empty → give the unused pictures out in order."""
     valid = layout_rules.valid_own_media(product.get("own_media"), out_dir)
     for i, seg in enumerate(script["segments"]):
         v = seg.pop("own_media", None)
         if v is None or v == "":
             continue
         n = int(v) if isinstance(v, int) and not isinstance(v, bool) or (isinstance(v, str) and v.strip().isdigit()) else None
-        if n in valid and seg.get("kind") == "product":
+        if n in valid and seg.get("kind") in ("product", "story"):
             seg["own_media"] = n
         else:
             print(f"[OWN_MEDIA_SKIPPED] scene {i + 1}: own_media {v!r} is not one of the uploaded pictures")
-    scenes = [s for s in script["segments"] if s.get("kind") == "product"]
+    scenes = [s for s in script["segments"] if s.get("kind") in ("product", "story")]
     if valid and scenes and not any(s.get("own_media") for s in script["segments"]):
         # shortcut: fallback is plain upload order; the operator reorders in the layout step
         for seg, n in zip(scenes, sorted(valid)):

@@ -177,7 +177,7 @@ Lưu ý:
 - **Che nhãn vận đơn** (tên, số điện thoại, địa chỉ) trước khi quay. Máy không tự nhận ra.
 - Video chỉ lấy đoạn đầu clip, dài bằng cảnh, và tắt tiếng clip. Cắt bỏ phần đầu thừa trong app Ảnh trước khi tải lên.
 - AI không xem được hình, chỉ đọc nhãn và ghi chú. Chọn sai nhãn thì lời đọc không khớp hình.
-- Ở bước soạn bố cục, mục **Hình cho cảnh này** cho đổi hình từng cảnh. Cảnh mở đầu nên dùng hình bạn cầm hoặc dùng hàng.
+- Ở bước soạn bố cục, mục **Hình cho cảnh này** hiện khung hình của từng clip, bấm để chọn cho cảnh đó (mọi cảnh trừ cảnh kêu gọi mua, kể cả video kiểu kể chuyện). Cảnh mở đầu nên dùng hình bạn cầm hoặc dùng hàng.
 - Clip tự quay không lên Google Drive khi duyệt. Giữ bản gốc trên điện thoại.
 
 #### Bước 3b. Soạn bố cục, rồi dựng video

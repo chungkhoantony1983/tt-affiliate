@@ -162,6 +162,22 @@ line1 = next(x for x in buf.getvalue().splitlines() if x.strip().startswith("Sce
 assert "delogo" in line1, line1
 (out / "canh_1.mp4").unlink()
 
+# issue #164: story scenes use own media too, ask for no character picture, and canh_N still wins
+sc = json.loads((out / "script.json").read_text(encoding="utf-8"))
+for seg, n in zip(sc["segments"], (1, 2)):
+    seg.update(kind="story", own_media=n, image_prompt="x")
+plan = demo._scene_plan(sc, product, out)
+assert plan[0][5] == out / "tu_quay_1.mov" and plan[0][4] is None and plan[1][2].size == (300, 400), plan[:2]
+assert demo.write_image_prompts(sc["segments"], out) == []
+Image.new("RGB", (90, 160)).save(out / "canh_1.png")
+plan = demo._scene_plan(sc, product, out)
+assert plan[0][5] is None and plan[0][4] is not None and sc["segments"][0]["own_media"] == 1, plan[0]
+(out / "canh_1.png").unlink()
+st = {"segments": [{"kind": "story", "own_media": 1}, {"kind": "product", "own_media": 2}, {"kind": "cta", "own_media": 1}]}
+demo._assign_own_media(st, product, out)
+assert [x.get("own_media") for x in st["segments"]] == [1, 2, None], st
+print("#164 story OK")
+
 # D-9: file replaced -> hash mismatch -> scene falls back, [OWN_MEDIA_SKIPPED], field dropped
 Image.new("RGB", (50, 50), (0, 0, 0)).save(out / "tu_quay_2.jpg")
 sc = json.loads((out / "script.json").read_text(encoding="utf-8"))
