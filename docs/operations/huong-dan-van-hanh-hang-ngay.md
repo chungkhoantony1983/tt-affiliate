@@ -398,21 +398,15 @@ Chuỗi mới phải soạn đủ cả ba phần trong giáo trình và được
 .venv/bin/python demo.py --exercise
 ```
 
-**2. Nếu Terminal báo `chưa có clip`:** mở file prompt nó chỉ ra: `prompts_intro.txt` cho video mở đầu, `prompts_01.txt` cho bài 1… Video tổng kết dùng lại clip các bài nên không cần prompt riêng.
-- Mở [gemini.google.com](https://gemini.google.com), chọn tạo video, dán từng prompt. Làm trong **cùng một cuộc trò chuyện** để nhân vật giống nhau.
-- Xem kỹ từng clip: tay, chân, hướng nhìn có đúng như dòng tiếng Việt ghi bên trên prompt không. Sai thì tạo lại.
-- Tải về, đổi tên đúng như dòng **Lưu thành** (`00.mp4`, `01_1.mp4`…), bỏ vào thư mục `storage/clips/bdc/`.
-- `00.mp4` là tư thế chuẩn bị, chỉ làm một lần, dùng cho mọi bài.
-- Hết lượt tạo video trong ngày: làm trước bước 1 và 3. Bước thiếu clip sẽ mượn clip bước liền trước.
-- Chạy lại lệnh ở mục 1.
+**2. Hình:** máy tự vẽ, bạn không phải tạo clip. Nhân vật là ông cụ nét mực tập trên cuộn giấy cổ (DR-0036), tay chân đi đúng từng bước trong giáo trình. Lần đầu mỗi bài mất thêm khoảng một phút để vẽ.
 
-Máy dừng trước khi đọc giọng nếu chưa có clip, nên không tốn lượt Gemini.
+Chuỗi bài mới (ví dụ Thái Cực Quyền) phải được soạn thêm động tác trong `ink_figure.py`; nhờ Claude làm sau khi bạn duyệt giáo trình.
 
 **3. Duyệt:** hiện tại video bài tập **vẫn duyệt trên Terminal**: máy mở video và hỏi `y/n` ngay trong cửa sổ đang chạy lệnh (sắp chuyển lên Studio, việc #119). Gõ `y` thì máy đánh dấu video đó đã làm và tải lên Drive vào `video_output/Bài tập - Bát Đoạn Cẩm/`. Gõ `n` thì sửa xong chạy lại không tốn lượt đọc giọng:
 ```bash
 .venv/bin/python demo.py --exercise-rerender storage/videos/<thư mục vừa tạo>
 ```
-Lệnh này cũng lấy clip mới nhất trong `storage/clips/`: làm lại clip nào chưa ưng thì thay file rồi chạy lại.
+Lệnh này cũng vẽ lại hình theo bản động tác mới nhất. Bước nào nhìn chưa đúng thì báo Claude số bài và số bước.
 
 **Nghe kỹ con số.** Giọng AI có thể đọc sai số, ví dụ "mười bảy" thành "mười bảy nghìn". Câu nào có số phải nghe lại.
 
