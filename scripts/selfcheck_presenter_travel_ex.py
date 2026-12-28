@@ -23,7 +23,7 @@ T = Path(tempfile.mkdtemp(prefix="presenter_trex_"))
 CONTENT, PD = T / "content", T / "pd"
 os.environ.update(PRESENTER_DIR=str(PD), PRESENTER_CONTENT_DIR=str(CONTENT), VIDEO_ROOT=str(T / "vroot"),
                   PRESENTER_LIPSYNC="fake", PRESENTER_LIPSYNC_MAX_S="12", PRESENTER_LIPSYNC_MODEL="m-test",
-                  GEMINI_API_KEY="", GROQ_API_KEY="", PIXABAY_API_KEY="", DRIVE_FOLDER_ID="", SPREADSHEET_ID="")
+                  GEMINI_API_KEY="", GROQ_API_KEY="", PIXABAY_API_KEY="", DRIVE_FOLDER_ID="", BUFFER_API_KEY="", SPREADSHEET_ID="")
 import presenter as P  # noqa: E402
 import demo  # noqa: E402
 import exercise  # noqa: E402

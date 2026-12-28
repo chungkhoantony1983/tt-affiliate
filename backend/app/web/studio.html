@@ -2531,13 +2531,14 @@ function render() {
       ${productLinkMarkup(v)}
       <div class="card"><h3>Video đã duyệt</h3>
         ${day ? `<p class="sub"><b>Duyệt ngày ${esc(day)}</b></p>` : ""}
-        <p class="sub">Sau khi duyệt, video được đưa lên Drive và xoá khỏi máy cho nhẹ. Muốn đăng lên TikTok: tải video từ Drive về, rồi dán chữ đăng kèm bên dưới.</p>
+        <p class="sub">Sau khi duyệt, video được đưa lên Drive và xoá khỏi máy cho nhẹ.${v.buffer && v.buffer.state === "queued" ? "" : " Muốn đăng lên TikTok: tải video từ Drive về, rồi dán chữ đăng kèm bên dưới."}</p>
         ${v.drive_link ? `<p><a class="btn small" href="${esc(v.drive_link)}" target="_blank" rel="noopener noreferrer">Mở video trên Drive</a></p>`
           : `<p class="sub">Chưa có liên kết Drive, hãy tìm theo tên thư mục: ${esc(v.folder)}</p>`}
         <label class="f" for="archived-post">Chữ đăng kèm video</label>
         <textarea id="archived-post" readonly rows="4">${esc(v.post_text)}</textarea>
         <div class="copy-row"><button class="btn small" data-copy="post">Chép chữ đăng kèm</button></div>
       </div>
+      ${bufferCard(v)}
       ${(v.lines || []).length ? `<div class="card"><h3>Lời đọc từng cảnh</h3><ol>${v.lines.map((l) => `<li>${esc(l)}</li>`).join("")}</ol></div>` : ""}`;
     $("#bar").hidden = true;
     bindCommon();
@@ -2567,7 +2568,7 @@ function render() {
         <p class="sub">Video này làm bằng công cụ khác nên chỉ xem được, không sửa được ở đây.</p>
         <textarea readonly rows="4">${esc(v.post_text)}</textarea>
         <div class="copy-row"><button class="btn small" data-copy="post">Chép chữ đăng kèm</button></div>
-      </div></div></div>`;
+      </div>${bufferCard(v)}</div></div>`;
     $("#bar").hidden = true;
     bindCommon();
     return;
@@ -2588,7 +2589,7 @@ function render() {
       <p class="sub">${v.kind === "topic" ? "Video dùng tối đa 10 ảnh, xoay vòng ở các cảnh." : "Video dùng tối đa 10 ảnh. Ảnh đầu tiên dùng cho cảnh mở đầu và cảnh kêu gọi mua."}</p>
       <div class="pimgs">${productImagesMarkup()}</div>
     </div>`}` },
-    { id: "caption", label: "Chữ đăng kèm", html: `<div class="card">
+    { id: "caption", label: "Chữ đăng kèm", html: `${bufferCard(v)}<div class="card">
       <h3>Chữ đăng kèm video</h3>
       ${v.kind !== "travel" && v.has_ai_content ? `<div class="ai-badge">Khi đăng: BẬT nhãn 'Nội dung do AI tạo'.</div>` : ""}
       <p class="sub">Dán vào TikTok khi đăng. ${v.kind === "travel" ? "Sửa lời giới thiệu xong cần bấm <b>Dựng lại video</b> để máy soát lại." : "Sửa phần này không cần dựng lại video."}</p>
@@ -2712,6 +2713,7 @@ function bindCommon() {
     loadList();
   });
   $("#b-del")?.addEventListener("click", askDeleteVideo);
+  $("#b-buffer")?.addEventListener("click", askBuffer);
   $("#main").querySelectorAll("[data-copy]").forEach((b) => b.addEventListener("click", () => {
     const text = current.label === "view_only" || current.label === "archived" ? current.post_text
       : `${$("#caption").value.trim()} ${$("#hashtags").value.trim()}`.trim();
@@ -3009,13 +3011,45 @@ async function askDeleteVideo() {
   loadList();
 }
 
+// ---------------- Buffer (DR-0037): queue an approved non-selling video on TikTok ----------------
+const bufferWhen = (iso) => {
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d) ? d.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }) : "theo lịch trong Buffer";
+};
+
+function bufferCard(v) {
+  const b = v.buffer;
+  if (!b || !b.configured || !b.eligible || !(v.label === "approved" || v.label === "drive_failed" || v.label === "view_only" || v.label === "archived")) return "";
+  if (b.state === "queued") return `<div class="card"><h3>Tự đăng TikTok</h3><p class="sub">Đã xếp lịch đăng qua Buffer: <b>${esc(bufferWhen(b.due_at))}</b>. Đừng đăng tay nữa. Muốn đổi giờ hoặc huỷ, mở <a href="https://publish.buffer.com" target="_blank" rel="noopener noreferrer">Buffer</a>.</p></div>`;
+  if (v.label === "archived") return "";
+  const why = b.state === "submitting" ? "Lần gửi trước không rõ kết quả. Mở Buffer xem video đã có trong lịch chưa."
+    : b.state === "failed" ? "Lần gửi trước bị lỗi: " + (b.error || "") : "Video sẽ được đăng công khai vào giờ trống tiếp theo trong lịch Buffer, có bật nhãn AI.";
+  return `<div class="card"><h3>Tự đăng TikTok</h3><p class="sub">${esc(why)}</p>
+    <button type="button" class="btn small" id="b-buffer" ${jobBusy() ? "disabled" : ""}>${b.state ? "Gửi lại sang Buffer" : "Xếp lịch đăng qua Buffer"}</button></div>`;
+}
+
+async function askBuffer() {
+  const unknown = current.buffer.state === "submitting";
+  const ok = await ask({
+    title: unknown ? "Gửi lại sang Buffer?" : "Xếp lịch đăng công khai?",
+    text: unknown ? "Chỉ gửi lại khi bạn đã mở Buffer và chắc chắn video chưa có trong lịch, nếu không video sẽ bị đăng hai lần."
+      : "Video sẽ tự đăng công khai lên TikTok vào giờ trống tiếp theo trong lịch Buffer.",
+    yes: unknown ? "Chưa có, gửi lại" : "Xếp lịch đăng" });
+  if (!ok) return;
+  try {
+    await api(`/videos/${encodeURIComponent(current.folder)}/buffer`, { method: "POST", json: { force: unknown } });
+    watchJob();
+  } catch (e) { showBanner("bad", e.message); }
+}
+
 async function askApprove() {
   // A video that is not on the main Gemini voice is pointed out before it is approved:
   // after approval the folder may be gone and the voice cannot be changed any more.
   const ownOn = !!(current.own_media && current.own_media.length);
   const extra = [current.voice_role === "free" ? "Video này dùng giọng miễn phí. Sau khi duyệt không đổi giọng được nữa."
     : current.voice_role === "backup" ? "Video này dùng giọng Gemini phụ. Bạn đã nghe kỹ chưa?" : "",
-    ownOn ? "Hình/clip tự quay không lên Drive, hãy giữ bản gốc trên điện thoại." : ""].filter(Boolean).join(" ");
+    ownOn ? "Hình/clip tự quay không lên Drive, hãy giữ bản gốc trên điện thoại." : "",
+    current.buffer && current.buffer.auto ? "Duyệt xong, video sẽ TỰ ĐĂNG CÔNG KHAI lên TikTok theo lịch Buffer." : ""].filter(Boolean).join(" ");
   const firstMissing = ownOn && current.own_first_missing;   // C-0029-6: remind, never block
   const ok = await ask({
     title: "Duyệt video này?",
@@ -3036,11 +3070,17 @@ async function askApprove() {
 
 function stepText(job) {
   const log = job.log.join("\n");
+  if (job.action === "buffer") return "";
   if (job.action === "approve") return /Drive|Upload/i.test(log) ? "Đang tải lên Google Drive…" : "";
   if (/Rendering video|Scene \d/.test(log)) return "Đang dựng hình…";
   if (/voic/i.test(log)) return "Đang tạo giọng đọc…";
   if (/Generating .* script|Writing .* script/i.test(log)) return "Đang viết kịch bản…";
   return "Đang chuẩn bị…";
+}
+
+function bufferNotice(job) {
+  const l = (job.notices || []).filter((x) => x.startsWith("[BUFFER_")).pop();
+  return l ? l.replace(/^\[BUFFER_\w+\]\s*/, "") : "";
 }
 
 function watchJob() {
@@ -3051,6 +3091,7 @@ function watchJob() {
     if (job.state === "running") {
       let what;
       if (job.action === "approve") what = "Đang duyệt.";
+      else if (job.action === "buffer") what = "Đang gửi video sang Buffer, thường dưới 1 phút.";
       else if (job.action === "capcut") what = "Đang tạo dự án CapCut, chỉ mất vài giây.";
       else if (job.action === "create") what = "Đang viết kịch bản. Bạn có thể đóng trang này, video sẽ hiện trong danh sách khi xong.";
       else if (job.action === "rewrite") what = "Đang viết lại (thường vài giây).";
@@ -3146,6 +3187,11 @@ async function jobFinished(job) {
       paintBanner();
       say(`Đã viết xong kịch bản: ${title}`);
     }
+  } else if (job.action === "buffer") {
+    const n = bufferNotice(job);
+    banner = job.state === "done" ? { kind: "ok", html: esc(n) || "Đã xếp lịch đăng." }
+      : { kind: "bad", html: timeoutPrefix(job) + (esc(n) || "Chưa gửi được sang Buffer. Video vẫn còn trên máy.") + log };
+    await openVideo(job.folder, true);
   } else if (job.action === "capcut") {
     const logText = job.log.join("\n");
     if (job.state === "done") {
@@ -3163,14 +3209,15 @@ async function jobFinished(job) {
     await openVideo(job.folder, true);
     say("Đã dựng xong video");
   } else if (job.state === "done" && job.action === "approve") {
+    const bufText = bufferNotice(job), buf = bufText ? `<br>${esc(bufText)}` : "";
     if (job.folder_kept) {
-      banner = { kind: "ok", html: "Đã duyệt. Chữ đăng kèm đã lưu cạnh video." + driveLink };
+      banner = { kind: job.notices.some((l) => l.startsWith("[BUFFER_FAILED]")) ? "bad" : "ok", html: "Đã duyệt. Chữ đăng kèm đã lưu cạnh video." + driveLink + buf };
       await openVideo(job.folder, true);
     } else {
       current = null; mode = null; dirty = false; banner = null;
       document.body.classList.remove("has-detail");
       $("#bar").hidden = true;
-      $("#main").innerHTML = `<div class="banner ok">Đã duyệt và chuyển video lên Google Drive.${driveLink}</div>`;
+      $("#main").innerHTML = `<div class="banner ok">Đã duyệt và chuyển video lên Google Drive.${driveLink}${buf}</div>`;
       document.body.classList.add("has-detail");
       await loadList();
     }

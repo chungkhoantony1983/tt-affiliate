@@ -22,7 +22,7 @@ T = Path(tempfile.mkdtemp(prefix="own_media_check_")).resolve()
 os.chdir(T)
 STAGING = T / "staging"
 STAGING.mkdir()
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "CAPCUT_AUTO_EXPORT", "SCRIPT_REVIEW_AGENT"):
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "CAPCUT_AUTO_EXPORT", "SCRIPT_REVIEW_AGENT"):
     os.environ[k] = ""
 os.environ.update(GEMINI_TTS_USAGE_FILE=str(T / "g.json"), GROQ_API_KEY="fake", TTS_PROVIDER="edge", APPROVAL_MODE="web",
                   IMAGE_PROVIDER="manual", STUDIO_STAGING_DIR=str(STAGING), VIDEO_ROOT=str(T / "root"))

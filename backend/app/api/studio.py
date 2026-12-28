@@ -43,6 +43,7 @@ if str(REPO_ROOT) not in sys.path:
 DEMO = REPO_ROOT / "demo.py"
 import script_review  # noqa: E402  (root module, stdlib only: DR-0024 agent review, flags only)
 import layout_rules  # noqa: E402  (root module, stdlib only; shared with demo.py, DR-0014)
+import buffer_publish  # noqa: E402  (root module: Buffer state of a folder, DR-0037; sending runs in demo.py)
 import video_paths  # noqa: E402  (root module: where video folders live, issue #51)
 import video_motion  # noqa: E402  (root module, stdlib only: probe_clip reads one frame, C-0020-5)
 import presenter  # noqa: E402  (root module, DR-0025: JSON of the AI presenters; never calls the paid API from here)
@@ -88,10 +89,10 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost"}
 # demo.py exit codes (EXIT_REVOICE_FAILED, EXIT_NOT_READY; travel: 5 wrong number, 6 stale facts)
 ERROR_KINDS = {3: "revoice", 4: "not_ready", 5: "fact_check", 6: "facts_stale", 7: "drive_failed",
                9: "layout_not_ready", 12: "rewrite_failed", 13: "unvoiced",
-               14: "lipsync_rebuild", 15: "price_changed"}   # 14/15: --presenter-lipsync (DR-0025)
+               14: "lipsync_rebuild", 15: "price_changed", 16: "buffer_failed"}   # 14/15: --presenter-lipsync (DR-0025)
 JOB_NAMES = {"create": "viết kịch bản", "render": "dựng lại video", "approve": "duyệt video",
              "capcut": "xuất CapCut", "rewrite": "AI viết lại", "continue": "dựng video theo bố cục",
-             "presenter_lipsync": "tạo người dẫn nói"}
+             "presenter_lipsync": "tạo người dẫn nói", "buffer": "gửi sang Buffer"}
 CANCEL_NO_JOB = "Không có việc nào đang chạy"
 CANCEL_APPROVE = "Đang duyệt và tải lên Drive, không dừng giữa chừng được"
 BACKUP = "script.before-layout.json"   # written by "Sửa bố cục", removed by demo.py --continue (C-0014-10)
@@ -639,12 +640,13 @@ def job_status():
         drive = next((line.split("Drive:", 1)[1].strip() for line in lines if "Drive: https://" in line), None)
         fc = [l.strip() for l in lines if l.strip().startswith("[FACT_CHECK] ")]   # log[-15:] may have lost them
         lip = [l.strip() for l in lines if l.strip().startswith("[LIPSYNC_FALLBACK] ")] if src["action"] == "presenter_lipsync" else []
-        done = {**status, "state": "done", "drive_link": drive, "notices": (fc + lip + [l.strip() for l in lines if l.strip().startswith("[ARCHIVE_FAILED] ")])[-8:],
+        done = {**status, "state": "done", "drive_link": drive, "notices": (fc + lip + [l.strip() for l in lines
+                                         if l.strip().startswith(("[ARCHIVE_FAILED] ", "[BUFFER_QUEUED] ", "[BUFFER_FAILED] "))])[-8:],
                 "folder_kept": bool(folder and video_paths.find(folder))}
         if src["action"] == "presenter_lipsync":   # DR-0025 Q-11: only "rebuilt" means video.mp4 is the new one
             done["rebuilt"] = any(l.strip().startswith("[LIPSYNC_REBUILT]") for l in lines)
         return done
-    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[ARCHIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] ", "[LIPSYNC_FALLBACK] "] + (["❌ "] if code == 9 else [])
+    prefixes = ["[FACT_CHECK] ", "[FACTS_STALE] ", "[DRIVE_FAILED] ", "[ARCHIVE_FAILED] ", "[JOB_TIMEOUT] ", "[JOB_CANCELLED] ", "[LIPSYNC_FALLBACK] ", "[BUFFER_QUEUED] ", "[BUFFER_FAILED] "] + (["❌ "] if code == 9 else [])
     notices = [l.strip() for l in lines if l.strip().startswith(tuple(prefixes))]
     kind = "cancelled" if src.get("cancelled") else ERROR_KINDS.get(code, "failed")
     return {**status, "state": "error", "error_kind": kind,
@@ -853,7 +855,8 @@ def video_detail(folder: str):
     if rec is not None and not any(f.name == folder for f in real):   # record beats a failed-create folder of the same name
         info = _archived_info(rec)
         return {"folder": rec.name, "label": "archived", "has_video": False, "video_url": None, "stage": None,
-                "drive": bool(settings.DRIVE_FOLDER_ID), "voice_role": "", **info}
+                "drive": bool(settings.DRIVE_FOLDER_ID), "voice_role": "",
+                "buffer": buffer_publish.public_view(rec), **info}
     path = next((f for f in real + failed if f.name == folder), None)
     if path is None:
         raise HTTPException(status_code=404, detail="Không tìm thấy video này")
@@ -879,6 +882,7 @@ def video_detail(folder: str):
         "hashtags": hashtags,
         "post_text": f"{caption} {hashtags}".strip(),
         "drive": bool(settings.DRIVE_FOLDER_ID),
+        "buffer": buffer_publish.public_view(path),   # DR-0037
         # --keep-local: the record exists next to the real folder (DR-0026)
         "drive_link": _archived_info(rec)["drive_link"] if rec else None,
         # shown as a link so the operator can open the shop page and copy images (http/https only)
@@ -1941,6 +1945,29 @@ def approve(folder: str, req: ApproveRequest = ApproveRequest()):
                                    if script.get("hook_style") == "answer_first" else ". ")
                                 + "Sửa lời hoặc bấm Đúng rồi, giữ nguyên.")
     return _start_job("approve", path, ["--approve"], lambda: _not_staged_or_409(path))
+
+
+class BufferRequest(BaseModel):
+    force: bool = False   # send again after a try whose result is unknown (C-0037-3)
+
+
+@router.post("/videos/{folder}/buffer", dependencies=[Depends(require_studio)])
+def send_to_buffer(folder: str, req: BufferRequest = BufferRequest()):
+    """DR-0037: queue an approved non-selling video on Buffer. View-only folders (exercise, poetry) are allowed."""
+    path = _folder_or_404(folder)
+    view = buffer_publish.public_view(path)
+    if not view["eligible"]:
+        raise HTTPException(status_code=409, detail="Video bán hàng phải đăng tay để gắn giỏ hàng.")
+    if not view["configured"]:
+        raise HTTPException(status_code=409, detail="Chưa nối Buffer. Đặt BUFFER_API_KEY trong file .env (xem hướng dẫn vận hành, mục 3c).")
+    if not (path / "post.txt").is_file():
+        raise HTTPException(status_code=409, detail="Hãy duyệt video trước khi gửi sang Buffer.")
+    if view["state"] == "queued":
+        raise HTTPException(status_code=409, detail="Video này đã có trong lịch đăng của Buffer.")
+    if view["state"] == "submitting" and not req.force:
+        raise HTTPException(status_code=409, detail="Lần gửi trước không rõ kết quả. Mở Buffer kiểm tra trước khi gửi lại.")
+    return _start_job("buffer", path, (["--buffer-force"] if req.force else []) + ["--buffer"],
+                      lambda: _not_staged_or_409(path))
 
 
 @router.delete("/videos/{folder}", dependencies=[Depends(require_studio)])

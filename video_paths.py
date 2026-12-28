@@ -139,7 +139,8 @@ def resolve_arg(value: str) -> Path:
 
 # --- Approved-video record (DR-0026): small text files kept after the Drive upload deletes the folder ---
 APPROVED_DIR = "_approved"   # under VIDEO_ROOT, outside every base scanned by video_dirs() (C-0026-4)
-ARCHIVE_FILES = ("script.json", "post.txt", "product.json", "topic.json", "facts.json", "credits.txt")  # C-0026-2
+ARCHIVE_FILES = ("script.json", "post.txt", "product.json", "topic.json", "facts.json", "credits.txt",
+                 "_buffer.json")  # C-0026-2; _buffer.json: DR-0037
 
 
 def approved_root() -> Path:

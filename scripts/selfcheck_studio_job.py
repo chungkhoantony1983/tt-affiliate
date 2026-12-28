@@ -21,7 +21,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 T = Path(tempfile.mkdtemp(prefix="job_check_")).resolve()
 os.environ.update(VIDEO_ROOT=str(T / "vr"), STORAGE_PATH=str(T / "storage"))
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT", "SCRIPT_REVIEW_AGENT"):
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT", "SCRIPT_REVIEW_AGENT"):
     os.environ[k] = ""
 
 FAKE = T / "fake" / "demo.py"

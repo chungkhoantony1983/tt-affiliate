@@ -2993,9 +2993,11 @@ def approve(d: Path, keep_local: bool = False) -> int:
         return EXIT_FACTS_STALE
     log(f"✅ Approved: {topic['question']}  ({d})")
     write_post_kit(d, script, facts, snap)
+    import buffer_publish
+    sent = buffer_publish.auto_send(d)   # DR-0037; False: not queued, keep the folder for another try
     result = {"dir": str(d)}
     if os.environ.get("DRIVE_FOLDER_ID"):
-        moved = _move_to_drive(d, topic["destination"], keep_local)
+        moved = _move_to_drive(d, topic["destination"], keep_local or not sent)
         if moved is None:
             return EXIT_DRIVE_FAILED   # no status=done, folder + post.txt stay
         result.update(moved)

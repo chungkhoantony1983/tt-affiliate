@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 T = Path(tempfile.mkdtemp(prefix="layout_check_"))
 os.chdir(T)
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT"):
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT"):
     os.environ[k] = ""
 os.environ.update(GEMINI_TTS_USAGE_FILE=str(T / "gemini-tts-usage.json"), TTS_PROVIDER="edge", APPROVAL_MODE="web", IMAGE_PROVIDER="manual")
 import demo  # noqa: E402

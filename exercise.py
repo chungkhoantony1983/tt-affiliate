@@ -961,9 +961,13 @@ def finish(out_dir: Path, script: dict, skip_approval: bool) -> dict:
     write_post_kit(out_dir, script)
     mark_done(script["series_id"], script["item"])
     print(f"📚 Curriculum: {script['series_title']} {_item_label(script)} → done")
+    sent = True
+    if not skip_approval:   # DR-0037: only a video a person said yes to is queued on Buffer
+        import buffer_publish
+        sent = buffer_publish.auto_send(out_dir)
     result = {"status": "ready_for_manual_upload", "dir": str(out_dir)}
     if os.environ.get("DRIVE_FOLDER_ID"):
-        result.update(demo.move_to_drive(out_dir, f"Bài tập - {script['series_title']}"))
+        result.update(demo.move_to_drive(out_dir, f"Bài tập - {script['series_title']}", keep=not sent))
     return result
 
 

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 T = Path(tempfile.mkdtemp(prefix="travel_create_check_")).resolve()
 os.environ.update(VIDEO_ROOT=str(T / "vr"), STORAGE_PATH=str(T / "storage"))
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "GROQ_API_KEY", "SCRIPT_REVIEW_AGENT",
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "GROQ_API_KEY", "SCRIPT_REVIEW_AGENT",
           "TRAVEL_DESTINATION", "TRAVEL_AUDIENCE", "TRAVEL_PROFILE_DIR"):
     os.environ[k] = ""
 

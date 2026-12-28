@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 T = Path(tempfile.mkdtemp(prefix="delete_check_")).resolve()
 os.environ["VIDEO_ROOT"] = str(T)
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT"):
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "GROQ_API_KEY", "CAPCUT_AUTO_EXPORT"):
     os.environ[k] = ""
 
 from fastapi.testclient import TestClient  # noqa: E402

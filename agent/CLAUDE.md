@@ -166,6 +166,12 @@ input (Sheet / CSV / CLI)
 - `app.html` (GitHub Pages) gọi `http://localhost:8000/api/creator`. CORS theo `CREATOR_WEB_ORIGIN`, middleware `PrivateNetworkAccess` cho Chrome. Token chỉ lưu trong bộ nhớ service.
 - Các file `tiktok*.txt` ở root là file xác minh domain/URL prefix của TikTok, không xoá.
 
+### Tự đăng qua Buffer (`buffer_publish.py`, DR-0037)
+
+- App TikTok riêng bị từ chối (12/2026). Video **không bán hàng** (du lịch, chủ đề, bài tập, thơ) vào lịch đăng của Buffer: `demo.py --buffer DIR`, nút trên Studio (`POST /videos/{f}/buffer`), hoặc tự động khi duyệt nếu `BUFFER_AUTO_POST=1`. Video sản phẩm không bao giờ gửi (C-0037-1).
+- `_buffer.json` = trạng thái; `submitting` = không rõ kết quả, không gửi lại nếu chưa có `--buffer-force` (C-0037-3). Gửi lỗi → `[BUFFER_FAILED]`, giữ thư mục; `--buffer` lỗi exit **16**.
+- Test luôn đặt `BUFFER_API_KEY=` rỗng. Kiểm kết nối: `python buffer_publish.py --check`. Tự kiểm: `scripts/selfcheck_buffer.py`.
+
 ### Credentials ở root (gitignored)
 
 - `google-credentials.json`: service account đọc/ghi Google Sheet (cần quyền Editor trên sheet).

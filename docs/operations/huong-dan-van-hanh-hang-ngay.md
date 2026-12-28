@@ -114,6 +114,26 @@ Mở Studio từ iPhone qua Tailscale (mạng riêng chỉ có máy của bạn,
 
 **Tắt đường iPhone:** xoá dòng `STUDIO_REMOTE_HOST` trong `.env`, bật lại Studio, rồi chạy `tailscale serve --https=443 off`.
 
+### 3c. Tự đăng video không bán hàng qua Buffer (làm một lần, DR-0037)
+
+Áp dụng cho video du lịch, chủ đề, bài tập, thơ. Video bán hàng vẫn đăng tay để gắn giỏ hàng.
+
+1. Tạo tài khoản ở [buffer.com](https://buffer.com) (gói miễn phí), bấm nối kênh **TikTok** và cho phép.
+2. Trong Buffer, đặt **lịch đăng** (Posting schedule) của kênh: những giờ bạn muốn video lên, đúng múi giờ Việt Nam.
+3. Mở [publish.buffer.com/settings/api](https://publish.buffer.com/settings/api), tạo khoá API.
+4. Mở file `.env`, thêm 2 dòng rồi lưu. **Không** gửi khoá cho ai:
+   ```
+   BUFFER_API_KEY=khoá vừa tạo
+   BUFFER_AUTO_POST=
+   ```
+5. Kiểm tra (không đăng gì): `.venv/bin/python buffer_publish.py --check`. Phải thấy tên kênh TikTok của bạn.
+6. Khởi động lại Studio. Mở một video không bán hàng đã duyệt → **Xếp lịch đăng qua Buffer**, rồi xem video có trong lịch của Buffer không.
+7. Video đầu lên đúng (công khai, có nhãn AI) thì sửa thành `BUFFER_AUTO_POST=1`. Từ đó bấm **Duyệt** là video tự vào lịch đăng.
+
+- Gói miễn phí giữ tối đa **10 video chờ** mỗi kênh.
+- Muốn đổi giờ hoặc huỷ: làm trong Buffer. Buffer đăng lỗi vào giờ hẹn thì cũng xem ở đó.
+- Studio báo "không rõ kết quả": mở Buffer xem video đã có trong lịch chưa rồi mới gửi lại, để khỏi đăng hai lần.
+
 ---
 
 ## 4. Quy trình mỗi video
@@ -355,7 +375,7 @@ Video bài tập (nhãn **Chỉ xem**) làm bằng công cụ khác: chỉ xem v
 
 ### Bước 6. Gửi video vào điện thoại
 
-> **App TikTok chưa được duyệt** (bị từ chối, ghi nhận 2026-12-28), nên key Production chưa dùng được. Hiện dùng **cách A**. Cách B chỉ dành cho khi app được duyệt.
+> **App TikTok chưa được duyệt** (bị từ chối, ghi nhận 2026-12-28), nên key Production chưa dùng được. Video bán hàng dùng **cách A**. Video không bán hàng có thể tự đăng qua Buffer (mục 3c). Cách B chỉ dành cho khi app được duyệt.
 
 **Cách A. Chuyển tay (đang dùng)**
 
