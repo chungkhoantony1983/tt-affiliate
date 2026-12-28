@@ -355,6 +355,16 @@ Video bài tập (nhãn **Chỉ xem**) làm bằng công cụ khác: chỉ xem v
 
 ### Bước 6. Gửi video vào điện thoại
 
+> **App TikTok chưa được duyệt** (bị từ chối, ghi nhận 2026-12-28), nên key Production chưa dùng được. Hiện dùng **cách A**. Cách B chỉ dành cho khi app được duyệt.
+
+**Cách A. Chuyển tay (đang dùng)**
+
+1. Trên iPhone, mở app **Google Drive** → thư mục của sản phẩm → tải `video.mp4` về. Hoặc gửi từ Mac sang bằng **AirDrop**.
+2. Mở `post.txt` cùng thư mục, copy caption.
+3. Mở app TikTok → **+** → **Tải lên** → chọn video → làm tiếp từ mục 3 của Bước 7.
+
+**Cách B. Gửi qua app TT Affiliate (chỉ khi app được duyệt)**
+
 1. Mở bằng **Google Chrome**: [chungkhoantony1983.github.io/tt-affiliate/app.html](https://chungkhoantony1983.github.io/tt-affiliate/app.html)
 2. Nếu Chrome hỏi quyền truy cập mạng cục bộ, chọn **Allow**.
 3. Bấm **Login with TikTok**, cho phép. Mỗi lần bật lại máy chủ phải đăng nhập lại.

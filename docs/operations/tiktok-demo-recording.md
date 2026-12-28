@@ -2,6 +2,10 @@
 
 Tài liệu này dành cho người vận hành app TT Affiliate: cấu hình sandbox, chạy app, quay video và nộp review.
 
+> **Trạng thái (2026-12-28): bị từ chối.** Ghi chú của người duyệt: *"TikTok for Developers Regular Apps must be externally accessible commercial products open to third-party users, not personal or local-only scripts/tools."*
+>
+> Lý do nằm ở bản chất app (chạy trên máy cá nhân, `app.html` gọi `localhost:8000`, một người dùng), không phải ở video demo hay phần mô tả. **Đừng nộp lại theo tài liệu này** khi app chưa thành dịch vụ web công khai có người dùng khác. Quy định: [App Review Guidelines](https://developers.tiktok.com/docs/en/app-review-guidelines), [Content Sharing Guidelines](https://developers.tiktok.com/docs/en/content-sharing-guidelines) (không nhận công cụ chỉ đăng lên tài khoản do mình hoặc nhóm mình quản lý).
+
 TikTok yêu cầu video demo thể hiện toàn bộ luồng, trên đúng domain đã khai, và app chưa từng được duyệt phải demo bằng sandbox.
 
 ## 1. Cấu hình sandbox trong portal
