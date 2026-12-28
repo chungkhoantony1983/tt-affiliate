@@ -59,6 +59,10 @@ cp .env.example .env                       # bắt buộc: GROQ_API_KEY
 .venv/bin/python demo.py --travel --refresh-facts storage/videos/<thư mục> [--confirm id1,id2]  # làm mới dữ kiện quá 30 ngày; --confirm = đã kiểm tay trang chính thức
 # --approve / --render-only dùng chung lệnh trên, tự nhận thư mục travel qua topic.json
 
+# Video bài tập (giáo trình content/exercise_curriculum.json): hình nét mực do ink_figure.py tự vẽ, $0 (DR-0036)
+.venv/bin/python demo.py --exercise | --exercise-rerender <thư mục>
+.venv/bin/python scripts/selfcheck_ink_figure.py                # chạy sau khi sửa 'steps' hoặc STEPS
+
 # Video thơ Đường – Tống (không bán hàng; DR-0021): nội dung ở content/poetry/poems.json, ra VIDEO_ROOT/sport
 .venv/bin/python poetry.py --list | --poem <id> | --next | --all   # --force làm lại, --still N xem trước, --voice none
 

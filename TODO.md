@@ -137,10 +137,10 @@ Khung mọi chuỗi bài: **mở đầu** (gợi tò mò, nguồn gốc, dành c
 - [x] Marketing review video mở đầu (`marketing-review.md`) → tinh chỉnh dựng bài tập: cắt khoảng lặng đầu/cuối audio
       (chuyển cảnh 1,3s → 0,46s), hoà hình 0,3s giữa cảnh, xuất 24 fps theo clip Gemini, che dấu ✦ Gemini (delogo),
       dòng "không phải phương pháp chữa bệnh" ở cảnh cuối video mở đầu, rút gọn chữ cảnh 3 và 5. Video còn 46,9s (2026-11-13)
-- [ ] Bản trên Google Drive là bản cũ 51,8s → thay bằng `video.mp4` mới trong thư mục local
-- [ ] Gemini app không nhận ảnh khung đầu (ảnh người thật → lỗi) nên chưa khoá được nền bằng ảnh tham chiếu
+- [x] Nhân vật nét mực trên cuộn giấy thay clip người thật, máy tự vẽ, $0 (#166, DR-0036, 2026-12-28)
+- [ ] Bản mở đầu và bài 1 trên Google Drive là bản người thật → thay bằng bản nét mực
 - [ ] Đăng video mở đầu Bát Đoạn Cẩm, rồi bài 1
-- [ ] Thái Cực Quyền 24 thức: soạn bước từng thức + mở đầu + tổng kết, người vận hành duyệt
+- [ ] Thái Cực Quyền 24 thức: soạn bước từng thức + mở đầu + tổng kết, người vận hành duyệt, rồi thêm `STEPS["tcq24"]` trong `ink_figure.py`
 - [ ] (Sau) Chuỗi Tabata không dụng cụ theo cùng khung
 
 ### M2d — Video du lịch Việt Nam tiếng Anh, không bán hàng (2026-11-15)

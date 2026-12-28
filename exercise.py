@@ -8,7 +8,8 @@ Next item in content/exercise_curriculum.json → narration from the curriculum 
 text is exactly what the operator approved) → Gemini TTS → clips with captions → approval →
 Google Drive → item marked done.
 
-Clips that show the actual move are made by hand in the Gemini app from prompts this module writes
+Series listed in ink_figure.STEPS are drawn by code (ink figure on a paper scroll, DR-0036). For any
+other series, clips that show the actual move are made by hand in the Gemini app from prompts this module writes
 (storage/clips/<series>/prompts_*.txt). An item without clips stops before any voice call.
 
   python demo.py --exercise                    # make the next item (or write its clip prompts)
@@ -27,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 
 import demo
+import ink_figure
 
 CURRICULUM = Path("content/exercise_curriculum.json")
 PIXABAY_CACHE = Path("storage/pixabay_cache")   # Pixabay terms: cache search results for 24 h
@@ -39,6 +41,7 @@ DEFAULT_TTS_MODEL = "gemini-3.1-flash-tts-preview"
 # Intro (6 lines) and summary (10 lines) use yet another model so they never eat the move videos' quota
 EXTRA_TTS_MODEL = "gemini-2.5-flash-preview-tts"
 SUMMARY_MAX_SECONDS = 180
+BACKDROP = "nen_cuon_giay.mp4"                   # scroll behind the ink figure, one per video folder
 CLIPS_PER_VIDEO = 3
 W, H = demo.W, demo.H
 
@@ -207,8 +210,40 @@ def _pixabay_search(query: str) -> list:
     return hits
 
 
+def _is_ink(series: dict) -> bool:
+    """Drawn by ink_figure.py (DR-0036) instead of clips made by hand in the Gemini app."""
+    return series["id"] in ink_figure.STEPS
+
+
 def _clip_dir(series: dict) -> Path:
-    return LOCAL_CLIPS / series["id"]
+    # ink clips get their own folder: they never replace the operator's older clips
+    return LOCAL_CLIPS / series["id"] / "ink" if _is_ink(series) else LOCAL_CLIPS / series["id"]
+
+
+def ink_names(series: dict, kind: str = "", move: dict = None) -> list:
+    """Clip files one item needs from ink_figure; without kind, everything the series can ask for."""
+    names = ["backdrop.mp4", "00.mp4"]
+    if kind in ("", "intro"):
+        names += [s["clip"] for s in (series.get("intro_video") or {}).get("segments", []) if s.get("clip")]
+    if kind == "summary":
+        names += [f"{m['n']:02d}_{m.get('peak_step', 1)}.mp4" for m in series["moves"]]
+    if kind in ("", "move"):
+        for m in [move] if move else series["moves"]:
+            names += [f"{m['n']:02d}_flow.mp4"] + [f"{m['n']:02d}_{k}.mp4" for k in range(1, len(m["steps"]) + 1)]
+            names += [name for _, _, name in _angle_wanted(m)]
+    return names
+
+
+def draw_ink(series: dict, kind: str, move: dict = None) -> None:
+    if _is_ink(series):
+        ink_figure.ensure_clips(series["id"], ink_names(series, kind, move), _clip_dir(series))
+
+
+def set_ink(script: dict, series: dict, out_dir: Path) -> None:
+    """Mark the script as ink style and put the scroll backdrop in the video folder."""
+    if _is_ink(series):
+        script["look"] = "ink"
+        (out_dir / BACKDROP).write_bytes((_clip_dir(series) / "backdrop.mp4").read_bytes())
 
 
 def scene_clip_files(series: dict, move: dict):
@@ -227,6 +262,8 @@ def scene_clip_files(series: dict, move: dict):
         resolved.append(last)
     ready = d / "00.mp4"
     calm = ready if ready.exists() else resolved[0]
+    if _is_ink(series):   # the whole move as a preview and a recap, instead of a man standing still
+        calm = d / f"{nn}_flow.mp4"
     return [calm] + resolved + [calm]
 
 
@@ -439,6 +476,40 @@ def download_clips(hits: list, out_dir: Path) -> list:
 # Render
 # ---------------------------------------------------------------------------
 
+DISCLAIMER = "Bài vận động nhẹ, không phải phương pháp chữa bệnh"
+INK_RED, INK_DARK, INK_SOFT = "#A3161C", "#2A241C", "#5E5240"
+
+
+def _ink_texts(draw, script: dict, i: int, angle_box: tuple = None) -> None:
+    """Texts on the paper scroll: title band above, the step under the figure's feet."""
+    seg = script["segments"][i]
+    x0, _, x1, _ = ink_figure.SHEET
+    wide = x1 - x0 - 70
+
+    def block(text, y, size, color, bold=True, gap=10):
+        return demo._text_block(draw, text, y, demo._font(size, bold=bold), color=color, max_w=wide, stroke=0, gap=gap)
+
+    block(script["series_title"].upper(), 138, 38, INK_SOFT)
+    size = next((s for s in (70, 62, 54, 46) if draw.textlength(script["hook"], font=demo._font(s)) <= wide), 40)
+    block(script["hook"], 200, size, INK_RED)
+    if angle_box:
+        x, y, w, h = angle_box
+        label = script["scene_angle"][i]["label"]
+        font = demo._font(30)
+        draw.text((x + (w - draw.textlength(label, font=font)) / 2, y + h + 4), label, font=font, fill=INK_SOFT)
+
+    pill = demo._font(50)
+    title = "Xem trước & chuẩn bị" if seg["kind"] == "ex_intro" else seg["text"]   # this scene previews the move
+    y = demo._pill(draw, title, 1272, pill, fill=INK_RED, color="white") + 20
+    if seg["kind"] == "ex_end":
+        y = block(script["careful"], y, 44, INK_DARK) + 12 if script.get("careful") else y
+        block(DISCLAIMER, y, 32, INK_SOFT, bold=False)
+    else:
+        y = block(seg.get("screen", seg["line"]), y, 44, INK_DARK)
+        if seg["kind"] == "ex_end_intro":
+            block(DISCLAIMER, y + 12, 32, INK_SOFT, bold=False)
+
+
 def _overlay(script: dict, i: int, angle_box: tuple = None):
     """Transparent 1080x1920 layer with the texts for scene i (kept clear of TikTok's bottom UI).
     angle_box: (x, y, w, h) of the angle panel, labelled above it."""
@@ -446,6 +517,9 @@ def _overlay(script: dict, i: int, angle_box: tuple = None):
     seg = script["segments"][i]
     canvas = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     draw = ImageDraw.Draw(canvas)
+    if script.get("look") == "ink":
+        _ink_texts(draw, script, i, angle_box)
+        return canvas
     if angle_box:
         label = (script.get("scene_angle") or [])[i]["label"]
         x, y, w, _ = angle_box
@@ -458,17 +532,16 @@ def _overlay(script: dict, i: int, angle_box: tuple = None):
     if script.get("stock", True):  # generic stock footage, not the move itself
         demo._text_block(draw, "Hình minh hoạ", 300, demo._font(30, bold=False), color="#DDDDDD", stroke=3)
 
-    disclaimer = "Bài vận động nhẹ, không phải phương pháp chữa bệnh"
     if seg["kind"] == "ex_end":
         y = demo._pill(draw, seg["text"], 1330, demo._font(60), fill="#FFE14D", color="black") + 30
         if script.get("careful"):
             y = demo._text_block(draw, script["careful"], y, demo._font(46), stroke=5, gap=10) + 20
-        demo._text_block(draw, disclaimer, y, demo._font(34, bold=False), color="#DDDDDD", stroke=4)
+        demo._text_block(draw, DISCLAIMER, y, demo._font(34, bold=False), color="#DDDDDD", stroke=4)
     else:
         y = demo._pill(draw, seg["text"], 1310, demo._font(52), fill="#FFE14D", color="black") + 26
         y = demo._text_block(draw, seg.get("screen", seg["line"]), y, demo._font(50), stroke=5, gap=10)
         if seg["kind"] == "ex_end_intro":  # the intro states health benefits, so it carries the disclaimer too
-            demo._text_block(draw, disclaimer, y + 20, demo._font(34, bold=False), color="#DDDDDD", stroke=4)
+            demo._text_block(draw, DISCLAIMER, y + 20, demo._font(34, bold=False), color="#DDDDDD", stroke=4)
     return canvas
 
 
@@ -552,13 +625,16 @@ def _clip_input(clip: Path, dur: float) -> tuple:
 # Angle clip panel, left of the (portrait) front clip: the right side sits under TikTok's button column.
 # x = 60 clears the ~54 px that tall phones crop; the panel overlaps the front clip's left edge by ~29 px.
 ANGLE_PANEL_W, ANGLE_PANEL_X = 250, 60
+INK_PANEL = (56, 330, 360, 368)
 STEP_MIN_SECONDS = 5.0       # an ex_step scene lasts at least this long: the picture holds after the line
 EDGE_NARRATOR_RATE = "-10%"  # edge-tts narrator rate for exercise videos (product videos keep demo.VOICES)
 
 
 def _angle_panel_box(clip: Path) -> tuple:
-    """(x, y, w, h) of the angle panel: bottom-left of the clip box."""
+    """(x, y, w, h) of the angle panel: bottom-left of the clip box; ink figures go in the empty top-left corner."""
     w, h, _ = _clip_info(clip)
+    if (w, h) == (ink_figure.FIG_W, ink_figure.FIG_H):
+        return INK_PANEL
     ph = round(ANGLE_PANEL_W * h / w / 2) * 2
     top, box_h = VIDEO_BOX
     return ANGLE_PANEL_X, top + box_h - ph, ANGLE_PANEL_W, ph
@@ -658,6 +734,8 @@ def _presenter_setup(script: dict, out_dir: Path, bounds: list, durs: list, fps:
         return None, {}
     import presenter
 
+    if script.get("look") == "ink":   # a full-screen face would be printed onto the paper: corner still only
+        script["presenter"] = {**setting, "layout": "goc"}
     scenes, boxes = _presenter_scene_data(script, out_dir, bounds, durs, overlays)
     plan = presenter.build_plan(out_dir, script, "exercise", scenes, boxes, presenter.voice_gender("exercise", script),
                                 fps)
@@ -675,6 +753,13 @@ def _presenter_setup(script: dict, out_dir: Path, bounds: list, durs: list, fps:
                "ring": presenter.goc_ring_png(size, out_dir / "_pgoc_ring.png", plan.presenter.get("shape", "circle")),
                "size": size, "placements": plan.goc}
     return plan, goc
+
+
+def _ink_chain(i: int, fig: int, slow: float, fps: float) -> str:
+    """Ink scenes are built black on white; the finished video is then multiplied onto the scroll once.
+    One scroll input per scene made ffmpeg hang on the summary (30 video inputs)."""
+    x, y = (W - ink_figure.FIG_W) // 2, ink_figure.HEADER_BOTTOM + 6
+    return f"[{fig}:v]setpts={slow:.3f}*PTS,fps={fps},format=gbrp,pad={W}:{H}:{x}:{y}:white[base{i}];"
 
 
 def render(script: dict, out_dir: Path) -> str:
@@ -709,6 +794,7 @@ def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
             overlays, pres_plan, pgoc = {}, None, {}
     else:
         _presenter_drop(script)
+    ink = script.get("look") == "ink"
     k = 0  # next ffmpeg input index
     for i, seg in enumerate(segs):
         s0, s1 = bounds[i]
@@ -729,7 +815,7 @@ def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
         k += 1
         # Blurred full-frame copy behind, clip in the box between the texts, texts on top
         top, box_h = VIDEO_BOX
-        chain = (f"[{v}:v]setpts={slow:.3f}*PTS,fps={fps},split=2[bgs{i}][fgs{i}];"
+        chain = _ink_chain(i, v, slow, fps) if ink else (f"[{v}:v]setpts={slow:.3f}*PTS,fps={fps},split=2[bgs{i}][fgs{i}];"
                  f"[bgs{i}]scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},"
                  f"boxblur=25:2,eq=brightness=-0.18[bg{i}];"
                  f"[fgs{i}]{_fg_filter(clip)}[fg{i}];"
@@ -738,8 +824,12 @@ def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
             aargs, aslow = _clip_input(aclip, vdur)
             inputs += aargs
             x, y, pw, ph = _angle_panel_box(aclip)
+            if ink:
+                chain += (f"[{k}:v]setpts={aslow:.3f}*PTS,fps={fps},scale={pw}:{ph}:flags=area,format=gbrp,"
+                          f"pad={W}:{H}:{x}:{y}:white[ang{i}];"
+                          f"[base{i}][ang{i}]blend=all_mode=multiply:shortest=1[based{i}];")
             amark = GEMINI_MARK.get(_clip_info(aclip)[:2])
-            chain += (f"[{k}:v]setpts={aslow:.3f}*PTS,fps={fps},{amark + ',' if amark else ''}"
+            chain += "" if ink else (f"[{k}:v]setpts={aslow:.3f}*PTS,fps={fps},{amark + ',' if amark else ''}"
                       f"scale={pw - 8}:{ph - 8},"
                       f"pad={pw}:{ph}:4:4:white[ang{i}];"
                       f"[base{i}][ang{i}]overlay={x}:{y}[based{i}];")
@@ -775,15 +865,20 @@ def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
                        f"afade=t=in:st=0:d=0.02,afade=t=out:st={fade_out_at:.3f}:d=0.05,"
                        f"apad=whole_dur={seg['scene_dur']:.3f}[a{i}]")
     final = "vpre" if pgoc else "vout"
+    joined = "vink" if ink else final
     # Picture cross-fades; scene i+1 starts XFADE early, so total length = sum of scene_dur (matches audio)
     prev, offset = "v0", 0.0
     for i in range(1, n):
         offset += segs[i - 1]["scene_dur"]
-        out = final if i == n - 1 else f"x{i}"
+        out = joined if i == n - 1 else f"x{i}"
         filters.append(f"[{prev}][v{i}]xfade=transition=fade:duration={XFADE}:offset={offset:.3f}[{out}]")
         prev = out
     if n == 1:
-        filters.append(f"[v0]null[{final}]")
+        filters.append(f"[v0]null[{joined}]")
+    if ink:
+        inputs += ["-stream_loop", "-1", "-i", str(out_dir / BACKDROP)]
+        filters.append(f"[vink]format=gbrp[ink];[{base + n}:v]fps={fps},format=gbrp[scroll];"
+                       f"[ink][scroll]blend=all_mode=multiply:shortest=1,format=yuv420p[{final}]")
     if pgoc:   # corner still over the finished picture; scene i spans [sum of earlier scene_dur, + scene_dur]
         import presenter
 
@@ -792,7 +887,7 @@ def _render(script: dict, out_dir: Path, use_presenter: bool = True) -> str:
             spans[i] = (t, t + seg["scene_dur"])
             glow.append((t, t + bounds[i][1] - bounds[i][0]))
             t += seg["scene_dur"]
-        g = base + n
+        g = base + n + (1 if ink else 0)
         tt = f"{t:.3f}"   # looped stills must end: overlay would otherwise wait for them forever
         inputs += ["-loop", "1", "-framerate", str(fps), "-t", tt, "-i", str(pgoc["still"]),
                    "-loop", "1", "-framerate", str(fps), "-t", tt, "-i", str(pgoc["ring"])]
@@ -881,6 +976,7 @@ def run_next(base_dir: Path, skip_approval: bool, allow_stock: bool = False) -> 
         raise RuntimeError(f"Series '{series['title']}' is not written yet (intro_video, steps of every move, "
                            f"summary_video) — fill it in {CURRICULUM} and have it approved")
 
+    draw_ink(series, kind, move)
     if kind == "intro":
         script, files, slug = build_intro_script(series), intro_clip_files(series), "00_gioithieu"
         prompts_fn = lambda: write_intro_prompts(series)
@@ -901,7 +997,7 @@ def run_next(base_dir: Path, skip_approval: bool, allow_stock: bool = False) -> 
         prompts = prompts_fn()
         print(f"🎞️  {heading}: chưa có clip. Làm clip theo {prompts}")
         return {"status": "needs_clips", "dir": str(prompts)}
-    if files is not None and prompts_fn:
+    if files is not None and prompts_fn and not _is_ink(series):
         prompts_fn()  # keeps the list of clips still missing up to date
     if files is not None and kind == "move":
         missing = missing_clips(series, move)
@@ -918,6 +1014,7 @@ def run_next(base_dir: Path, skip_approval: bool, allow_stock: bool = False) -> 
     if files is not None:
         script["clips"], script["scene_clip"] = copy_scene_clips(files, out_dir)
         script["stock"] = False
+        set_ink(script, series, out_dir)
         if kind == "move":
             attach_angles(script, series, move, out_dir)
     else:
@@ -945,6 +1042,8 @@ def rerender(out_dir: Path, skip_approval: bool) -> dict:
     series = next((s for s in cur["series"] if s["id"] == script["series_id"]), None)
     if series:
         item = script["item"]
+        draw_ink(series, item if item in ("intro", "summary") else "move",
+                 next((m for m in series["moves"] if m["n"] == item), None))
         if item == "intro":
             files = intro_clip_files(series)
         elif item == "summary":
@@ -957,6 +1056,7 @@ def rerender(out_dir: Path, skip_approval: bool) -> dict:
                 old.unlink()
             script["clips"], script["scene_clip"] = copy_scene_clips(files, out_dir)
             script["stock"] = False
+            set_ink(script, series, out_dir)
             script.pop("scene_angle", None)
             if item not in ("intro", "summary"):
                 attach_angles(script, series, move, out_dir)
