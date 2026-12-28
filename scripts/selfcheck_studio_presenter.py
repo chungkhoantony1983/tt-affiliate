@@ -18,7 +18,7 @@ ARGS = T / "fake_args.log"
 ARGS.write_text("")
 os.environ.update(VIDEO_ROOT=str(T / "vr"), STORAGE_PATH=str(T / "storage"), PRESENTER_DIR=str(T / "nd"),
                   PRESENTER_CONTENT_DIR=str(T / "content"), PRESENTER_LIPSYNC="none", HEDRA_API_KEY=SECRET, FAKE_ARGS=str(ARGS),
-                  SCRIPT_REVIEW_AGENT="", GEMINI_API_KEY="", GROQ_API_KEY="", DRIVE_FOLDER_ID="", SPREADSHEET_ID="")
+                  SCRIPT_REVIEW_AGENT="", GEMINI_API_KEY="", GROQ_API_KEY="", DRIVE_FOLDER_ID="", BUFFER_API_KEY="", SPREADSHEET_ID="")
 
 from fastapi import FastAPI  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

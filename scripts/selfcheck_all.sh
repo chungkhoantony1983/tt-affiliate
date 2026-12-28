@@ -5,7 +5,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 PY=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/../.venv/bin/python
 CC=$HOME/.capcut-mcp/venv/bin/python
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export GROQ_API_KEY= GEMINI_API_KEY= PIXABAY_API_KEY= PEXELS_API_KEY= DRIVE_FOLDER_ID= SPREADSHEET_ID= \
+export GROQ_API_KEY= GEMINI_API_KEY= PIXABAY_API_KEY= PEXELS_API_KEY= DRIVE_FOLDER_ID= SPREADSHEET_ID= BUFFER_API_KEY= \
   TTS_PROVIDER=edge GEMINI_TTS_USAGE_FILE="$T/gemini_usage.json"
 cd "$ROOT" || exit 1
 fail=0; summary=""

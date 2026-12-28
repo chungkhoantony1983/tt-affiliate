@@ -9,7 +9,7 @@ What it guarantees (C-0004-2):
     The original folder is hashed before and after (`original_unchanged` in the output).
   - The render runs with cwd = T: there is no .env and no google-credentials.json there, so no key
     is loaded and the sheet is never touched. The child environment also sets
-    GEMINI_API_KEY= GROQ_API_KEY= PIXABAY_API_KEY= PEXELS_API_KEY= DRIVE_FOLDER_ID= SPREADSHEET_ID= TTS_PROVIDER=edge
+    GEMINI_API_KEY= GROQ_API_KEY= PIXABAY_API_KEY= PEXELS_API_KEY= DRIVE_FOLDER_ID= BUFFER_API_KEY= SPREADSHEET_ID= TTS_PROVIDER=edge
     APPROVAL_MODE=web IMAGE_PROVIDER=manual (no Gemini, Groq, Pixabay or image API call).
   - No Gemini call: `demo.revoice_changed()` re-voices edited lines with `script.json -> tts_provider`,
     not with TTS_PROVIDER (DR-0004 R-3). So a product folder with an edited line
@@ -78,7 +78,7 @@ from pathlib import Path
 
 CODE_ROOT = Path(__file__).resolve().parent.parent   # checkout whose demo.py / exercise.py are tested
 SAFE_ENV = {"GEMINI_API_KEY": "", "GROQ_API_KEY": "", "PIXABAY_API_KEY": "", "PEXELS_API_KEY": "",
-            "DRIVE_FOLDER_ID": "", "SPREADSHEET_ID": "", "TTS_PROVIDER": "edge", "APPROVAL_MODE": "web",
+            "DRIVE_FOLDER_ID": "", "BUFFER_API_KEY": "", "SPREADSHEET_ID": "", "TTS_PROVIDER": "edge", "APPROVAL_MODE": "web",
             "IMAGE_PROVIDER": "manual", "CAPCUT_AUTO_EXPORT": "0", "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUNBUFFERED": "1"}
 EXIT_OK, EXIT_FAILED, EXIT_REFUSED = 0, 1, 2
 # A product render takes 1-3 min (edge-tts retries included). Kept under 600 s, the longest a

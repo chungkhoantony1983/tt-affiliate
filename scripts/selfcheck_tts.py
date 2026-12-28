@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 T = Path(tempfile.mkdtemp(prefix="tts_check_"))
 os.chdir(T)
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "GROQ_API_KEY"):
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "GROQ_API_KEY"):
     os.environ[k] = ""
 os.environ["TTS_PROVIDER"] = "edge"
 import demo  # noqa: E402

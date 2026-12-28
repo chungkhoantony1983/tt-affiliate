@@ -2764,7 +2764,7 @@ def finish(out_dir: Path, script: dict, product: dict, skip_approval: bool) -> d
     return res
 
 
-def publish(out_dir: Path, script: dict, product: dict) -> dict:
+def publish(out_dir: Path, script: dict, product: dict, auto_post: bool = False) -> dict:
     """Approved: write the upload kit, then move the folder to Drive if configured."""
     import presenter
     if presenter.has_presenter(script) and _presenter_claims(script):   # DR-0025 Q-17 / C-0025-1
@@ -2772,15 +2772,19 @@ def publish(out_dir: Path, script: dict, product: dict) -> dict:
         sys.exit(EXIT_NOT_READY)
     result = publish_to_tiktok(str(out_dir / "video.mp4"), script, product)
     result["dir"] = str(out_dir)
+    keep = False
+    if auto_post:   # DR-0037: only after a person approved; a failed send keeps the folder for another try
+        import buffer_publish
+        keep = not buffer_publish.auto_send(out_dir)
     if os.environ.get("DRIVE_FOLDER_ID"):
-        result.update(move_to_drive(out_dir, product["name"]))
+        result.update(move_to_drive(out_dir, product["name"], keep))
     return result
 
 
 KEEP_LOCAL = False  # set by --keep-local
 
 
-def move_to_drive(out_dir: Path, product_name: str) -> dict:
+def move_to_drive(out_dir: Path, product_name: str, keep: bool = False) -> dict:
     """Upload the approved folder to Drive; delete the local copy only after every file is verified."""
     from drive_upload import upload_video_folder
 
@@ -2797,7 +2801,7 @@ def move_to_drive(out_dir: Path, product_name: str) -> dict:
     archived = video_paths.archive_approved(out_dir, link)   # DR-0026: text record before deleting
     if not archived:
         print(f"[ARCHIVE_FAILED] Không lưu được hồ sơ video đã duyệt; giữ nguyên thư mục {out_dir} (video đã lên Drive).")
-    if not KEEP_LOCAL and archived:
+    if not (KEEP_LOCAL or keep) and archived:
         shutil.rmtree(out_dir)
         print(f"🧹 Deleted local folder {out_dir}")
     return {"dir": link}
@@ -2805,6 +2809,7 @@ def move_to_drive(out_dir: Path, product_name: str) -> dict:
 
 EXIT_LIPSYNC_LINES_STALE = 13   # --presenter-lipsync: edited lines are not read aloud yet; build the video first
 EXIT_LIPSYNC_RENDER_FAILED = 14   # --presenter-lipsync: the clips are made (and paid) but the video could not be rebuilt
+EXIT_BUFFER_FAILED = 16   # --buffer: the video was not queued on Buffer (DR-0037)
 EXIT_LIPSYNC_PRICE_CHANGED = 15   # --presenter-lipsync --max-usd: the price grew past what the operator confirmed
 LIPSYNC_ESTIMATE_SECONDS = 30
 
@@ -3003,7 +3008,7 @@ def approve(out_dir: Path) -> dict:
     for f in out_dir.glob("_bo_*"):   # scenes deleted in the layout step (C-0014-4)
         f.unlink()
     (out_dir / "script.before-layout.json").unlink(missing_ok=True)
-    return publish(out_dir, script, product)
+    return publish(out_dir, script, product, auto_post=True)
 
 
 # ---------------------------------------------------------------------------
@@ -3195,7 +3200,7 @@ def continue_layout(out_dir: Path, revoice_all: str = None) -> dict:
 
 
 FOLDER_ARGS = ("render_only", "continue_dir", "rewrite", "capcut", "approve", "exercise_rerender", "refresh_facts",
-               "presenter_lipsync")
+               "presenter_lipsync", "buffer")
 
 
 def _out_base(args, kind: str) -> Path:
@@ -3260,6 +3265,10 @@ def main():
                         help="Voice engine for new videos (default: TTS_PROVIDER / Gemini when a key is set)")
     parser.add_argument("--approve", metavar="DIR",
                         help="Approve a rendered folder: post.txt → Drive → sheet status=done (Studio)")
+    parser.add_argument("--buffer", metavar="DIR",
+                        help="Queue an approved non-selling video on TikTok through Buffer (DR-0037)")
+    parser.add_argument("--buffer-force", action="store_true",
+                        help="With --buffer: send again after a try whose result is unknown (look in Buffer first)")
     parser.add_argument("--product", help="Product name")
     parser.add_argument("--price", type=int, help="Price in VND")
     parser.add_argument("--category", default="Nhà cửa", help="Product category")
@@ -3356,6 +3365,17 @@ def main():
         parser.error("--estimate / --max-usd need --presenter-lipsync DIR")
     if args.presenter_lipsync:
         sys.exit(presenter_lipsync_cmd(Path(args.presenter_lipsync), args.estimate, args.max_usd))
+    if args.buffer_force and not args.buffer:
+        parser.error("--buffer-force needs --buffer DIR")
+    if args.buffer:
+        block_if_staged(Path(args.buffer), "--buffer")
+        import buffer_publish
+        try:
+            buffer_publish.send(Path(args.buffer), force=args.buffer_force)
+        except buffer_publish.BufferError as e:
+            print(f"[BUFFER_FAILED] {e}")
+            sys.exit(EXIT_BUFFER_FAILED)
+        return
     if args.capcut:
         block_if_staged(Path(args.capcut), "--capcut")
         import capcut_export

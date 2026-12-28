@@ -15,7 +15,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "backend"))
 T = Path(tempfile.mkdtemp(prefix="concepts_check_")).resolve()
 os.chdir(T)
-for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "SPREADSHEET_ID", "CAPCUT_AUTO_EXPORT"):
+for k in ("GEMINI_API_KEY", "DRIVE_FOLDER_ID", "BUFFER_API_KEY", "SPREADSHEET_ID", "CAPCUT_AUTO_EXPORT"):
     os.environ[k] = ""
 os.environ.update(GEMINI_TTS_USAGE_FILE=str(T / "gemini-tts-usage.json"), GROQ_API_KEY="fake", TTS_PROVIDER="edge", STORAGE_PATH=str(T / "storage"))
 import demo  # noqa: E402

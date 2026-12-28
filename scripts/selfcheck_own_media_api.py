@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 sys.path.insert(0, str(ROOT))
 T = Path(tempfile.mkdtemp(prefix="own_media_api_")).resolve()
 os.environ.update(VIDEO_ROOT=str(T / "vr"), STORAGE_PATH=str(T / "storage"), SCRIPT_REVIEW_AGENT="",
-                  GEMINI_API_KEY="", GROQ_API_KEY="", DRIVE_FOLDER_ID="", SPREADSHEET_ID="")
+                  GEMINI_API_KEY="", GROQ_API_KEY="", DRIVE_FOLDER_ID="", BUFFER_API_KEY="", SPREADSHEET_ID="")
 
 import imageio_ffmpeg  # noqa: E402
 from fastapi import FastAPI  # noqa: E402
